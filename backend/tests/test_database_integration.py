@@ -1,4 +1,5 @@
 import os
+import socket
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -406,8 +407,14 @@ def test_http_readiness_reports_missing_and_outdated_schema(engine, monkeypatch,
 
 
 def test_http_readiness_recovers_after_database_unavailability(engine, monkeypatch):
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        unavailable_port = probe.getsockname()[1]
     unavailable_engine = get_engine(
-        str(engine.url.set(port=0)), pool_size=1, max_overflow=0, connect_timeout=1
+        str(engine.url.set(port=unavailable_port)),
+        pool_size=1,
+        max_overflow=0,
+        connect_timeout=1,
     )
     current_engine = {"value": unavailable_engine}
     monkeypatch.setattr(

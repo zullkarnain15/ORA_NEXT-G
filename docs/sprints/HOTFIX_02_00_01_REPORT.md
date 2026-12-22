@@ -22,6 +22,7 @@ Status: PARTIAL — local implementation and regression checks pass; GitHub Acti
 ## CI and remaining verification
 
 - Prior run `50999527822` failed in Browser smoke tests because Vite attempted the normal development backend port `8000` while Uvicorn used `18000`.
+- First corrected run `51001679286` passed backend, frontend, and security, but PostgreSQL integration exposed that libpq interprets port `0` as its default port. The outage fixture now obtains a free ephemeral port from the OS and targets it after releasing the probe socket.
 - The fix is ready for commit and push. The updated implementation commit SHA and its GitHub Actions run/conclusion will be recorded here after the actual run completes.
 - Final status remains PARTIAL until the updated commit's GitHub Actions jobs are observed successful.
 
