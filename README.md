@@ -8,3 +8,16 @@ Sprint 0 architecture and migration planning are complete. The repository contai
 
 See [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md), [docs/architecture/FINAL_SYSTEM_ARCHITECTURE.md](docs/architecture/FINAL_SYSTEM_ARCHITECTURE.md), [docs/architecture/IMPLEMENTATION_ROADMAP.md](docs/architecture/IMPLEMENTATION_ROADMAP.md), and [docs/sprints/SPRINT_00_05_REPORT.md](docs/sprints/SPRINT_00_05_REPORT.md).
 
+## Sprint 1 local foundation
+
+Prerequisites: Git, Node.js/npm, and Python 3.12. The current development machine has Python 3.14.6; use Python 3.12 for the target-compatible environment when available. Until then, the isolated local venv may be used for foundation checks with the documented compatibility caveat.
+
+```powershell
+.\scripts\setup-dev.ps1
+.\scripts\start-all.ps1
+```
+
+Open `http://127.0.0.1:5173`. The backend is available at `http://127.0.0.1:8000`; API endpoints are `/api/v1/health`, `/api/v1/ready`, and `/api/v1/version`. Stop only project-managed services with `.\scripts\stop-dev.ps1`.
+
+Run regression checks with `.\scripts\test.ps1` and build the frontend with `.\scripts\build-frontend.ps1`. The Sprint 1 screen is a temporary developer connectivity check, not the final participant UI.
+

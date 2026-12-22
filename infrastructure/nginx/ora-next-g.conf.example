@@ -1,0 +1,17 @@
+# Sprint 1 template only. Replace placeholders during an approved deployment.
+server {
+    listen 80;
+    server_name example.invalid;
+    root /srv/ora-next-g/frontend;
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    location /api/ {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Request-ID $request_id;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}

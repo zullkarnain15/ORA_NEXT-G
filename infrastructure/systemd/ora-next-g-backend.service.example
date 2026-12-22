@@ -1,0 +1,16 @@
+# Sprint 1 template only. Do not install or activate without deployment approval.
+[Unit]
+Description=ORA_NEXT-G FastAPI backend
+After=network.target
+
+[Service]
+User=ora-next-g
+WorkingDirectory=/srv/ora-next-g/backend
+EnvironmentFile=/etc/ora-next-g/backend.env
+ExecStart=/srv/ora-next-g/backend/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

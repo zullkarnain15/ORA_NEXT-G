@@ -65,3 +65,9 @@ Status: verified DNS; web/TLS pending provisioning
 
 `lab-ora.web.id` resolves consistently through Google DNS, Cloudflare DNS, the Sumopod authoritative nameservers, and the local workstation. The A record matches the authorized VPS SSH target. No AAAA record is present. No DNS mutation or certificate issuance was performed.
 
+## D-0010 — Sprint 1 implementation authorization
+
+Status: approved by project owner
+
+The owner approved ADR-003 for local development, dependency installation, application scaffolding, automated testing, and GitHub CI configuration on 2026-12-22. This does not authorize VPS changes, production deployment, database provisioning, credential migration, live-data operations, or legacy source modification.
+

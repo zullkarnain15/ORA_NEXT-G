@@ -26,6 +26,7 @@ venv/
 htmlcov/
 .cache/
 .codegraph/
+.run/
 
 # Local databases and generated data
 *.db
@@ -46,4 +47,7 @@ Thumbs.db
 # Generated artifacts
 coverage/
 reports/generated/
+frontend/test-results/
+frontend/playwright-report/
+frontend/e2e/*.png
 

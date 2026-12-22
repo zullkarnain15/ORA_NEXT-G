@@ -17,6 +17,8 @@ The architecture and migration blueprint are finalized for planning purposes. No
 
 The detailed implementation sequence is maintained in [IMPLEMENTATION_ROADMAP.md](architecture/IMPLEMENTATION_ROADMAP.md). It proceeds through authenticated slices, activity/offline synchronization, gamification, events, integrations, administration, migration rehearsal, hardening, and controlled cutover.
 
+Sprint 1 foundation details and acceptance evidence are recorded in [SPRINT_01_REPORT.md](sprints/SPRINT_01_REPORT.md).
+
 ## Sprint 2 — Read-only migration slice
 
 - Import a representative, sanitized dataset.
