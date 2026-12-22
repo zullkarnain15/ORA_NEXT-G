@@ -41,3 +41,23 @@ test('simulates run controls without requesting geolocation', async ({
     page.getByRole('button', { name: 'START ADVENTURE' }),
   ).toBeVisible();
 });
+
+test('keeps mobile controls touch sized with visible keyboard focus', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/prototype/login');
+  for (const control of await page.locator('input, button').all()) {
+    const bounds = await control.boundingBox();
+    expect(bounds?.width).toBeGreaterThanOrEqual(44);
+    expect(bounds?.height).toBeGreaterThanOrEqual(44);
+  }
+  await page.keyboard.press('Tab');
+  const nik = page.getByLabel('NIK');
+  await expect(nik).toBeFocused();
+  expect(
+    await nik.evaluate(
+      (element) => globalThis.getComputedStyle(element).outlineWidth,
+    ),
+  ).not.toBe('0px');
+});
