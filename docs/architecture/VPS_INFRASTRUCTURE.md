@@ -16,18 +16,26 @@ These values are user-reported project inputs, not independent measurements:
 
 The corrected storage capacity is **50 GB**. All allocation and acceptance criteria in Sprint 0.3 use 50 GB.
 
-## Verification status
+## Verified read-only assessment
 
 | Check | Result | Evidence |
 |---|---|---|
-| SSH access | NOT AVAILABLE | No SSH alias, private key, or authorized connection is configured locally; only `known_hosts` files were present |
-| Ubuntu version | NOT VERIFIED | Requires read-only SSH |
-| CPU/RAM/swap/disk/filesystem | NOT VERIFIED | Requires read-only SSH |
-| Services, ports, firewall, SSH config | NOT VERIFIED | Requires read-only SSH |
-| Timezone and updates | NOT VERIFIED | Requires read-only SSH |
-| Baseline resource use | NOT VERIFIED | Requires read-only SSH |
+| SSH access | VERIFIED | BatchMode connection succeeded; remote user is `ubuntu`; details intentionally not committed |
+| CPU | VERIFIED | 2 vCPU, x86_64, Intel Xeon-class host |
+| RAM | VERIFIED | 1,967 MB total; 395 MB used and 1,571 MB available at assessment time |
+| Swap | VERIFIED | 1.9 GB configured; 0 used at assessment time |
+| Storage | VERIFIED | 50 GB ext4 root filesystem; 5.3 GB used, 42 GB available, 12% used |
+| OS/kernel | VERIFIED | Ubuntu 24.04; Linux 6.8.0-138-generic |
+| Uptime/load | VERIFIED | Approximately 1 hour 12 minutes; load 0.04/0.13/0.07 at assessment time |
+| Timezone | VERIFIED difference | `Asia/Shanghai`, not the planned `Asia/Jakarta` |
+| Relevant services | VERIFIED | SSH and unattended-upgrades active; Nginx, PostgreSQL, Docker, and Node.js absent |
+| Listening ports | VERIFIED summary | SSH and local DNS listeners only; no HTTP/HTTPS listener observed |
+| Firewall | PARTIAL | UFW service is enabled, but status requires root and was not elevated |
+| Updates | VERIFIED | 107 upgradeable packages reported; no update command was run |
+| Baseline logs | VERIFIED | Journald reported approximately 16 MB |
+| Privileges | VERIFIED summary | `ubuntu` is sudo-capable; no privileged command was executed |
 
-No VPS command, installation, restart, firewall change, or configuration change was performed.
+The assessment was read-only. No package update, installation, restart, firewall change, DNS change, or privileged command was performed.
 
 ## Required read-only checklist after authorization
 
@@ -53,5 +61,5 @@ The checklist must be executed only by an authorized operator and its output mus
 
 ## Suitability
 
-The 2 vCPU/2 GB target is suitable for a lightweight pilot with one FastAPI worker, conservative PostgreSQL settings, Nginx, and low-volume administration. It is not evidence of capacity for production concurrency, background GPS processing, Chromium/Playwright scraping, or large backup retention. STRAVA_SYNC remains on ROG Phone 6/Termux during the pilot.
+The measured 2 vCPU/approximately 1.97 GB RAM/50 GB root target matches the advertised pilot shape. The host currently has substantial baseline headroom because the application stack is not installed. This is not evidence of capacity for production concurrency, background GPS processing, Chromium/Playwright scraping, or large backup retention. STRAVA_SYNC remains on ROG Phone 6/Termux during the pilot.
 

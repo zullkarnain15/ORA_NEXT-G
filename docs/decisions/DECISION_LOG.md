@@ -47,3 +47,9 @@ Status: proposed; DNS currently not verified
 
 Route the participant PWA at `/`, Admin Center at `/admin/`, and API at `/api/` on `https://lab-ora.web.id`. Do not create DNS records or certificates until ownership and VPS address are confirmed.
 
+## D-0007 — VPS assessment result
+
+Status: verified read-only baseline; provisioning still blocked pending approval
+
+The authorized assessment measured 2 vCPU, 1,967 MB RAM, 1.9 GB unused swap, and a 50 GB ext4 root filesystem with 5.3 GB used. Ubuntu 24.04 is present. Nginx, PostgreSQL, Docker, and Node.js are not installed. The host timezone is `Asia/Shanghai`, so timezone configuration remains a required provisioning decision for the planned `Asia/Jakarta` operation.
+

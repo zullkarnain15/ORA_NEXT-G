@@ -27,7 +27,7 @@ Nginx is the only intended public listener. FastAPI and PostgreSQL remain local-
 | Native systemd | Lowest resident overhead, Ubuntu-native logs/restarts, fewer layers | Host package/version management is manual | RECOMMENDED |
 | Docker Compose | Reproducible packaging and clearer dependency boundaries | Docker daemon/storage overhead, another operational layer, more disk use | Defer unless measured need appears |
 
-The recommendation is based on the 2 GB/50 GB constraint and simplicity objective, not a benchmark. Revisit after observing memory, disk, deployment frequency, and recovery behavior.
+The recommendation is based on the measured 2 vCPU/1,967 MB RAM/50 GB host and simplicity objective, not a benchmark. Revisit after observing memory, disk, deployment frequency, and recovery behavior.
 
 ## Release flow
 

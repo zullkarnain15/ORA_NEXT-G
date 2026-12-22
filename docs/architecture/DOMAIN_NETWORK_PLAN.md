@@ -2,7 +2,7 @@
 
 ## Current assessment
 
-`lab-ora.web.id` did not resolve to an A or AAAA record from the development workstation at assessment time. HTTP and HTTPS checks could not reach a host. This is a current observation, not proof that DNS is absent globally; verify with the DNS provider and an independent resolver after the VPS address is known.
+`lab-ora.web.id` did not resolve to an A or AAAA record from either the development workstation or the VPS at assessment time. The VPS resolver returned `SERVFAIL`, and HTTP/HTTPS checks returned no response. This is a current observation, not proof that DNS is absent globally; verify with the DNS provider and an independent resolver.
 
 No DNS record, certificate, firewall, or routing change was made.
 
@@ -23,5 +23,5 @@ No DNS record, certificate, firewall, or routing change was made.
 5. Obtain and renew a certificate through an approved ACME process.
 6. Verify HTTP-to-HTTPS redirect, HSTS policy, certificate chain, and same-origin paths.
 
-Avoid wildcard records and expose no direct database or FastAPI port. If IPv6 is not configured and tested, do not publish an AAAA record.
+Avoid wildcard records and expose no direct database or FastAPI port. If IPv6 is not configured and tested, do not publish an AAAA record. The host currently has no observed HTTP/HTTPS listener, so Nginx and certificates remain future provisioning steps.
 
