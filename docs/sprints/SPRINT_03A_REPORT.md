@@ -1,7 +1,7 @@
 # Sprint 3A — Legacy visual audit and design prototype
 
 Date: 2026-12-22
-Status: READY FOR OWNER REVIEW — technical gates passed; owner visual approval pending.
+Status: PASS - revised visual prototype approved by the project owner on 2026-12-22.
 
 ## Delivered
 
@@ -23,7 +23,7 @@ Status: READY FOR OWNER REVIEW — technical gates passed; owner visual approval
 
 ## Review limits
 
-- No sanitized legacy rendered screenshots were available, so comparisons cite actual Flutter source and local React screenshots. Owner visual approval is still required.
+- No sanitized legacy rendered screenshots were available, so comparisons cite actual Flutter source and local React screenshots. Owner visual approval was supplied with the Sprint 3B instruction.
 - ORA image redistribution and exact provenance of the legacy font file remain pending. Assets and screenshots containing them are excluded from Git and public build artifacts.
 - Existing Starlette/httpx and GitHub Actions Node.js deprecation warnings may remain; they do not change prototype behavior.
 

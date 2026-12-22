@@ -83,3 +83,9 @@ Status: implemented locally; production deployment and cutover remain unauthoriz
 
 Use synchronous SQLAlchemy 2.x with psycopg and Alembic against PostgreSQL. Development and test databases are isolated on a disposable localhost cluster, use separate roles, and keep credentials in ignored local environment files. The application is ready only when the database connection and Alembic revision `0001_initial_schema` are both available. No production database, legacy data, or migration job is included in this decision.
 
+
+## D-0013 ? Sprint 3A approved visual baseline
+
+Status: approved by project owner on 2026-12-22.
+
+The revised Login, Home, Quest, Run, Guild, and Profile prototype is the Sprint 3B visual reference. Preserve the original ORA green `#0E2118`, raised navigation `#163828`, original OTO Runners Adventure logo, Awan, icons, typography, layout, and gold accents. Red is reserved for danger and errors. Original assets remain private until redistribution is approved.

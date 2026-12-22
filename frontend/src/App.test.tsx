@@ -26,6 +26,7 @@ vi.mock('./api', () => ({
 }));
 
 it('shows real connectivity state after requests resolve', async () => {
+  window.history.replaceState({}, '', '/dev/status');
   render(<App />);
   await waitFor(() =>
     expect(

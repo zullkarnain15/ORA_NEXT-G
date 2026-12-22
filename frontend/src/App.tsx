@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 
 import { api } from './api';
+import Application from './Application';
 import type { HealthData, ReadinessData, VersionData } from './types';
 
 const Prototype = import.meta.env.DEV
@@ -31,13 +32,15 @@ interface FoundationState {
 }
 
 function App() {
-  return Prototype && window.location.pathname.startsWith('/prototype') ? (
-    <Suspense fallback={<main>Loading design preview...</main>}>
-      <Prototype />
-    </Suspense>
-  ) : (
-    <FoundationApp />
-  );
+  if (Prototype && window.location.pathname.startsWith('/prototype'))
+    return (
+      <Suspense fallback={<main>Loading design preview...</main>}>
+        <Prototype />
+      </Suspense>
+    );
+  if (import.meta.env.DEV && window.location.pathname === '/dev/status')
+    return <FoundationApp />;
+  return <Application />;
 }
 
 function FoundationApp() {

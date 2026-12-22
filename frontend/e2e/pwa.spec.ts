@@ -1,0 +1,110 @@
+import { expect, test } from '@playwright/test';
+import { readFile, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+
+test('production routes show pending states without synthetic auth or API calls', async ({
+  page,
+}) => {
+  const apiCalls: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/api/')) apiCalls.push(request.url());
+  });
+  await page.goto('/prototype/home');
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(
+    page.getByText('Participant sign-in is not available yet.'),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'ENTER ORA' })).toBeDisabled();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.screenshot({
+    path: test.info().outputPath('login-375.png'),
+    fullPage: true,
+  });
+  for (const slug of ['home', 'quest', 'run', 'guild', 'profile']) {
+    await page.goto(`/${slug}`);
+    await expect(
+      page
+        .getByText('This feature is pending. No participant data is loaded.')
+        .first(),
+    ).toBeVisible();
+  }
+  expect(apiCalls).toEqual([]);
+});
+
+test('manifest, registration, offline shell, and responsive layout', async ({
+  page,
+  context,
+}) => {
+  const manifest = await context.request.get('/manifest.webmanifest');
+  expect(manifest.ok()).toBe(true);
+  expect((await manifest.json()).theme_color).toBe('#0E2118');
+  for (const width of [375, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/home');
+    await expect(
+      page.getByRole('navigation', { name: 'Main navigation' }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.screenshot({
+      path: test.info().outputPath(`home-${width}.png`),
+      fullPage: true,
+    });
+  }
+  await page.waitForFunction(
+    () => Boolean(navigator.serviceWorker.controller),
+    undefined,
+    { timeout: 10000 },
+  );
+  await context.setOffline(true);
+  await page.reload();
+  await expect(
+    page.getByRole('heading', { name: 'ADVENTURER CARD' }).first(),
+  ).toBeVisible();
+  await expect(
+    page.getByText('Offline. Participant data is unavailable.'),
+  ).toBeVisible();
+  await context.setOffline(false);
+  await page.reload();
+  await expect(
+    page.getByRole('heading', { name: 'ADVENTURER CARD' }).first(),
+  ).toBeVisible();
+});
+
+test('offers an update and removes the previous shell cache', async ({
+  page,
+}) => {
+  const workerPath = resolve('dist/sw.js');
+  const original = await readFile(workerPath, 'utf8');
+  await page.goto('/home');
+  await page.waitForFunction(
+    () => Boolean(navigator.serviceWorker.controller),
+    undefined,
+    { timeout: 10000 },
+  );
+  try {
+    const revised = original.replace(
+      /ora-shell-[a-f0-9]{12}/,
+      'ora-shell-test-updated',
+    );
+    expect(revised).not.toBe(original);
+    await writeFile(workerPath, revised);
+    await page.evaluate(async () =>
+      (await navigator.serviceWorker.getRegistration())?.update(),
+    );
+    await expect(
+      page.getByRole('button', { name: 'UPDATE NOW' }),
+    ).toBeVisible();
+    const reloaded = page.waitForEvent('load');
+    await page.getByRole('button', { name: 'UPDATE NOW' }).click();
+    await reloaded;
+    await expect
+      .poll(() => page.evaluate(() => caches.keys()), { timeout: 10000 })
+      .toEqual(['ora-shell-test-updated']);
+  } finally {
+    await writeFile(workerPath, original);
+  }
+});

@@ -65,3 +65,7 @@ When `.codegraph/` exists, use CodeGraph before text search to understand or loc
 - Review actual rendered screenshots before declaring frontend work PASS. Report UI/UX Pro Max usage in every frontend sprint report.
 - Preserve approved layouts and brand decisions. Obtain project owner approval before changing the established ORA_NEXT-G brand identity.
 
+
+## Sprint 3A owner-approved visual baseline
+
+The owner approved the revised six-screen Sprint 3A prototype in the Sprint 3B instruction on 2026-12-22. Sprint 3A is PASS for visual review. Preserve `docs/design/APPROVED_VISUAL_BASELINE.md` as the visual reference: original OTO Runners Adventure logo placement, Awan, original ORA icons, forest `#0E2118` primary and `#163828` selected navigation, gold accents, pixel typography, raised buttons, and approved Login, Home, Quest, Run, Guild, and Profile layouts. Red is for danger and errors. No change to this baseline without owner approval.

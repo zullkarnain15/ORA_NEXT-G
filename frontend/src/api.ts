@@ -10,15 +10,22 @@ const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '/api/v1';
 
 async function get<T>(path: string): Promise<ApiResponse<T>> {
   let response: Response;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
   try {
     response = await fetch(`${apiBaseUrl}${path}`, {
       headers: { Accept: 'application/json' },
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal: controller.signal,
     });
   } catch {
     throw new ApiError(
       'Backend is unavailable. Check that the API is running.',
       0,
     );
+  } finally {
+    clearTimeout(timeout);
   }
 
   const body = (await response.json().catch(() => null)) as

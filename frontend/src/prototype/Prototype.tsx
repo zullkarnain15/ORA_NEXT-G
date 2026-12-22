@@ -1,95 +1,27 @@
 ﻿import { useState, type ReactNode } from 'react';
+import {
+  AppShell,
+  Asset,
+  Logo,
+  Panel,
+  Stat,
+  Progress,
+  LevelBadge,
+  QuestCard,
+  ActivityCard,
+  GuildCard,
+  PixelDialog,
+  ConfirmControls,
+} from '../ui/Pixel';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import './prototype.css';
-
-const pages = [
-  ['home', 'HOME', 'home.png'],
-  ['quest', 'QUEST', 'quest.png'],
-  ['run', 'RUN', 'run.png'],
-  ['guild', 'GUILD', 'guild.png'],
-  ['profile', 'YOU', 'you.png'],
-] as const;
-
-function Asset({
-  name,
-  alt,
-  size = 32,
-}: {
-  name: string;
-  alt: string;
-  size?: number;
-}) {
-  const [failed, setFailed] = useState(false);
-  return failed ? (
-    <span className="asset-fallback" aria-label={alt}>
-      ORA
-    </span>
-  ) : (
-    <img
-      className="pixel-asset"
-      src={`/local-ora-assets/${name}`}
-      alt={alt}
-      width={size}
-      height={size}
-      onError={() => setFailed(true)}
-    />
-  );
-}
-
-function Panel({
-  title,
-  icon,
-  children,
-}: {
-  title: string;
-  icon?: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className="pixel-panel">
-      <h2>
-        {icon && <Asset name={icon} alt="" size={26} />}
-        {title}
-      </h2>
-      {children}
-    </section>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="stat">
-      <span>{label}</span>
-      <strong>{value}</strong>
-    </div>
-  );
-}
-
-function Progress({ value }: { value: number }) {
-  return (
-    <div
-      className="xp-track"
-      role="progressbar"
-      aria-label="Simulated XP progress"
-      aria-valuenow={value}
-      aria-valuemin={0}
-      aria-valuemax={100}
-    >
-      <span style={{ width: `${value}%` }} />
-    </div>
-  );
-}
 
 function Login() {
   const navigate = useNavigate();
   return (
     <main className="login-page">
       <div className="login-box">
-        <img
-          className="login-logo"
-          src="/local-ora-assets/app.png"
-          alt="Original ORA adventure emblem"
-        />
+        <Logo />
         <p className="login-brand-name">OTO RUNNERS ADVENTURE</p>
         <span className="badge">RPG - RUN PLAYING GAME</span>
         <Panel title="ENTER ORA" icon="lock.png">
@@ -143,7 +75,7 @@ function Home() {
         <Asset name="awan.png" alt="Original Awan mascot" size={82} />
       </div>
       <Panel title="ADVENTURER CARD" icon="you.png">
-        <span className="badge">LEVEL 4</span>
+        <LevelBadge>LEVEL 4</LevelBadge>
         <p>TOTAL XP - 1,240 (sample)</p>
         <Progress value={62} />
         <div className="stat-grid">
@@ -151,19 +83,19 @@ function Home() {
           <Stat label="DISTANCE" value="48.2 km" />
         </div>
       </Panel>
-      <Panel title="LAST ADVENTURE" icon="adventure.png">
+      <ActivityCard title="LAST ADVENTURE">
         <div className="stat-grid">
           <Stat label="DISTANCE" value="5.0 km" />
           <Stat label="DURATION" value="32:18" />
           <Stat label="PACE" value="6:28" />
         </div>
-      </Panel>
-      <Panel title="QUEST BOARD" icon="quest.png">
+      </ActivityCard>
+      <QuestCard title="QUEST BOARD">
         <p>Sample daily and weekly quest states. No progress is calculated.</p>
         <Link className="pixel-button" to="/prototype/quest">
           VIEW QUESTS
         </Link>
-      </Panel>
+      </QuestCard>
     </>
   );
 }
@@ -187,14 +119,14 @@ function Quest() {
           </button>
         ))}
       </div>
-      <Panel title={`${tab} QUEST`} icon="quest.png">
+      <QuestCard title={`${tab} QUEST`}>
         <p>
           Quest preview using synthetic values. Target and reward are
           illustrative UI content, not gameplay rules.
         </p>
         <Progress value={40} />
         <span className="badge">IN PROGRESS</span>
-      </Panel>
+      </QuestCard>
       <Panel title="CLAIM STATE" icon="trophy.png">
         <p>Claim preview only. No reward transaction is created.</p>
         <button className="pixel-button" disabled>
@@ -252,34 +184,26 @@ function Run() {
         )}
       </div>
       {confirm && (
-        <div className="modal-backdrop">
-          <div
-            className="pixel-panel dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="finish-title"
-          >
-            <h2 id="finish-title">FINISH ADVENTURE?</h2>
-            <p>This is a visual preview. No activity will be saved.</p>
-            <div className="action-row">
-              <button
-                className="pixel-button"
-                onClick={() => setConfirm(false)}
-              >
-                KEEP RUNNING
-              </button>
-              <button
-                className="pixel-button secondary"
-                onClick={() => {
-                  setState('ready');
-                  setConfirm(false);
-                }}
-              >
-                FINISH PREVIEW
-              </button>
-            </div>
-          </div>
-        </div>
+        <PixelDialog
+          title="FINISH ADVENTURE?"
+          onClose={() => setConfirm(false)}
+        >
+          <p>This is a visual preview. No activity will be saved.</p>
+          <ConfirmControls>
+            <button className="pixel-button" onClick={() => setConfirm(false)}>
+              KEEP RUNNING
+            </button>
+            <button
+              className="pixel-button secondary"
+              onClick={() => {
+                setState('ready');
+                setConfirm(false);
+              }}
+            >
+              FINISH PREVIEW
+            </button>
+          </ConfirmControls>
+        </PixelDialog>
       )}
     </>
   );
@@ -304,7 +228,7 @@ function Guild() {
           </button>
         ))}
       </div>
-      <Panel title={view} icon="guild.png">
+      <GuildCard title={view}>
         <p>Sample guild - synthetic roster</p>
         <div className="stat-grid">
           <Stat label="LEVEL" value="3" />
@@ -314,7 +238,7 @@ function Guild() {
         <p className="demo-note">
           Guild emblem awaiting local ownership verification.
         </p>
-      </Panel>
+      </GuildCard>
     </>
   );
 }
@@ -327,7 +251,7 @@ function Profile() {
         <p>Runner Demo - Synthetic participant</p>
       </header>
       <Panel title="STATUS" icon="level.png">
-        <span className="badge">LEVEL 4</span>
+        <LevelBadge>LEVEL 4</LevelBadge>
         <div className="stat-grid">
           <Stat label="GUILD" value="Sample Guild" />
           <Stat label="TOTAL XP" value="1,240" />
@@ -370,28 +294,12 @@ export default function Prototype() {
     profile: <Profile />,
   };
   return (
-    <div className="prototype">
-      <div className="demo-banner">ORA DESIGN PROTOTYPE - SYNTHETIC DATA</div>
-      <div className="app-frame">
-        <div className="topbar">
-          <Asset name="app.png" alt="Original ORA app icon" size={40} />
-          <strong>OTO RUNNER ADVENTURE</strong>
-        </div>
-        <main className="screen-content">{screens[slug] || <Home />}</main>
-        <nav className="bottom-nav" aria-label="Main navigation">
-          {pages.map(([path, label, icon]) => (
-            <Link
-              key={path}
-              className={slug === path ? 'selected' : ''}
-              to={`/prototype/${path}`}
-              aria-current={slug === path ? 'page' : undefined}
-            >
-              <Asset name={icon} alt="" size={24} />
-              <span>{label}</span>
-            </Link>
-          ))}
-        </nav>
-      </div>
-    </div>
+    <AppShell
+      slug={slug}
+      prefix="/prototype"
+      banner="ORA DESIGN PROTOTYPE - SYNTHETIC DATA"
+    >
+      {screens[slug] || <Home />}
+    </AppShell>
   );
 }

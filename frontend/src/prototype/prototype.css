@@ -3,7 +3,7 @@
   src: url('/local-ora-assets/press-start-2p.ttf');
   font-display: swap;
 }
-.prototype {
+:root {
   --red: #e52521;
   --blue: #049cd8;
   --green: #0e2118;
@@ -13,6 +13,8 @@
   --brown: #8b4513;
   --cream: #fff4d6;
   --ink: #202020;
+}
+.prototype {
   min-height: 100vh;
   background: var(--blue);
   color: var(--cream);
@@ -101,11 +103,6 @@
   color: var(--cream);
   font-size: clamp(10px, 2.4vw, 17px);
   overflow-wrap: anywhere;
-}
-.topbar span {
-  margin-left: auto;
-  font-size: 12px;
-  font-weight: 700;
 }
 .screen-content {
   width: 100%;
@@ -282,6 +279,14 @@
   image-rendering: pixelated;
   margin: 0 auto 22px;
 }
+.login-logo.asset-fallback {
+  display: grid;
+  place-items: center;
+  background: var(--green);
+  border: 4px solid var(--gold);
+  color: var(--cream);
+  font-size: 24px;
+}
 .login-brand-name {
   color: var(--cream);
   font-family: OraPixel, monospace;
@@ -369,4 +374,29 @@
     transform: none;
     width: 100%;
   }
+}
+
+.status-message {
+  border: 2px solid var(--gold);
+  padding: 12px;
+  min-height: 44px;
+}
+.status-message[data-kind='error'] {
+  border-color: var(--red);
+}
+.pwa-update {
+  position: fixed;
+  z-index: 10;
+  top: 0;
+  left: 0;
+  right: 0;
+  background: var(--green);
+  color: var(--cream);
+  border-bottom: 4px solid var(--gold);
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
 }

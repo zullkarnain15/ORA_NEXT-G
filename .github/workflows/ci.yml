@@ -93,6 +93,10 @@ jobs:
         run: python -m pytest -q tests -m integration
       - name: Browser smoke tests
         run: npm run test:e2e --prefix frontend -- --project=chromium
+      - name: Production PWA browser tests
+        run: |
+          npm run build --prefix frontend
+          npm run test:e2e:pwa --prefix frontend
 
   security:
     runs-on: ubuntu-24.04

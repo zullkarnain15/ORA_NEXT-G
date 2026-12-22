@@ -8,7 +8,7 @@ test('shows live backend connectivity', async ({ page }) => {
   const failedRequests: string[] = [];
   page.on('requestfailed', (request) => failedRequests.push(request.url()));
 
-  await page.goto('/');
+  await page.goto('/dev/status');
   await expect(page.getByRole('heading', { name: 'ORA_NEXT-G' })).toBeVisible();
   await expect(
     page.getByText(/Connected|Database schema pending|Database unavailable/),
@@ -23,7 +23,7 @@ test('shows live backend connectivity', async ({ page }) => {
 });
 
 test('renders without horizontal overflow on mobile', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/dev/status');
   await expect(page.getByRole('heading', { name: 'ORA_NEXT-G' })).toBeVisible();
   const overflow = await page.evaluate(
     () =>
@@ -40,7 +40,7 @@ test('renders without horizontal overflow on mobile', async ({ page }) => {
 test('shows backend unavailable state and recovers after retry', async ({
   page,
 }) => {
-  await page.goto('/');
+  await page.goto('/dev/status');
   await expect(
     page.getByText(/Connected|Database schema pending|Database unavailable/),
   ).toBeVisible();

@@ -11,7 +11,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "preview": "vite preview",
+    "test:e2e:pwa": "playwright test --config playwright.pwa.config.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "4.3.5",

@@ -36,3 +36,15 @@ After the Python environment is installed, create the isolated disposable Postgr
 
 See [docs/architecture/DATABASE_DEVELOPMENT_GUIDE.md](docs/architecture/DATABASE_DEVELOPMENT_GUIDE.md) for safe reset and status commands. No production connection string or actual participant data belongs in this repository.
 
+
+## Sprint 3B visual PWA foundation
+
+The owner-approved Sprint 3A prototype remains available in development mode. From the project root in PowerShell:
+
+```powershell
+.\scripts\start-prototype.ps1
+```
+
+This prepares ignored local ORA assets, reuses a verified project-owned Vite process if present, opens `http://127.0.0.1:15173/prototype/login`, and supports Vite HMR. Use the VS Code task **ORA_NEXT-G: Run Prototype** or `.\scripts\stop-prototype.ps1` to stop only the verified project process. The prototype needs no FastAPI or PostgreSQL.
+
+The production build starts at `/login` and contains six pending-state screen foundations. Participant sign-in, GPS, activity, quest, and rewards remain unavailable until their approved sprints. `npm run build --prefix frontend` generates the service worker and manifest; `npm run test:e2e:pwa --prefix frontend` tests the served production build on port 15174. Original ORA assets remain local only; public CI uses synthetic placeholders. See [PWA_IMPLEMENTATION.md](docs/architecture/PWA_IMPLEMENTATION.md) and [APPROVED_VISUAL_BASELINE.md](docs/design/APPROVED_VISUAL_BASELINE.md).

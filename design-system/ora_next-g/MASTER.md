@@ -22,7 +22,9 @@ Use these tokens centrally in CSS/theme configuration. Components must consume s
 
 | Token | Hex | Intended role |
 |---|---|---|
-| `--ora-classic-red` | `#E52521` | Primary danger, heroic emphasis, selected state |
+| `--ora-forest` | `#0E2118` | Approved primary ORA green |
+| `--ora-forest-raised` | `#163828` | Selected raised navigation state |
+| `--ora-classic-red` | `#E52521` | Danger and error only |
 | `--ora-sky-blue` | `#049CD8` | Information, sky, links, navigation accents |
 | `--ora-grass-green` | `#43B047` | Approved retro palette token |
 | `--ora-coin-gold` | `#FBD000` | XP, rewards, achievements, primary highlight |
@@ -35,7 +37,9 @@ Recommended semantic aliases:
 
 ```css
 :root {
-  --color-primary: var(--ora-classic-red);
+  --ora-forest: #0E2118;
+  --ora-forest-raised: #163828;
+  --color-primary: var(--ora-forest);
   --color-info: var(--ora-sky-blue);
   --color-success: var(--ora-grass-green);
   --color-reward: var(--ora-coin-gold);
@@ -46,7 +50,7 @@ Recommended semantic aliases:
 }
 ```
 
-Owner visual revision: use legacy Flutter forest `#0E2118` and forestLight `#163828` (`lib/core/theme/ora_theme.dart`, `OraColors.forest` / `forestLight`) for dominant ORA interactive styling. Reserve Classic Red for danger and errors.
+Owner-approved Sprint 3A baseline: use legacy Flutter forest `#0E2118` and forestLight `#163828` (`lib/core/theme/ora_theme.dart`, `OraColors.forest` / `forestLight`) for dominant ORA interactive styling. Reserve Classic Red for danger and errors.
 
 Check contrast for every semantic pairing; pixel styling never overrides readable text, visible focus, or error clarity.
 
@@ -79,3 +83,7 @@ Sprint 3A implementation uses centralized CSS tokens in `frontend/src/prototype/
 - [ ] Touch targets are at least 44x44px.
 - [ ] Mobile and desktop rendered screenshots inspected.
 - [ ] No horizontal overflow or clipped content.
+
+## Owner-approved Sprint 3A revision
+
+The owner accepted the revised prototype on 2026-12-22. The original OTO Runners Adventure logo is centered on Login, with matching pixel typography. The header pairs the original ORA app icon with the adventure title. `#0E2118` is the dominant brand green; `#163828` is the raised selected navigation state. Gold XP/reward accents, dark panels, and the five raised navigation controls are locked. See `docs/design/APPROVED_VISUAL_BASELINE.md`.
