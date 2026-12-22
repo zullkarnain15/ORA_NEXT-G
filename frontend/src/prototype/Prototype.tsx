@@ -85,9 +85,12 @@ function Login() {
   return (
     <main className="login-page">
       <div className="login-box">
-        <Asset name="app.png" alt="Original ORA app icon" size={96} />
-        <h1>ORA</h1>
-        <p>OTO RUNNERS ADVENTURE</p>
+        <img
+          className="login-logo"
+          src="/local-ora-assets/app.png"
+          alt="Original ORA adventure emblem"
+        />
+        <p className="login-brand-name">OTO RUNNERS ADVENTURE</p>
         <span className="badge">RPG - RUN PLAYING GAME</span>
         <Panel title="ENTER ORA" icon="lock.png">
           <p className="demo-note">
@@ -372,8 +375,7 @@ export default function Prototype() {
       <div className="app-frame">
         <div className="topbar">
           <Asset name="app.png" alt="Original ORA app icon" size={40} />
-          <strong>ORA</strong>
-          <span>ADVENTURE</span>
+          <strong>OTO RUNNER ADVENTURE</strong>
         </div>
         <main className="screen-content">{screens[slug] || <Home />}</main>
         <nav className="bottom-nav" aria-label="Main navigation">

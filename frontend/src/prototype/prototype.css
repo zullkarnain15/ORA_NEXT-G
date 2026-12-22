@@ -1,4 +1,4 @@
-@font-face {
+﻿@font-face {
   font-family: OraPixel;
   src: url('/local-ora-assets/press-start-2p.ttf');
   font-display: swap;
@@ -6,7 +6,8 @@
 .prototype {
   --red: #e52521;
   --blue: #049cd8;
-  --green: #43b047;
+  --green: #0e2118;
+  --green-raised: #163828;
   --gold: #fbd000;
   --orange: #e87d2b;
   --brown: #8b4513;
@@ -93,11 +94,13 @@
   gap: 12px;
   padding: 12px 18px;
   border-bottom: 4px solid var(--gold);
-  background: var(--red);
+  background: var(--green);
+  color: var(--ink);
 }
 .topbar strong {
-  color: var(--gold);
-  font-size: 20px;
+  color: var(--cream);
+  font-size: clamp(10px, 2.4vw, 17px);
+  overflow-wrap: anywhere;
 }
 .topbar span {
   margin-left: auto;
@@ -192,8 +195,8 @@
   align-items: center;
   justify-content: center;
   text-align: center;
-  background: var(--red);
-  color: white;
+  background: var(--green);
+  color: var(--cream);
   border: 3px solid var(--cream);
   box-shadow: 3px 3px 0 var(--brown);
   padding: 8px 12px;
@@ -228,6 +231,8 @@
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   background: var(--brown);
+  gap: 8px;
+  padding: 8px 10px env(safe-area-inset-bottom);
   border-top: 4px solid var(--gold);
   padding-bottom: env(safe-area-inset-bottom);
   z-index: 2;
@@ -240,14 +245,52 @@
   align-items: center;
   justify-content: center;
   gap: 3px;
-  color: var(--cream);
+  color: var(--ink);
+  background: var(--cream);
+  border: 3px solid var(--ink);
+  box-shadow:
+    0 5px 0 #09150f,
+    3px 0 0 var(--gold);
+  transition:
+    transform 80ms,
+    box-shadow 80ms;
   text-decoration: none;
   font-size: 10px;
   font-weight: 800;
 }
 .bottom-nav a.selected {
-  background: var(--red);
-  color: white;
+  background: var(--green-raised);
+  color: var(--cream);
+}
+.bottom-nav a:active {
+  transform: translateY(4px);
+  box-shadow:
+    0 1px 0 #09150f,
+    3px 0 0 var(--gold);
+}
+.pixel-button,
+.tab-row button {
+  background: var(--green);
+  color: var(--cream);
+}
+.login-logo {
+  display: block;
+  width: min(100%, 320px);
+  height: auto;
+  aspect-ratio: 709 / 236;
+  object-fit: contain;
+  image-rendering: pixelated;
+  margin: 0 auto 22px;
+}
+.login-brand-name {
+  color: var(--cream);
+  font-family: OraPixel, monospace;
+  font-size: clamp(10px, 2.4vw, 17px);
+  line-height: 1.55;
+}
+.login-box > .pixel-asset {
+  display: block;
+  margin: 0 auto 12px;
 }
 .login-page {
   min-height: 100vh;

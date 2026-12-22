@@ -24,7 +24,7 @@ Use these tokens centrally in CSS/theme configuration. Components must consume s
 |---|---|---|
 | `--ora-classic-red` | `#E52521` | Primary danger, heroic emphasis, selected state |
 | `--ora-sky-blue` | `#049CD8` | Information, sky, links, navigation accents |
-| `--ora-grass-green` | `#43B047` | Success, completed quest, healthy status |
+| `--ora-grass-green` | `#43B047` | Approved retro palette token |
 | `--ora-coin-gold` | `#FBD000` | XP, rewards, achievements, primary highlight |
 | `--ora-brick-orange` | `#E87D2B` | Secondary action, warm emphasis, active affordance |
 | `--ora-earth-brown` | `#8B4513` | Ground, dividers, legacy/earth surfaces |
@@ -45,6 +45,8 @@ Recommended semantic aliases:
   --color-ink: var(--ora-pixel-black);
 }
 ```
+
+Owner visual revision: use legacy Flutter forest `#0E2118` and forestLight `#163828` (`lib/core/theme/ora_theme.dart`, `OraColors.forest` / `forestLight`) for dominant ORA interactive styling. Reserve Classic Red for danger and errors.
 
 Check contrast for every semantic pairing; pixel styling never overrides readable text, visible focus, or error clarity.
 

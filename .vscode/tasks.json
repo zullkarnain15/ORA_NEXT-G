@@ -1,0 +1,21 @@
+﻿{
+    "version":  "2.0.0",
+    "tasks":  [
+                  {
+                      "label":  "ORA_NEXT-G: Run Prototype",
+                      "type":  "shell",
+                      "command":  "${workspaceFolder}\\scripts\\start-prototype.ps1",
+                      "options":  {
+                                      "cwd":  "${workspaceFolder}"
+                                  },
+                      "problemMatcher":  [
+
+                                         ],
+                      "presentation":  {
+                                           "reveal":  "always",
+                                           "panel":  "dedicated",
+                                           "clear":  false
+                                       }
+                  }
+              ]
+}

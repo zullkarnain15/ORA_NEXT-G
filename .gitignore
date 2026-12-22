@@ -1,4 +1,4 @@
-# Environment and secrets
+﻿# Environment and secrets
 .env
 .env.*
 !.env.example
@@ -61,3 +61,6 @@ frontend/.ora-assets.local.json
 frontend/test-results/**/*.png
 docs/design/screenshots/local/
 
+
+!.vscode/
+!.vscode/tasks.json
