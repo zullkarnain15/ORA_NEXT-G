@@ -67,6 +67,8 @@ Check contrast for every semantic pairing; pixel styling never overrides readabl
 
 ## Pre-delivery checklist
 
+Sprint 3A implementation uses centralized CSS tokens in `frontend/src/prototype/prototype.css`, reusable prototype components in `frontend/src/prototype/Prototype.tsx`, and ignored local-only ORA images/font prepared by `scripts/prepare-local-ora-assets.ps1`. The owner-approved identity and eight palette values above remain authoritative. Public builds use placeholders until image redistribution is approved.
+
 - [ ] UI/UX Pro Max guidance applied and reported.
 - [ ] ORA tokens used; no unrelated palette introduced.
 - [ ] Original ORA assets preserved or their absence explicitly documented.

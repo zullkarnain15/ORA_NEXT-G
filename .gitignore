@@ -55,3 +55,9 @@ frontend/e2e/*.png
 frontend/audit.json
 audit.json
 
+# ORA-owned assets copied locally from the read-only legacy repository
+frontend/public/local-ora-assets/
+frontend/.ora-assets.local.json
+frontend/test-results/**/*.png
+docs/design/screenshots/local/
+

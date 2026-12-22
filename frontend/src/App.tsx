@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   Activity,
   CheckCircle2,
@@ -10,6 +17,10 @@ import {
 import { api } from './api';
 import type { HealthData, ReadinessData, VersionData } from './types';
 
+const Prototype = import.meta.env.DEV
+  ? lazy(() => import('./prototype/Prototype'))
+  : null;
+
 type ConnectionState = 'loading' | 'connected' | 'degraded' | 'unavailable';
 
 interface FoundationState {
@@ -20,6 +31,16 @@ interface FoundationState {
 }
 
 function App() {
+  return Prototype && window.location.pathname.startsWith('/prototype') ? (
+    <Suspense fallback={<main>Loading design preview...</main>}>
+      <Prototype />
+    </Suspense>
+  ) : (
+    <FoundationApp />
+  );
+}
+
+function FoundationApp() {
   const [state, setState] = useState<ConnectionState>('loading');
   const [details, setDetails] = useState<FoundationState>({});
 
