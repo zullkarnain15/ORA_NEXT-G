@@ -1,6 +1,6 @@
 # VPS Assessment Summary
 
-Assessment date: 2026-12-22  
+Assessment date: 2026-12-22
 Method: authorized read-only SSH through the configured alias; raw output intentionally not committed.
 
 ## Verified findings

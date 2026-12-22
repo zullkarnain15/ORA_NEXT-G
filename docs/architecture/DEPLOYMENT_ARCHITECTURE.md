@@ -5,8 +5,8 @@
 ```text
 https://lab-ora.web.id/        -> Nginx -> static React/Vite PWA
 https://lab-ora.web.id/admin/  -> Nginx -> static Admin Center build
-https://lab-ora.web.id/api/    -> Nginx -> FastAPI on 127.0.0.1
-                                      -> PostgreSQL on 127.0.0.1/socket
+https://lab-ora.web.id/api/    -> Nginx -> FastAPI on localhost
+                                      -> PostgreSQL on local socket
 ```
 
 Nginx is the only intended public listener. FastAPI and PostgreSQL remain local-only. The PWA and Admin Center use same-origin API requests to reduce CORS and cookie complexity.
