@@ -1,7 +1,7 @@
 # Hotfix 2.0.1 — Database Integrity & Final Verification
 
 Date: 2026-12-22
-Status: PARTIAL — local implementation and regression checks pass; GitHub Actions for the updated commit is pending.
+Status: PASS — local regression and security checks pass, and GitHub Actions passed on the verified implementation commit.
 
 ## Changes
 
@@ -23,13 +23,14 @@ Status: PARTIAL — local implementation and regression checks pass; GitHub Acti
 
 - Prior run `50999527822` failed in Browser smoke tests because Vite attempted the normal development backend port `8000` while Uvicorn used `18000`.
 - First corrected run `51001679286` passed backend, frontend, and security, but PostgreSQL integration exposed that libpq interprets port `0` as its default port. The outage fixture now obtains a free ephemeral port from the OS and targets it after releasing the probe socket.
-- The fix is ready for commit and push. The updated implementation commit SHA and its GitHub Actions run/conclusion will be recorded here after the actual run completes.
-- Final status remains PARTIAL until the updated commit's GitHub Actions jobs are observed successful.
+- Verified implementation commit: `86b71c8563e8547863ba9a5c1cec83f4cbf44636`.
+- GitHub Actions run [`51002144417`](https://github.com/zullkarnain15/ORA_NEXT-G/actions/runs/51002144417) completed with **success** on that exact commit. Backend, frontend, security, PostgreSQL integration, and browser smoke jobs all passed. The security job's full-history secret scan and both dependency audits passed.
 
 ## Risks and notes
 
 - No production systems, VPS, legacy repositories, live participant data, gameplay rules, or UI layouts were changed.
 - The local outage check makes the configured test engine unavailable and then restores a healthy disposable database engine; it verifies HTTP recovery without restarting FastAPI.
 - Local tests emit a Starlette deprecation warning about `httpx` compatibility. It did not fail tests and is outside this hotfix's requested behavior.
+- GitHub Actions reports Node.js 20 deprecation annotations for the repository's existing setup/checkout actions; these are warnings, and all jobs passed.
 - Context Mode is operational with a version-available warning (2.2.17; 2.2.23 available). CodeGraph is operational with an older-engine warning. No upgrade or index lock intervention was needed.
 - UI/UX Pro Max was not applied because the frontend change only fixes Playwright/Vite test configuration; no visual code or layout changed.
