@@ -47,6 +47,7 @@ test('keeps mobile controls touch sized with visible keyboard focus', async ({
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/prototype/login');
+  await expect(page.getByLabel('NIK')).toBeVisible();
   for (const control of await page.locator('input, button').all()) {
     const bounds = await control.boundingBox();
     expect(bounds?.width).toBeGreaterThanOrEqual(44);

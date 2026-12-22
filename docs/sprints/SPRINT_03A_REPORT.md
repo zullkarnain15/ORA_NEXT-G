@@ -18,6 +18,7 @@ Status: READY FOR OWNER REVIEW — technical gates passed; owner visual approval
 - Playwright regression and prototype interaction tests: 12 passed locally across Chromium desktop and mobile, including navigation, Run simulation, keyboard focus, and touch size.
 - `npm audit --audit-level=high`: zero vulnerabilities. `pip-audit` on locked backend requirements: no known vulnerabilities.
 - GitHub Actions [run 51006367333](https://github.com/zullkarnain15/ORA_NEXT-G/actions/runs/51006367333) passed backend, frontend, PostgreSQL integration, browser smoke, and security on implementation commit `ff86d9923c4299b7ebf2417046111a1e49044406`. Security included full-history secret scanning and dependency audits.
+- Follow-up run `51006915561` found a race in the new keyboard test: the lazy prototype had not rendered before the test pressed Tab. The test now waits for the NIK field to be visible; local Chromium rerun passed. Final CI for this correction is pending.
 - No VPS, production data, legacy source, gameplay calculations, authentication, or GPS was changed.
 
 ## Review limits
