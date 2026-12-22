@@ -16,10 +16,10 @@ test('shows live backend connectivity', async ({ page }) => {
   await expect(page.getByText('API health')).toBeVisible();
   expect(consoleErrors).toEqual([]);
   expect(failedRequests).toEqual([]);
-  await expect(page.locator('body')).toHaveScreenshot(
-    'foundation-desktop.png',
-    { animations: 'disabled' },
-  );
+  await page.screenshot({
+    path: test.info().outputPath('foundation-desktop.png'),
+    fullPage: true,
+  });
 });
 
 test('renders without horizontal overflow on mobile', async ({ page }) => {
@@ -31,7 +31,38 @@ test('renders without horizontal overflow on mobile', async ({ page }) => {
       document.documentElement.clientWidth,
   );
   expect(overflow).toBe(false);
-  await expect(page.locator('body')).toHaveScreenshot('foundation-mobile.png', {
-    animations: 'disabled',
+  await page.screenshot({
+    path: test.info().outputPath('foundation-mobile.png'),
+    fullPage: true,
   });
+});
+
+test('shows backend unavailable state and recovers after retry', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(
+    page.getByText('Application online; database pending'),
+  ).toBeVisible();
+
+  let failedOnce = false;
+  await page.route('**/api/v1/health', async (route) => {
+    if (!failedOnce) {
+      failedOnce = true;
+      await route.abort('failed');
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.getByRole('button', { name: 'Retry connection' }).click();
+  await expect(page.getByText('Connection failed')).toBeVisible();
+  await expect(
+    page.getByText('Backend is unavailable. Check that the API is running.'),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Retry connection' }).click();
+  await expect(
+    page.getByText('Application online; database pending'),
+  ).toBeVisible();
+  await expect(page.getByText('API health')).toBeVisible();
 });

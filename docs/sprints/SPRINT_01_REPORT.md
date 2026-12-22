@@ -22,9 +22,9 @@ The project owner approved ADR-003 for local application development, dependency
 
 - Git 2.55.0.windows.3
 - Node.js v24.18.1; npm 11.16.0
-- Local Python 3.14.6; Python 3.12 is the declared target but is not installed on this workstation.
-- Backend: FastAPI 0.115.6, Pydantic Settings 2.7.1, Uvicorn 0.34.0, HTTPX 0.28.1, Pytest 8.3.4, Ruff 0.9.2.
-- Frontend: React 19.3.1, Vite 8.4.5, TypeScript 5.7.2, Tailwind CSS 4.3.5, Vitest 2.1.8, Playwright 1.52.0, ESLint 9.17.0.
+- Local Python 3.12.10 project environment; Python 3.14.6 remains installed separately and unchanged.
+- Backend: FastAPI 0.168.4, Starlette 1.11.2, Pydantic Settings 2.7.1, Uvicorn 0.34.0, HTTPX 0.28.1, Pytest 9.0.3, Ruff 0.9.2.
+- Frontend: React 19.3.1, Vite 8.4.5, TypeScript 5.7.2, Tailwind CSS 4.3.5, Vitest 5.1.2, Playwright 1.66.1, ESLint 9.39.5.
 
 Exact frontend resolution is recorded in `frontend/package-lock.json`; backend pins are in `backend/requirements.lock`.
 
@@ -69,7 +69,7 @@ The staged/public scan found no private keys, provider tokens, JWTs, credential 
 
 ## Known limitations and next actions
 
-- Install and validate Python 3.12 before claiming target-runtime parity. Recommended Windows setup: install the official Python 3.12 x64 release, confirm `py -3.12 --version`, recreate `backend/.venv`, and rerun `scripts/setup-dev.ps1` and `scripts/test.ps1`.
+- Sprint 1 was completed before Python 3.12 installation. Hotfix 1.0.1 validates the explicit `backend/.venv312` environment with `py -3.12`.
 - Diagnose the Windows Playwright runner hang and rerun the configured desktop/mobile suite; direct Chromium validation is evidence but not a substitute for the configured suite.
 - Resolve or explicitly accept the npm development-tool vulnerabilities, install `pip-audit`, and rerun both dependency audits.
 - Confirm GitHub Actions results after push; CI is configured but has not been observed in this sprint.

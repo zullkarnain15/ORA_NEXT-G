@@ -41,4 +41,8 @@ export default [
     files: ['e2e/**/*.{ts,tsx}'],
     languageOptions: { globals: { document: 'readonly' } },
   },
+  {
+    files: ['playwright.config.ts', 'vite.config.ts', 'vitest.config.ts'],
+    languageOptions: { globals: { process: 'readonly' } },
+  },
 ];

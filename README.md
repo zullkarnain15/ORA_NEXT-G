@@ -10,7 +10,7 @@ See [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md), [docs/architecture/FIN
 
 ## Sprint 1 local foundation
 
-Prerequisites: Git, Node.js/npm, and Python 3.12. The current development machine has Python 3.14.6; use Python 3.12 for the target-compatible environment when available. Until then, the isolated local venv may be used for foundation checks with the documented compatibility caveat.
+Prerequisites: Git, Node.js/npm, and Python 3.12. The setup script explicitly creates `backend/.venv312` with `py -3.12`; it does not use or alter the Python 3.14 installation.
 
 ```powershell
 .\scripts\setup-dev.ps1

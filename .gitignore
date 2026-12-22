@@ -16,6 +16,8 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
+backend/.venv312/
+.tools/
 venv/
 
 # Test, coverage, and tooling caches
@@ -50,4 +52,6 @@ reports/generated/
 frontend/test-results/
 frontend/playwright-report/
 frontend/e2e/*.png
+frontend/audit.json
+audit.json
 
