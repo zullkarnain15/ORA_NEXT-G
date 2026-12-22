@@ -29,3 +29,21 @@ Migration must preserve business behavior and historical records. No destructive
 - Data import tooling, reconciliation thresholds, and rollback procedure.
 - Licensing, privacy, retention, and operational requirements.
 
+## D-0004 — Pilot deployment target
+
+Status: proposed; specifications user-reported and not independently verified
+
+The pilot target is a SumoPod VPS with 2 vCPU, 2 GB RAM, 50 GB storage, Ubuntu 24.04 LTS, and `lab-ora.web.id`. The 50 GB storage figure is the current project capacity. It must be verified through an authorized read-only SSH assessment before provisioning.
+
+## D-0005 — Initial deployment model
+
+Status: proposed
+
+Use native Ubuntu systemd services for the single FastAPI worker and PostgreSQL, with Nginx serving the static PWA and reverse-proxying `/api/`. This minimizes resident memory and operational components for the 2 GB pilot. Docker Compose remains a fallback if measured dependency isolation or repeatability justifies its overhead.
+
+## D-0006 — Same-origin routing
+
+Status: proposed; DNS currently not verified
+
+Route the participant PWA at `/`, Admin Center at `/admin/`, and API at `/api/` on `https://lab-ora.web.id`. Do not create DNS records or certificates until ownership and VPS address are confirmed.
+
