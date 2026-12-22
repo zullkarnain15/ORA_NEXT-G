@@ -16,7 +16,7 @@ The project owner approved ADR-003 for local application development, dependency
 - Windows PowerShell setup/start/stop/test/build scripts with PID-scoped process management.
 - Version-controlled Nginx and systemd templates marked example-only and not activated.
 - GitHub Actions workflow for backend, frontend, integration, and security checks. Production deployment is not included.
-- UI/UX Pro Max design system persisted at `design-system/ora_next_g/MASTER.md` and applied to the temporary screen: mobile-first hierarchy, orange/green semantic tokens, visible focus, reduced motion, SVG icons, and 44px touch targets. Final product design remains approval-gated.
+- UI/UX Pro Max design guidance was applied to the temporary screen: mobile-first hierarchy, visible focus, reduced motion, SVG icons, and 44px touch targets. The permanent ORA brand identity was approved after Sprint 1 and is now authoritative in `design-system/ora_next-g/MASTER.md`; the temporary foundation screen was intentionally not redesigned by the later identity-documentation change.
 
 ## Dependency versions
 

@@ -15,3 +15,7 @@
 | Cache updates | Proposed service-worker versioning | Stale-client, rollback, and update prompt tests |
 
 No scope reduction is approved. GPS/activity requirements remain retained until physical-device evidence or owner approval changes them.
+
+## Brand and interaction gate
+
+The PWA must preserve the owner-approved SNES 16-bit pixel-art / retro RPG identity while retaining modern usability. Pixel assets must remain crisp, sprite motion must respect reduced-motion preferences, and all touch, keyboard, contrast, focus, and responsive requirements remain mandatory. UI/UX Pro Max screenshot review is required before frontend acceptance.

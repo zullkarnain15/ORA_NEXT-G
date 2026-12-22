@@ -19,3 +19,7 @@ Status: selected for implementation, with dependency versions to be pinned durin
 | CI/CD | GitHub Actions | Public repository with protected secrets and repeatable builds | Owner branch/release policy |
 
 No additional state-management library, Redis, broker, microservice, container layer, or browser scraper is selected.
+
+## Permanent visual system
+
+The frontend styling system is fixed to the owner-approved ORA_NEXT-G identity: SNES 16-bit pixel art, retro RPG adventure, classic RPG gamification, and pixel-sprite animation. The centralized token palette is maintained in `design-system/ora_next-g/MASTER.md` and must use the eight ORA colors: `#E52521`, `#049CD8`, `#43B047`, `#FBD000`, `#E87D2B`, `#8B4513`, `#FFF4D6`, and `#202020`. UI/UX Pro Max guidance, screenshot review, accessibility, and mobile-first validation are mandatory for frontend work.

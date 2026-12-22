@@ -21,3 +21,5 @@ Open `http://127.0.0.1:5173`. The backend is available at `http://127.0.0.1:8000
 
 Run regression checks with `.\scripts\test.ps1` and build the frontend with `.\scripts\build-frontend.ps1`. The Sprint 1 screen is a temporary developer connectivity check, not the final participant UI.
 
+The permanent visual identity is documented in [design-system/ora_next-g/MASTER.md](design-system/ora_next-g/MASTER.md): SNES 16-bit pixel art, retro RPG adventure, original ORA branding, classic RPG gamification, and accessible mobile-first PWA interaction. Do not change this identity or redesign unrelated screens without owner approval.
+

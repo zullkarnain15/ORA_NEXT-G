@@ -71,3 +71,9 @@ Status: approved by project owner
 
 The owner approved ADR-003 for local development, dependency installation, application scaffolding, automated testing, and GitHub CI configuration on 2026-12-22. This does not authorize VPS changes, production deployment, database provisioning, credential migration, live-data operations, or legacy source modification.
 
+## D-0011 — Permanent ORA_NEXT-G visual identity
+
+Status: approved by project owner
+
+All future frontend work uses SNES 16-bit pixel art, retro RPG adventure styling, original ORA branding/assets, classic RPG gamification, lightweight pixel-sprite animation, and a modern mobile-first accessible PWA. The mandatory token palette is Classic Red `#E52521`, Sky Blue `#049CD8`, Grass Green `#43B047`, Coin Gold `#FBD000`, Brick Orange `#E87D2B`, Earth Brown `#8B4513`, Warm Cream `#FFF4D6`, and Pixel Black `#202020`. The source of truth is `design-system/ora_next-g/MASTER.md`; changing this identity requires explicit owner approval.
+
