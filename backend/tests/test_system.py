@@ -1,3 +1,6 @@
+import pytest
+from app import main as main_module
+from app.database import _validate_database_url
 from app.main import app
 from fastapi.testclient import TestClient
 
@@ -25,6 +28,32 @@ def test_readiness_reports_database_state_without_leaking_details():
         "unavailable",
     }
     assert "password" not in response.text.lower()
+
+
+@pytest.mark.parametrize(
+    ("state", "ready"),
+    [
+        ("not_configured", False),
+        ("unavailable", False),
+        ("schema_not_ready", False),
+        ("ready", True),
+    ],
+)
+def test_readiness_states_and_liveness_independence(monkeypatch, state, ready):
+    monkeypatch.setattr(
+        main_module,
+        "database_status",
+        lambda: {"state": state, "schema_ready": state == "ready"},
+    )
+    readiness = client.get("/api/v1/ready")
+    assert readiness.status_code == 200
+    assert readiness.json()["data"]["ready"] is ready
+    assert client.get("/api/v1/health").json()["data"]["status"] == "ok"
+
+
+def test_invalid_database_scheme_is_rejected():
+    with pytest.raises(ValueError):
+        _validate_database_url("sqlite:///not-allowed.db")
 
 
 def test_version_returns_application_metadata():

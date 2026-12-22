@@ -29,6 +29,20 @@ The current source of truth is `design-system/ora_next-g/MASTER.md`. Any page-sp
 
 Do not access production systems or modify existing ORA repositories without explicit authorization. Migration work must begin with an audit, data mapping, and repeatable validation plan.
 
+## Mandatory legacy business logic and gameplay parity
+
+ORA_NEXT-G is a technology migration, not a gameplay redesign. The verified legacy ORA Flutter application, Google Apps Script backend, Admin Center, and documented legacy business rules are authoritative references for existing behavior.
+
+- Preserve existing business rules, gameplay mechanics, participant progression, and historical records.
+- Preserve XP formulas, level thresholds, quest types and periods, progress calculations, completion criteria, and reward mechanisms.
+- Preserve guild rules, leaderboard calculations, activity validation, streak calculations, QR attendance, and attendance reward formulas.
+- Do not introduce formulas, balancing rules, XP multipliers, or reward values without explicit project owner approval.
+- Do not silently change legacy behavior during refactoring. Security, performance, integrity, or reliability improvements must not alter gameplay outcomes unintentionally.
+- Verify implementations against legacy source-code evidence. Cite source files and relevant locations in parity documentation and tests.
+- For each implemented business rule, add legacy-versus-new parity tests using identical synthetic inputs and compare outputs. Investigate and document every unexplained difference before acceptance.
+- Treat ambiguous or conflicting legacy behavior as an owner decision requirement. Do not guess or select a new behavior silently.
+- Do not implement gameplay or business features before their approved sprint scope. The parity requirement governs future implementations and does not authorize expanding the current sprint.
+
 ## Repository guidance
 
 When `.codegraph/` exists, use CodeGraph before text search to understand or locate code. Keep generated artifacts and local secrets out of version control according to `.gitignore`.

@@ -1,6 +1,8 @@
 import os
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from decimal import Decimal
+from threading import Barrier
 from uuid import uuid4
 
 import pytest
@@ -255,3 +257,115 @@ def test_transaction_rollback_and_fixture_repeatability(session):
         session.scalar(select(Participant).where(Participant.nik == "SYNTHETIC-PARTICIPANT-001"))
         is not None
     )
+
+
+@pytest.mark.parametrize("kind", ["activity", "quest", "attendance", "reward", "xp"])
+def test_concurrent_duplicate_business_keys_commit_exactly_once(engine, kind):
+    suffix = uuid4().hex
+    with session_factory(engine)() as setup:
+        participant = make_participant(setup)
+        quest = Quest(
+            name=f"Synthetic concurrent quest {suffix}",
+            quest_type="distance",
+            target_value=Decimal("1.000"),
+            unit="km",
+            reward_xp=10,
+            period_type="daily",
+            active=True,
+        )
+        event = Event(
+            name=f"Synthetic concurrent event {suffix}",
+            starts_at=datetime(2026, 3, 1, 7, tzinfo=UTC),
+            ends_at=datetime(2026, 3, 1, 9, tzinfo=UTC),
+        )
+        setup.add_all([quest, event])
+        setup.commit()
+        participant_id, quest_id, event_id = participant.id, quest.id, event.id
+
+    barrier = Barrier(2, timeout=5)
+
+    def insert_one() -> bool:
+        with session_factory(engine)() as contender:
+            try:
+                if kind == "activity":
+                    contender.add(
+                        make_activity(
+                            contender.get(Participant, participant_id),
+                            f"RACE-{suffix}",
+                            f"RACE-IDEM-{suffix}-{uuid4().hex}",
+                        )
+                    )
+                elif kind == "quest":
+                    contender.add(
+                        QuestClaim(
+                            participant_id=participant_id,
+                            quest_id=quest_id,
+                            period_key=f"RACE-{suffix}",
+                            reward_xp=10,
+                        )
+                    )
+                elif kind == "attendance":
+                    contender.add(
+                        AttendanceRecord(event_id=event_id, participant_id=participant_id)
+                    )
+                elif kind == "reward":
+                    contender.add(
+                        RewardTransaction(
+                            participant_id=participant_id,
+                            business_key=f"RACE-REWARD-{suffix}",
+                            source_entity="synthetic-test",
+                            source_id=suffix,
+                            reward_type="test",
+                            xp_delta=10,
+                            occurred_at=datetime.now(UTC),
+                            created_by="test",
+                        )
+                    )
+                else:
+                    contender.add(
+                        XPLedger(
+                            participant_id=participant_id,
+                            entry_type="test",
+                            source_entity="synthetic-test",
+                            source_id=suffix,
+                            business_key=f"RACE-XP-{suffix}",
+                            xp_delta=10,
+                            rule_version="test-1",
+                            occurred_at=datetime.now(UTC),
+                            created_by="test",
+                        )
+                    )
+                barrier.wait()
+                contender.commit()
+                return True
+            except IntegrityError:
+                contender.rollback()
+                return False
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        outcomes = list(executor.map(lambda _: insert_one(), range(2), timeout=15))
+    assert sum(outcomes) == 1
+
+    with engine.connect() as connection:
+        table, predicate, values = {
+            "activity": ("activities", "source_activity_id = :key", {"key": f"RACE-{suffix}"}),
+            "quest": ("quest_claims", "period_key = :key", {"key": f"RACE-{suffix}"}),
+            "attendance": ("attendance_records", "event_id = :key", {"key": event_id}),
+            "reward": (
+                "reward_transactions",
+                "business_key = :key",
+                {"key": f"RACE-REWARD-{suffix}"},
+            ),
+            "xp": ("xp_ledger", "business_key = :key", {"key": f"RACE-XP-{suffix}"}),
+        }[kind]
+        count = connection.execute(
+            text(f"SELECT count(*) FROM {table} WHERE {predicate}"), values
+        ).scalar_one()
+        assert count == 1
+        assert (
+            connection.execute(
+                text("SELECT count(*) FROM participants WHERE id = :id"), {"id": participant_id}
+            ).scalar_one()
+            == 1
+        )
+        assert connection.execute(text("SELECT 1")).scalar_one() == 1

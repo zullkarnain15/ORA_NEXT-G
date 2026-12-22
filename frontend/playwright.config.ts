@@ -17,6 +17,9 @@ const pythonCommand =
       : 'python';
 const backendAppDir =
   process.platform === 'win32' ? '..\\backend' : '../backend';
+const backendPort = process.env.ORA_BACKEND_TEST_PORT || '18000';
+const frontendPort = process.env.ORA_FRONTEND_TEST_PORT || '15173';
+const baseURL = `http://127.0.0.1:${frontendPort}`;
 
 export default defineConfig({
   testDir: './e2e',
@@ -26,20 +29,20 @@ export default defineConfig({
   workers: 1,
   retries: process.env.CI ? 1 : 0,
   outputDir: 'test-results',
-  use: { baseURL: 'http://127.0.0.1:5173', trace: 'on-first-retry' },
+  use: { baseURL, trace: 'on-first-retry' },
   webServer: [
     {
-      command: `${pythonCommand} -m uvicorn app.main:app --app-dir ${backendAppDir} --host 127.0.0.1 --port 8000`,
-      url: 'http://127.0.0.1:8000/api/v1/health',
+      command: `${pythonCommand} -m uvicorn app.main:app --app-dir ${backendAppDir} --host 127.0.0.1 --port ${backendPort}`,
+      url: `http://127.0.0.1:${backendPort}/api/v1/health`,
       timeout: 30_000,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false,
     },
     {
-      command: 'npm run dev -- --host 127.0.0.1 --port 5173',
+      command: `npm run dev -- --host 127.0.0.1 --port ${frontendPort}`,
       cwd: '.',
-      url: 'http://127.0.0.1:5173',
+      url: baseURL,
       timeout: 30_000,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false,
     },
   ],
   projects: [
