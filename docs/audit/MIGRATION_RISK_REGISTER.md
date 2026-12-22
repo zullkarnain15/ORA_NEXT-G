@@ -27,3 +27,15 @@
 - Admin role model and production deployment boundary.
 - Sanitized data format, retention, and reconciliation thresholds.
 
+## Sprint 0.4 database risks
+
+| ID | Risk | Impact | Mitigation / gate |
+|---|---|---|---|
+| R-16 | Legacy XP transaction detail is incomplete | Replaying history could double-award or drift totals | Use verified opening balances plus ledger evidence; no unapproved recalculation |
+| R-17 | PIN hash compatibility is unknown | Users may be unable to authenticate after cutover | Test hash format in isolation or use controlled credential reset; never import plaintext |
+| R-18 | User_Stats may be derived and stale | Imported totals may disagree with activity history | Treat as projection/evidence; reconcile before choosing authority |
+| R-19 | Source volumes are unknown | 2 GB/50 GB planning may be insufficient | Obtain sanitized counts and measure target load before cutover |
+| R-20 | External retry can have unknown outcome | Duplicate activity or reward risk | Stable idempotency keys, retained outcomes, status reconciliation |
+| R-21 | Offline browser storage can be evicted | Unsent activities may be lost | Acknowledge server state, warn users, retain manual import fallback |
+| R-22 | Timezone mismatch on VPS | Attendance/streak/scheduler dates can drift | Resolve timezone before provisioning and preserve source timezone/date evidence |
+

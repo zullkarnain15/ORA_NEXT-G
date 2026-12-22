@@ -53,3 +53,9 @@ Status: verified read-only baseline; provisioning still blocked pending approval
 
 The authorized assessment measured 2 vCPU, 1,967 MB RAM, 1.9 GB unused swap, and a 50 GB ext4 root filesystem with 5.3 GB used. Ubuntu 24.04 is present. Nginx, PostgreSQL, Docker, and Node.js are not installed. The host timezone is `Asia/Shanghai`, so timezone configuration remains a required provisioning decision for the planned `Asia/Jakarta` operation.
 
+## D-0008 — PostgreSQL canonical target
+
+Status: proposed; owner approval and migration evidence required
+
+Use one local PostgreSQL instance as the canonical ORA_NEXT-G store only after a repeatable, reconciled migration and approved cutover. Use immutable source snapshots, an append-only XP/reward ledger, unique business keys, and idempotent migration batches. Do not create the database in Sprint 0.4.
+
