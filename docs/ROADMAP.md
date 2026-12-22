@@ -1,5 +1,7 @@
 # Roadmap
 
+The architecture and migration blueprint are finalized for planning purposes. No application implementation or production provisioning is included in Sprint 0.
+
 ## Sprint 0 — Discovery and initialization
 
 - Initialize the repository and standards.
@@ -13,6 +15,8 @@
 - Scaffold the minimal frontend and backend foundations.
 - Establish database migrations, health checks, CI checks, and test conventions.
 
+The detailed implementation sequence is maintained in [IMPLEMENTATION_ROADMAP.md](architecture/IMPLEMENTATION_ROADMAP.md). It proceeds through authenticated slices, activity/offline synchronization, gamification, events, integrations, administration, migration rehearsal, hardening, and controlled cutover.
+
 ## Sprint 2 — Read-only migration slice
 
 - Import a representative, sanitized dataset.
@@ -24,4 +28,6 @@
 - Add authenticated workflows, XP/level/quest behavior, attendance, rewards, administration, offline/PWA capabilities, and production migration in controlled slices.
 
 Each sprint requires explicit acceptance criteria, regression coverage, and a documented rollback or recovery approach.
+
+Release readiness is controlled by [RELEASE_GATES.md](architecture/RELEASE_GATES.md); unresolved data, credential, device, DNS/TLS, and recovery evidence blocks production cutover.
 

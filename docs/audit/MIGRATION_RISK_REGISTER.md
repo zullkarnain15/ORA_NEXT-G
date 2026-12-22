@@ -39,3 +39,19 @@
 | R-21 | Offline browser storage can be evicted | Unsent activities may be lost | Acknowledge server state, warn users, retain manual import fallback |
 | R-22 | Timezone mismatch on VPS | Attendance/streak/scheduler dates can drift | Resolve timezone before provisioning and preserve source timezone/date evidence |
 
+## Sprint 0.5 gate classification
+
+The following gates are architecture-level controls for the implementation roadmap. They do not claim that the underlying evidence already exists.
+
+| Gate | Current status | Blocking evidence or action |
+|---|---|---|
+| Architecture approval | Pending owner approval | Approve ADR-003 and the finalized planning stack |
+| Synthetic implementation | Ready | Build the foundation only after approval; no live data required |
+| Identity and credential compatibility | Blocked | Verify legacy hash compatibility or approve controlled credential reset |
+| Historical migration | Blocked | Obtain approved sanitized export, counts, checksums, and reconciliation baseline |
+| Reward/statistics authority | Blocked | Resolve opening balances, XP ledger evidence, and User_Stats authority |
+| PWA device capability | Open | Complete physical Android/iOS tests for GPS, wake lock, share, QR, notifications, and offline recovery |
+| VPS web readiness | Pending provisioning | Nginx, TLS, service account, application service, and monitoring are not provisioned |
+| Production recovery | Open | Approve RPO/RTO, backup destination, restore drill, and rollback owner |
+| Public repository safety | Pass for Sprint 0.5 | Re-run tracked-file and Git-history scan before each public push |
+

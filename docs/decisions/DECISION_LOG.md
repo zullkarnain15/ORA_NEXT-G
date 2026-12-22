@@ -43,9 +43,9 @@ Use native Ubuntu systemd services for the single FastAPI worker and PostgreSQL,
 
 ## D-0006 — Same-origin routing
 
-Status: proposed; DNS currently not verified
+Status: proposed; DNS verified, web/TLS pending provisioning
 
-Route the participant PWA at `/`, Admin Center at `/admin/`, and API at `/api/` on `https://lab-ora.web.id`. Do not create DNS records or certificates until ownership and VPS address are confirmed.
+Route the participant PWA at `/`, Admin Center at `/admin/`, and API at `/api/` on `https://lab-ora.web.id`. DNS ownership and the VPS target are verified; Nginx configuration and certificate issuance remain provisioning actions requiring approval.
 
 ## D-0007 — VPS assessment result
 
@@ -58,4 +58,10 @@ The authorized assessment measured 2 vCPU, 1,967 MB RAM, 1.9 GB unused swap, and
 Status: proposed; owner approval and migration evidence required
 
 Use one local PostgreSQL instance as the canonical ORA_NEXT-G store only after a repeatable, reconciled migration and approved cutover. Use immutable source snapshots, an append-only XP/reward ledger, unique business keys, and idempotent migration batches. Do not create the database in Sprint 0.4.
+
+## D-0009 — DNS readiness
+
+Status: verified DNS; web/TLS pending provisioning
+
+`lab-ora.web.id` resolves consistently through Google DNS, Cloudflare DNS, the Sumopod authoritative nameservers, and the local workstation. The A record matches the authorized VPS SSH target. No AAAA record is present. No DNS mutation or certificate issuance was performed.
 

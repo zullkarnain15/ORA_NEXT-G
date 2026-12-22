@@ -21,7 +21,7 @@ Method: authorized read-only SSH through the configured alias; raw output intent
 
 ## Domain finding
 
-`lab-ora.web.id` returned DNS `SERVFAIL` from the VPS and did not resolve from the development workstation. HTTP, HTTPS, and TLS checks therefore could not be completed. DNS configuration is still pending.
+DNS is verified through Google DNS, Cloudflare DNS, both Sumopod authoritative nameservers, and the local workstation. The A record matches the authorized SSH alias target; no AAAA record is present. HTTP/HTTPS connections still fail because Nginx and TLS are not provisioned.
 
 ## Reconciliation
 
