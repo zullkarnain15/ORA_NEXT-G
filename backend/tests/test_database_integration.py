@@ -5,9 +5,11 @@ from decimal import Decimal
 from threading import Barrier
 from uuid import uuid4
 
+import app.database as database_module
 import pytest
 from app.database import EXPECTED_MIGRATION_REVISION, get_engine, session_factory
 from app.fixtures import seed_synthetic_data
+from app.main import app
 from app.models import (
     Activity,
     AttendanceRecord,
@@ -19,6 +21,7 @@ from app.models import (
     RewardTransaction,
     XPLedger,
 )
+from fastapi.testclient import TestClient
 from sqlalchemy import inspect, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -369,3 +372,58 @@ def test_concurrent_duplicate_business_keys_commit_exactly_once(engine, kind):
             == 1
         )
         assert connection.execute(text("SELECT 1")).scalar_one() == 1
+
+
+@pytest.mark.parametrize("schema_state", ["missing", "outdated"])
+def test_http_readiness_reports_missing_and_outdated_schema(engine, monkeypatch, schema_state):
+    schema_name = f"ready_{schema_state}_{uuid4().hex[:12]}"
+    with engine.begin() as connection:
+        connection.execute(text(f'CREATE SCHEMA "{schema_name}"'))
+        if schema_state == "outdated":
+            connection.execute(
+                text(
+                    f'CREATE TABLE "{schema_name}".alembic_version '
+                    "(version_num VARCHAR(32) NOT NULL)"
+                )
+            )
+            connection.execute(
+                text(f"INSERT INTO \"{schema_name}\".alembic_version VALUES ('older_revision')")
+            )
+    target_url = engine.url.update_query_dict({"options": f"-csearch_path={schema_name}"})
+    target = get_engine(str(target_url))
+
+    monkeypatch.setattr(database_module, "configured_engine", lambda: target)
+    try:
+        response = TestClient(app).get("/api/v1/ready")
+        assert response.status_code == 200
+        assert response.json()["data"]["checks"]["database"] == "schema_not_ready"
+        assert response.json()["data"]["ready"] is False
+    finally:
+        target.dispose()
+        with engine.begin() as connection:
+            connection.execute(text(f'DROP SCHEMA "{schema_name}" CASCADE'))
+        get_engine.cache_clear()
+
+
+def test_http_readiness_recovers_after_database_unavailability(engine, monkeypatch):
+    unavailable_engine = get_engine(
+        str(engine.url.set(port=0)), pool_size=1, max_overflow=0, connect_timeout=1
+    )
+    current_engine = {"value": unavailable_engine}
+    monkeypatch.setattr(
+        database_module,
+        "configured_engine",
+        lambda: current_engine["value"],
+    )
+    client = TestClient(app)
+    try:
+        down = client.get("/api/v1/ready")
+        assert down.status_code == 200
+        assert down.json()["data"]["checks"]["database"] == "unavailable"
+        current_engine["value"] = engine
+        recovered = client.get("/api/v1/ready")
+        assert recovered.status_code == 200
+        assert recovered.json()["data"]["ready"] is True
+    finally:
+        unavailable_engine.dispose()
+        get_engine.cache_clear()

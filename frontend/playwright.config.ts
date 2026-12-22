@@ -43,6 +43,11 @@ export default defineConfig({
       url: baseURL,
       timeout: 30_000,
       reuseExistingServer: false,
+      env: {
+        ...process.env,
+        ORA_BACKEND_TEST_PORT: backendPort,
+        ORA_FRONTEND_TEST_PORT: frontendPort,
+      },
     },
   ],
   projects: [

@@ -1,40 +1,34 @@
 # Hotfix 2.0.1 — Database Integrity & Final Verification
 
 Date: 2026-12-22
-Status: PARTIAL — concurrency, isolated local Playwright, regression, and security checks pass; full HTTP readiness recovery scenarios remain unverified.
+Status: PARTIAL — local implementation and regression checks pass; GitHub Actions for the updated commit is pending.
 
-## Verified baseline
+## Changes
 
-- Sprint 2 implementation commit: `39a949a71cfbc07a191fb2a1e0d633fd87812e86`.
-- GitHub Actions run `50997492504` passed backend, frontend, security, and integration jobs on that implementation commit. The integration job applied Alembic migrations, ran PostgreSQL integration tests, and ran Playwright in CI.
-- Local PostgreSQL 17.10 is the isolated Sprint 2 cluster on port 55432. The installed PostgreSQL Windows service is separate and was not changed.
-- Existing local integration coverage passed five tests for database connectivity/migration revision, foreign keys and checks, duplicate activity identity/idempotency, duplicate quest/attendance/XP/reward keys, rollback, and deterministic fixture repeatability.
-- Hotfix regression run: 20 backend tests passed (5 unit/system, 5 existing PostgreSQL integration, 5 concurrent conflict tests, 5 readiness/configuration tests).
-- Concurrent PostgreSQL tests used independent sessions/connections, a two-party barrier, bounded waits, and verified exactly one commit for activity, quest claim, attendance, reward, and XP keys. Failed attempts rolled back and follow-up connections remained usable.
-- Local Playwright passed 6/6 on isolated ports 18000 (backend) and 15173 (frontend). Vite proxy and Playwright URLs use the same environment-configured ports; both services require free ports and Playwright owns their lifecycle. PID 22892 remained untouched.
-- Frontend typecheck, lint, Prettier, Vitest (4), build, backend Ruff lint/format, compile, and Python dependency audit passed. npm audit reported zero vulnerabilities.
-- The readiness implementation returns `not_configured`, `unavailable`, `schema_not_ready`, or `ready`, and `/api/v1/health` does not call the database.
-- Legacy gameplay parity requirements are recorded in `AGENTS.md`; this hotfix does not implement gameplay behavior.
+- Playwright now forwards the resolved test ports to the Vite web server. Uvicorn, Playwright `baseURL`, Vite's API proxy, and both test environment variables consistently use backend port `18000` and frontend port `15173` on Windows and Linux.
+- Added real HTTP readiness checks using disposable PostgreSQL schemas for a missing migration table and an outdated migration revision.
+- Added an HTTP outage/recovery check using an unavailable local PostgreSQL endpoint followed by the healthy disposable test database. Both requests use the same running FastAPI application instance; no application restart occurs.
 
-## Hotfix acceptance still open
+## Local verification
 
-- The endpoint readiness tests cover not-configured, invalid URL scheme, unavailable, schema-not-ready, ready, and liveness independence using deterministic state substitution. They do not yet exercise actual HTTP readiness recovery across a database outage/recovery or an actual missing/outdated migration database.
-- PID 22892 on port 8000 remains unidentified and untouched. Local Playwright no longer uses it and passed using isolated ports.
-- Actual PostgreSQL constraints were exercised for selected duplicate and invalid cases; a complete catalog-to-system-catalog constraint audit remains outstanding.
-- Local `pip-audit` and npm audit passed. The hotfix commit's GitHub secret scan and full CI result remain pending.
-- The CodeGraph index remains operational with the documented older-engine warning. No active writer was interrupted.
+- Backend: 23 passed total — 10 unit/system tests and 13 PostgreSQL integration tests. The integration suite includes five concurrent duplicate-key cases and the three new HTTP readiness scenarios.
+- Frontend unit tests: 4 passed.
+- Playwright: 6 passed across Chromium desktop and mobile projects. Coverage includes live backend connectivity, backend unavailable/retry, and mobile overflow.
+- Frontend typecheck, ESLint, Prettier, and production build: passed.
+- Backend Python compilation, Ruff lint, and Ruff format check: passed.
+- `npm audit`: 0 vulnerabilities. `pip-audit` against `backend/requirements.lock`: no known vulnerabilities.
+- Isolated test ports `18000` and `15173` were free before the run; Playwright launched and cleaned up only its own services. PID `22892` and port `8000` were not touched.
 
-## Risks and deferred decisions
+## CI and remaining verification
 
-No production database, VPS, live participant data, Google Sheets, or legacy repository was accessed. No application features, authentication, XP calculations, quest evaluation, or reward distribution were added. CodeGraph engine refresh remains a safe-maintenance item.
+- Prior run `50999527822` failed in Browser smoke tests because Vite attempted the normal development backend port `8000` while Uvicorn used `18000`.
+- The fix is ready for commit and push. The updated implementation commit SHA and its GitHub Actions run/conclusion will be recorded here after the actual run completes.
+- Final status remains PARTIAL until the updated commit's GitHub Actions jobs are observed successful.
 
-## Tooling and brand
+## Risks and notes
 
-- Ponytail FULL applied to the bounded integrity-verification scope.
-- Context Mode operational; its available-version warning remains.
-- UI/UX Pro Max was not needed because this hotfix makes no visual change.
-- Approved ORA brand identity remains unchanged.
-
-## Next verification gate
-
-Do not mark this hotfix PASS until real PostgreSQL readiness outage/recovery and missing/outdated-schema scenarios, security scanning, and CI on the hotfix implementation commit are observed. Sprint 3 remains gated on owner review.
+- No production systems, VPS, legacy repositories, live participant data, gameplay rules, or UI layouts were changed.
+- The local outage check makes the configured test engine unavailable and then restores a healthy disposable database engine; it verifies HTTP recovery without restarting FastAPI.
+- Local tests emit a Starlette deprecation warning about `httpx` compatibility. It did not fail tests and is outside this hotfix's requested behavior.
+- Context Mode is operational with a version-available warning (2.2.17; 2.2.23 available). CodeGraph is operational with an older-engine warning. No upgrade or index lock intervention was needed.
+- UI/UX Pro Max was not applied because the frontend change only fixes Playwright/Vite test configuration; no visual code or layout changed.
