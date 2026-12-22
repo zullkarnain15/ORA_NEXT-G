@@ -1,7 +1,7 @@
 # Hotfix 1.0.1 — Foundation Stabilization & CI Remediation Report
 
 Date: 2026-12-22
-Status: PARTIAL pending final GitHub Actions verification.
+Status: PARTIAL — foundation, security, regression, and CI verification passed; CodeGraph older-engine refresh remains pending safe maintenance.
 
 ## Root-cause remediation
 
@@ -11,7 +11,7 @@ Status: PARTIAL pending final GitHub Actions verification.
 | Playwright runner appeared to hang | Wrong backend working directory, Windows-only launcher, reused ports, missing bounded lifecycle settings, and stale browser version after package update | Corrected platform-aware server command, path, timeouts, one worker, fresh CI servers, deterministic retry fixture, and installed Chromium 1260 | 6/6 tests passed in 3 consecutive runs: exit codes 0,0,0 |
 | npm audit had 18 findings | Outdated direct dev tools and vulnerable nested Vitest/Vite chain | Updated Playwright, ESLint, TypeScript ESLint, jsdom, Vitest; regenerated lockfile | `npm audit`: 0 vulnerabilities; `npm ci`, typecheck, lint, format, tests, build passed |
 | pip-audit unavailable | Scanner was not installed | Installed isolated `pip-audit 2.10.1` environment under ignored `.tools/` | `pip-audit -r backend/requirements.lock`: no known vulnerabilities |
-| CI results failed/unverified | Backend pytest ran from repository root; old lock had unsupported optional platform package; Gitleaks Action now requires a commercial license | CI uses `backend` working directory; fresh lock; Playwright config is cross-platform; TruffleHog OSS performs license-free secret scanning; audit steps fail honestly | Final run pending after push |
+| CI results failed/unverified | Backend pytest ran from repository root; old lock had unsupported optional platform package; Gitleaks Action now requires a commercial license | CI uses `backend` working directory; fresh lock; Playwright config is cross-platform; TruffleHog OSS performs license-free secret scanning; audit steps fail honestly | Run `50990808747` passed all jobs |
 | CodeGraph writer warning | PID 25964 is an active CodeGraph MCP writer in fallback mode | Preserved active lock; ran `codegraph sync`; did not terminate or delete it | 20 files, 141 nodes, 195 edges; index current; older-engine warning remains |
 
 ## Runtime and dependencies
@@ -37,7 +37,15 @@ Previous failures were observed in runs `50984805904` and `50983637554`:
 - Frontend failed `npm ci` on an old lockfile optional-platform package.
 - Backend failed because tests ran from the repository root and could not import `app`.
 
-The corrected workflow has been pushed for a new run. Run ID, commit SHA, URL, job statuses, and conclusion will be added here after the final run is observed. Until then, CI is not PASS.
+The corrected workflow was verified by run `50990808747` against commit `ec42c115a7162424c9f11298e5de90adb0a330ea`:
+
+- URL: https://github.com/zullkarnain15/ORA_NEXT-G/actions/runs/50990808747
+- Conclusion: `success`
+- `frontend`: passed — npm ci, typecheck, lint, format check, unit tests, production build.
+- `backend`: passed — Python 3.12 setup, dependency install, compilation, Ruff lint/format, pytest.
+- `security`: passed — TruffleHog secret scan, pip-audit, npm audit.
+- `integration`: passed — service startup and Playwright browser smoke tests.
+- GitHub reported Node.js 20 deprecation annotations for existing checkout/setup actions; these are warnings, not failed checks.
 
 ## Brand and scope
 
@@ -52,4 +60,4 @@ The approved D-0011 brand identity and `design-system/ora_next-g/MASTER.md` were
 
 ## Sprint 2 readiness
 
-Do not begin Sprint 2 until the corrected GitHub Actions workflow completes successfully against the final pushed commit and the remaining CodeGraph engine warning is accepted or refreshed safely.
+Do not begin Sprint 2 until the remaining CodeGraph engine warning is accepted or refreshed safely. The workflow itself is green on the verified hotfix code.
