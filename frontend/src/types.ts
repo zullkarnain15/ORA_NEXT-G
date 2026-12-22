@@ -17,7 +17,7 @@ export interface ReadinessData {
   status: string;
   ready: boolean;
   scope: string;
-  checks: { application: string; database: string };
+  checks: { application: string; database: string; schema?: string };
 }
 
 export interface VersionData {

@@ -62,3 +62,5 @@ erDiagram
 
 `User_Stats`, leaderboard rows, quest progress, and guild aggregates are projections/queries, not independent authorities for historical facts.
 
+The representative diagram maps the implemented foreign-key domains. The complete implementation inventory is in `DATABASE_IMPLEMENTATION.md`; unresolved projection and migration relationships remain intentionally deferred.
+

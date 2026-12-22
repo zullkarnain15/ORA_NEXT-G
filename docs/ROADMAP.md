@@ -19,7 +19,13 @@ The detailed implementation sequence is maintained in [IMPLEMENTATION_ROADMAP.md
 
 Sprint 1 foundation details and acceptance evidence are recorded in [SPRINT_01_REPORT.md](sprints/SPRINT_01_REPORT.md).
 
-## Sprint 2 — Read-only migration slice
+## Sprint 2 — Backend and database foundation
+
+- Implement the PostgreSQL schema models and Alembic migration boundary.
+- Verify constraints, idempotency protections, transaction rollback, and synthetic fixtures against real PostgreSQL.
+- Keep authentication, business workflows, production data, and deployment deferred.
+
+## Sprint 3 — Read-only migration slice
 
 - Import a representative, sanitized dataset.
 - Implement read-only participant and activity views.

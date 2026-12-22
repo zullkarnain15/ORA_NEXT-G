@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .config import get_settings
+from .database import database_status
 from .logging_config import configure_logging
 from .schemas import ErrorResponse, Meta, SuccessResponse
 
@@ -107,13 +108,21 @@ async def health(request: Request):
 
 @app.get("/api/v1/ready", response_model=SuccessResponse, tags=["system"])
 async def readiness(request: Request):
+    database = database_status()
+    ready = database["state"] == "ready"
     return envelope(
         request,
         {
-            "status": "limited",
-            "ready": False,
-            "scope": "application-only; PostgreSQL is not provisioned in Sprint 1",
-            "checks": {"application": "ready", "database": "not_configured"},
+            "status": "ready" if ready else "limited",
+            "ready": ready,
+            "scope": "application and PostgreSQL schema"
+            if ready
+            else "application and database foundation",
+            "checks": {
+                "application": "ready",
+                "database": database["state"],
+                "schema": "ready" if database["schema_ready"] else "not_ready",
+            },
         },
     )
 

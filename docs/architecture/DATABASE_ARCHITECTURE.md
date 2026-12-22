@@ -1,6 +1,6 @@
 # ORA_NEXT-G Database Architecture
 
-Status: proposed design; no database has been created.
+Status: Sprint 2 foundation implemented locally; production database and business workflows remain deferred.
 
 ## Authority and evidence
 
@@ -45,4 +45,8 @@ PostgreSQL is proposed as the canonical target after migration and cutover. The 
 ## Unresolved decisions
 
 Exact RPO/RTO, credential-hash compatibility, historical ledger completeness, live data volumes, and whether User_Stats can be fully rebuilt remain owner-approved migration decisions.
+
+## Implementation evidence
+
+The local foundation is implemented in `backend/app/database.py`, `backend/app/models.py`, and Alembic revision `0001_initial_schema`. See `DATABASE_IMPLEMENTATION.md` and `DATABASE_DEVELOPMENT_GUIDE.md` for the runtime boundary and safe local commands. No production or legacy database was accessed.
 

@@ -65,7 +65,10 @@ function App() {
       Icon: CheckCircle2,
     },
     degraded: {
-      label: 'Application online; database pending',
+      label:
+        details.readiness?.checks.database === 'unavailable'
+          ? 'Database unavailable'
+          : 'Database schema pending',
       tone: 'text-orange-200',
       Icon: CircleAlert,
     },

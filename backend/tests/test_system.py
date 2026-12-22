@@ -13,12 +13,18 @@ def test_health_returns_success_envelope():
     assert response.headers["X-Request-ID"] == body["meta"]["request_id"]
 
 
-def test_readiness_does_not_claim_database_ready():
+def test_readiness_reports_database_state_without_leaking_details():
     response = client.get("/api/v1/ready")
     assert response.status_code == 200
     body = response.json()["data"]
-    assert body["ready"] is False
-    assert body["checks"]["database"] == "not_configured"
+    assert body["checks"]["application"] == "ready"
+    assert body["checks"]["database"] in {
+        "not_configured",
+        "ready",
+        "schema_not_ready",
+        "unavailable",
+    }
+    assert "password" not in response.text.lower()
 
 
 def test_version_returns_application_metadata():

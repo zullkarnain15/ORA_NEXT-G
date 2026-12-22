@@ -1,6 +1,20 @@
 import { defineConfig, devices } from '@playwright/test';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 
-const pythonCommand = process.platform === 'win32' ? 'py -3.12' : 'python';
+const windowsVenvPython = join(
+  '..',
+  'backend',
+  '.venv312',
+  'Scripts',
+  'python.exe',
+);
+const pythonCommand =
+  process.platform === 'win32' && existsSync(windowsVenvPython)
+    ? windowsVenvPython
+    : process.platform === 'win32'
+      ? 'py -3.12'
+      : 'python';
 const backendAppDir =
   process.platform === 'win32' ? '..\\backend' : '../backend';
 

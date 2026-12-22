@@ -77,3 +77,9 @@ Status: approved by project owner
 
 All future frontend work uses SNES 16-bit pixel art, retro RPG adventure styling, original ORA branding/assets, classic RPG gamification, lightweight pixel-sprite animation, and a modern mobile-first accessible PWA. The mandatory token palette is Classic Red `#E52521`, Sky Blue `#049CD8`, Grass Green `#43B047`, Coin Gold `#FBD000`, Brick Orange `#E87D2B`, Earth Brown `#8B4513`, Warm Cream `#FFF4D6`, and Pixel Black `#202020`. The source of truth is `design-system/ora_next-g/MASTER.md`; changing this identity requires explicit owner approval.
 
+## D-0012 — Sprint 2 local database foundation
+
+Status: implemented locally; production deployment and cutover remain unauthorized
+
+Use synchronous SQLAlchemy 2.x with psycopg and Alembic against PostgreSQL. Development and test databases are isolated on a disposable localhost cluster, use separate roles, and keep credentials in ignored local environment files. The application is ready only when the database connection and Alembic revision `0001_initial_schema` are both available. No production database, legacy data, or migration job is included in this decision.
+

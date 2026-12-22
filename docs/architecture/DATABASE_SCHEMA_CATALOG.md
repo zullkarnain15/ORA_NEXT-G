@@ -1,5 +1,7 @@
 # Database Schema Catalog
 
+Implementation status: all rows in this catalog have corresponding Sprint 2 SQLAlchemy models and initial migration structures. Values, historical completeness, and legacy row volumes remain unresolved until approved sanitized exports are available.
+
 Volume values are intentionally `UNKNOWN` until a sanitized export is approved. Legacy columns below are source-declared; proposed PostgreSQL representations are design choices, not verified live schemas.
 
 | Target entity | Legacy evidence/source | Proposed key and representation | Volume | Main risks |

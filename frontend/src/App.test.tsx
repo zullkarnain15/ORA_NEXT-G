@@ -29,7 +29,9 @@ it('shows real connectivity state after requests resolve', async () => {
   render(<App />);
   await waitFor(() =>
     expect(
-      screen.getByText('Application online; database pending'),
+      screen.getByText(
+        /Connected|Database schema pending|Database unavailable/,
+      ),
     ).toBeInTheDocument(),
   );
   expect(screen.getByText('ORA_NEXT-G')).toBeInTheDocument();

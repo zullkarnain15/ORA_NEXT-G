@@ -11,7 +11,7 @@ test('shows live backend connectivity', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'ORA_NEXT-G' })).toBeVisible();
   await expect(
-    page.getByText('Application online; database pending'),
+    page.getByText(/Connected|Database schema pending|Database unavailable/),
   ).toBeVisible();
   await expect(page.getByText('API health')).toBeVisible();
   expect(consoleErrors).toEqual([]);
@@ -42,7 +42,7 @@ test('shows backend unavailable state and recovers after retry', async ({
 }) => {
   await page.goto('/');
   await expect(
-    page.getByText('Application online; database pending'),
+    page.getByText(/Connected|Database schema pending|Database unavailable/),
   ).toBeVisible();
 
   let failedOnce = false;
@@ -62,7 +62,7 @@ test('shows backend unavailable state and recovers after retry', async ({
   ).toBeVisible();
   await page.getByRole('button', { name: 'Retry connection' }).click();
   await expect(
-    page.getByText('Application online; database pending'),
+    page.getByText(/Connected|Database schema pending|Database unavailable/),
   ).toBeVisible();
   await expect(page.getByText('API health')).toBeVisible();
 });
