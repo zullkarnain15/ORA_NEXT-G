@@ -21,10 +21,11 @@ from .models import (
     Division,
     Guild,
     Participant,
+    ParticipantCredential,
     ParticipantMembership,
     StravaAthleteMapping,
 )
-from .security import hash_session_token, new_session_token, verify_pin
+from .security import hash_pin, hash_session_token, new_session_token, verify_pin
 from .services import DomainError, stats_payload, utc_now
 
 ROLE_PERMISSIONS: dict[str, set[str]] = {
@@ -232,6 +233,59 @@ def list_participants(
         statement = statement.where(func.lower(Participant.status) == status.lower())
     rows = session.scalars(statement).all()
     return {"items": [participant_summary(session, item) for item in rows], "count": len(rows)}
+
+
+def create_participant(
+    session: Session, principal: dict, nik: str, nickname: str, pin: str
+) -> dict:
+    normalized_nik = nik.strip()
+    normalized_nickname = nickname.strip().upper()
+    if not normalized_nik or session.scalar(
+        select(Participant).where(Participant.nik == normalized_nik)
+    ):
+        raise DomainError("NIK_ALREADY_EXISTS", "NIK is missing or already exists.", 409)
+    if not normalized_nickname or len(normalized_nickname) > 8 or not normalized_nickname.isalnum():
+        raise DomainError("INVALID_NICKNAME", "Nickname must be 1-8 letters or numbers.")
+    if len(pin) < 4 or len(pin) > 128:
+        raise DomainError("INVALID_PIN", "PIN must contain 4 to 128 characters.")
+    participant = Participant(nik=normalized_nik, nickname=normalized_nickname, status="active")
+    session.add(participant)
+    session.flush()
+    now = utc_now()
+    session.add(
+        ParticipantCredential(
+            participant_id=participant.id,
+            credential_hash=hash_pin(pin),
+            algorithm="scrypt",
+            changed_at=now,
+            created_at=now,
+        )
+    )
+    result = participant_summary(session, participant)
+    _audit(
+        session,
+        principal,
+        "participant.create",
+        "participant",
+        str(participant.public_id),
+        "SUCCESS",
+        {"nik_masked": _masked_nik(normalized_nik)},
+        participant.id,
+    )
+    session.commit()
+    return result
+
+
+def list_guilds(session: Session) -> list[dict]:
+    return [
+        {
+            "id": str(row.id),
+            "name": row.name,
+            "display_name": row.display_name,
+            "status": row.status,
+        }
+        for row in session.scalars(select(Guild).order_by(Guild.sort_order, Guild.name)).all()
+    ]
 
 
 def _audit(

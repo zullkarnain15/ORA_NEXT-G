@@ -99,6 +99,9 @@ function AdminConsole({
   const [tab, setTab] = useState<Tab>('dashboard');
   const [dashboard, setDashboard] = useState<AdminDashboardData | null>(null);
   const [participants, setParticipants] = useState<AdminParticipant[]>([]);
+  const [guilds, setGuilds] = useState<
+    Awaited<ReturnType<typeof api.adminGuilds>>['data']['items']
+  >([]);
   const [mappings, setMappings] = useState<AdminMappingData[]>([]);
   const [activities, setActivities] = useState<ActivityData[]>([]);
   const [quests, setQuests] = useState<
@@ -132,16 +135,21 @@ function AdminConsole({
   const [eventName, setEventName] = useState('');
   const [eventStarts, setEventStarts] = useState('');
   const [eventEnds, setEventEnds] = useState('');
+  const [newNik, setNewNik] = useState('');
+  const [newNickname, setNewNickname] = useState('');
+  const [newPin, setNewPin] = useState('');
+  const [newGuild, setNewGuild] = useState('');
   const canWrite = session.permissions.includes('participants.write');
   const canMap = session.permissions.includes('mapping.write');
   const load = useCallback(async () => {
     setError('');
     try {
-      const [dash, people, maps, rows, questRows, eventRows, logs] =
+      const [dash, people, maps, guildRows, rows, questRows, eventRows, logs] =
         await Promise.all([
           api.adminDashboard(),
           api.adminParticipants(query),
           api.adminMappings(),
+          api.adminGuilds(),
           api.adminActivities(),
           api.adminQuests(),
           api.adminEvents(),
@@ -149,6 +157,7 @@ function AdminConsole({
         ]);
       setDashboard(dash.data);
       setParticipants(people.data.items);
+      setGuilds(guildRows.data.items);
       setMappings(maps.data.items);
       setActivities(rows.data.items);
       setQuests(questRows.data.items);
@@ -188,6 +197,37 @@ function AdminConsole({
       });
       setAthleteId('');
       setParticipantId('');
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
+  }
+  async function createParticipant(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    try {
+      const result = await api.adminCreateParticipant({
+        nik: newNik,
+        nickname: newNickname,
+        pin: newPin,
+      });
+      if (newGuild)
+        await api.adminUpdateParticipant(result.data.participant.id, {
+          guild_id: newGuild,
+        });
+      setNewNik('');
+      setNewNickname('');
+      setNewPin('');
+      setNewGuild('');
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
+  }
+  async function createGuild(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    try {
+      await api.adminCreateGuild({ name: newGuild });
+      setNewGuild('');
       await load();
     } catch (reason) {
       setError(messageOf(reason));
@@ -302,6 +342,69 @@ function AdminConsole({
           )}
           {tab === 'participants' && (
             <Panel title="PARTICIPANT MANAGEMENT" icon="you.png">
+              {canWrite && (
+                <>
+                  <form
+                    className="admin-inline-form"
+                    onSubmit={(event) => void createParticipant(event)}
+                  >
+                    <label htmlFor="new-nik">NIK</label>
+                    <input
+                      id="new-nik"
+                      value={newNik}
+                      onChange={(event) => setNewNik(event.target.value)}
+                      required
+                    />
+                    <label htmlFor="new-nickname">NICKNAME</label>
+                    <input
+                      id="new-nickname"
+                      value={newNickname}
+                      onChange={(event) => setNewNickname(event.target.value)}
+                      required
+                    />
+                    <label htmlFor="new-pin">PIN</label>
+                    <input
+                      id="new-pin"
+                      type="password"
+                      value={newPin}
+                      onChange={(event) => setNewPin(event.target.value)}
+                      minLength={4}
+                      required
+                    />
+                    <label htmlFor="new-guild">GUILD</label>
+                    <select
+                      id="new-guild"
+                      value={newGuild}
+                      onChange={(event) => setNewGuild(event.target.value)}
+                    >
+                      <option value="">NO GUILD</option>
+                      {guilds.map((guild) => (
+                        <option key={guild.id} value={guild.id}>
+                          {guild.display_name || guild.name}
+                        </option>
+                      ))}
+                    </select>
+                    <button className="admin-button" type="submit">
+                      CREATE PARTICIPANT
+                    </button>
+                  </form>
+                  <form
+                    className="admin-inline-form"
+                    onSubmit={(event) => void createGuild(event)}
+                  >
+                    <label htmlFor="create-guild">NEW GUILD</label>
+                    <input
+                      id="create-guild"
+                      value={newGuild}
+                      onChange={(event) => setNewGuild(event.target.value)}
+                      required
+                    />
+                    <button className="admin-button" type="submit">
+                      CREATE GUILD + DIVISION
+                    </button>
+                  </form>
+                </>
+              )}
               <form
                 className="admin-inline-form"
                 onSubmit={(event) => {

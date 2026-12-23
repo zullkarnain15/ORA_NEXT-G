@@ -13,7 +13,9 @@ from .admin_services import (
     admin_login,
     admin_logout,
     commit_import,
+    create_participant,
     current_admin,
+    list_guilds,
     list_mappings,
     list_participants,
     map_athlete,
@@ -25,13 +27,15 @@ from .admin_services import (
 from .config import get_settings
 from .database import get_db_session
 from .integrations import authenticate_ingestion, ingest_activities
-from .models import Activity, AuditEvent, Event, Participant, Quest
+from .models import Activity, AuditEvent, Division, Event, Guild, Participant, Quest
 from .schemas import (
     ActivityRequest,
     AdminEventRequest,
+    AdminGuildRequest,
     AdminImportRequest,
     AdminLoginRequest,
     AdminMappingRequest,
+    AdminParticipantCreate,
     AdminParticipantUpdate,
     AdminQuestRequest,
     AttendanceRequest,
@@ -330,6 +334,23 @@ def admin_get_participants(
     return success(request, list_participants(session, q, status, limit))
 
 
+@router.post("/admin/participants")
+def admin_create_participant(
+    request: Request,
+    payload: AdminParticipantCreate,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "participants.write")
+    return success(
+        request,
+        {
+            "participant": create_participant(
+                session, principal, payload.nik, payload.nickname, payload.pin
+            )
+        },
+    )
+
+
 @router.patch("/admin/participants/{participant_id}")
 def admin_update_participant(
     request: Request,
@@ -373,6 +394,36 @@ def admin_commit_import(
 def admin_get_mappings(request: Request, session: Session = Depends(get_db_session)):
     require_permission(session, admin_token_from_request(request), "mapping.read")
     return success(request, {"items": list_mappings(session)})
+
+
+@router.get("/admin/guilds")
+def admin_get_guilds(request: Request, session: Session = Depends(get_db_session)):
+    require_permission(session, admin_token_from_request(request), "participants.read")
+    return success(request, {"items": list_guilds(session)})
+
+
+@router.post("/admin/guilds")
+def admin_create_guild(
+    request: Request, payload: AdminGuildRequest, session: Session = Depends(get_db_session)
+):
+    principal = require_permission(session, admin_token_from_request(request), "participants.write")
+    name = payload.name.strip()
+    division_name = payload.division_name.strip()
+    if not name or not division_name:
+        raise DomainError("INVALID_GUILD", "Guild and division names are required.")
+    guild = Guild(name=name, display_name=payload.display_name or name, status="active")
+    division = Division(
+        code=f"UAT-{name.upper().replace(' ', '-')[:32]}", name=division_name, active=True
+    )
+    session.add_all([guild, division])
+    session.flush()
+    from .admin_services import _audit
+
+    _audit(session, principal, "guild.create", "guild", str(guild.id), "SUCCESS")
+    session.commit()
+    return success(
+        request, {"id": str(guild.id), "name": guild.name, "division_id": str(division.id)}
+    )
 
 
 @router.post("/admin/strava/mappings")
@@ -479,13 +530,16 @@ def admin_create_event(
     principal = require_permission(session, admin_token_from_request(request), "events.write")
     import secrets as _secrets
 
+    event_status = payload.status.strip().lower()
+    if event_status not in {"scheduled", "active", "completed"}:
+        raise DomainError("INVALID_EVENT_STATUS", "Unsupported event status.")
     qr_token = _secrets.token_urlsafe(24)
     event = Event(
         name=payload.name,
         starts_at=parse_datetime(payload.starts_at),
         ends_at=parse_datetime(payload.ends_at),
         qr_token_hash=hash_qr_token(qr_token),
-        status="scheduled",
+        status=event_status,
         count_for_streak=payload.count_for_streak,
     )
     session.add(event)

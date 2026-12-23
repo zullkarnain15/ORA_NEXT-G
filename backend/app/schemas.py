@@ -92,6 +92,18 @@ class AdminParticipantUpdate(BaseModel):
     guild_id: str | None = None
 
 
+class AdminParticipantCreate(BaseModel):
+    nik: str
+    nickname: str
+    pin: str
+
+
+class AdminGuildRequest(BaseModel):
+    name: str
+    display_name: str | None = None
+    division_name: str = "UAT Synthetic Division"
+
+
 class AdminImportRequest(BaseModel):
     filename: str
     content: str
@@ -119,3 +131,4 @@ class AdminEventRequest(BaseModel):
     starts_at: str
     ends_at: str
     count_for_streak: bool = True
+    status: str = "scheduled"

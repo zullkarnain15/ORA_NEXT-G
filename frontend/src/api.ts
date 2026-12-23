@@ -129,6 +129,38 @@ export const api = {
     request<{ items: AdminParticipant[]; count: number }>(
       `/admin/participants?q=${encodeURIComponent(query)}`,
     ),
+  adminCreateParticipant: (payload: {
+    nik: string;
+    nickname: string;
+    pin: string;
+  }) =>
+    request<{ participant: AdminParticipant }>('/admin/participants', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminGuilds: () =>
+    request<{
+      items: Array<{
+        id: string;
+        name: string;
+        display_name: string | null;
+        status: string;
+      }>;
+    }>('/admin/guilds'),
+  adminCreateGuild: (payload: {
+    name: string;
+    display_name?: string;
+    division_name?: string;
+  }) =>
+    request<{ id: string; name: string; division_id: string }>(
+      '/admin/guilds',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+        headers: { 'Content-Type': 'application/json' },
+      },
+    ),
   adminUpdateParticipant: (
     id: string,
     payload: { nickname?: string; status?: string; guild_id?: string },
