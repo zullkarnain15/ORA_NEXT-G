@@ -164,6 +164,15 @@
 .activity-row span {
   text-align: right;
 }
+.guild-ranking-row strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.guild-ranking-row span {
+  max-width: 58%;
+}
 .form-hint {
   font-size: 12px;
   color: var(--cream);

@@ -325,6 +325,14 @@ function AdminConsole({
   const [statusFilter, setStatusFilter] = useState('');
   const [reportStartDate, setReportStartDate] = useState('');
   const [reportEndDate, setReportEndDate] = useState('');
+  const [manualParticipantId, setManualParticipantId] = useState('');
+  const [manualActivityId, setManualActivityId] = useState('');
+  const [manualDistance, setManualDistance] = useState('');
+  const [manualDuration, setManualDuration] = useState('');
+  const [manualStartDate, setManualStartDate] = useState('');
+  const [manualStartTime, setManualStartTime] = useState('');
+  const [manualEndDate, setManualEndDate] = useState('');
+  const [manualEndTime, setManualEndTime] = useState('');
   const [csv, setCsv] = useState(
     'nik,nickname,pin,status\nSYNTHETIC-NEW-001,RUNNER2,1234,active',
   );
@@ -725,6 +733,35 @@ function AdminConsole({
       await load();
     } catch (error) {
       setError(messageOf(error));
+    }
+  }
+  async function createManualActivity(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const start = jakartaIso(manualStartDate, manualStartTime);
+    const end = jakartaIso(manualEndDate, manualEndTime, true);
+    if (!start || !end || new Date(end) < new Date(start)) {
+      setError(
+        'Activity end date/time must be on or after the start date/time.',
+      );
+      return;
+    }
+    try {
+      await api.adminCreateActivity({
+        participant_id: manualParticipantId,
+        activity_id: manualActivityId || `admin-${crypto.randomUUID()}`,
+        idempotency_key: `admin-${crypto.randomUUID()}`,
+        started_at: start,
+        ended_at: end,
+        duration_seconds: Number(manualDuration),
+        distance_km: Number(manualDistance),
+      });
+      setManualParticipantId('');
+      setManualActivityId('');
+      setManualDistance('');
+      setManualDuration('');
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
     }
   }
   async function toggleQuest(quest: (typeof quests)[number]) {
@@ -1238,6 +1275,76 @@ function AdminConsole({
             )}
             {tab === 'activities' && (
               <Panel title="ACTIVITY MONITOR" icon="run.png">
+                {session.permissions.includes('activities.write') && (
+                  <form
+                    className="admin-inline-form"
+                    onSubmit={(event) => void createManualActivity(event)}
+                  >
+                    <h3>ADD ACTIVITY</h3>
+                    <label htmlFor="manual-participant-id">
+                      PARTICIPANT PUBLIC ID
+                    </label>
+                    <input
+                      id="manual-participant-id"
+                      value={manualParticipantId}
+                      onChange={(event) =>
+                        setManualParticipantId(event.target.value)
+                      }
+                      required
+                    />
+                    <label htmlFor="manual-activity-id">ACTIVITY ID</label>
+                    <input
+                      id="manual-activity-id"
+                      value={manualActivityId}
+                      onChange={(event) =>
+                        setManualActivityId(event.target.value)
+                      }
+                      placeholder="Optional external/manual reference"
+                    />
+                    <AdminDateTimeFields
+                      idPrefix="manual-start"
+                      label="START"
+                      date={manualStartDate}
+                      time={manualStartTime}
+                      onDateChange={setManualStartDate}
+                      onTimeChange={setManualStartTime}
+                    />
+                    <AdminDateTimeFields
+                      idPrefix="manual-end"
+                      label="END"
+                      date={manualEndDate}
+                      time={manualEndTime}
+                      onDateChange={setManualEndDate}
+                      onTimeChange={setManualEndTime}
+                    />
+                    <label htmlFor="manual-distance">DISTANCE (KM)</label>
+                    <input
+                      id="manual-distance"
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      value={manualDistance}
+                      onChange={(event) =>
+                        setManualDistance(event.target.value)
+                      }
+                      required
+                    />
+                    <label htmlFor="manual-duration">DURATION (SECONDS)</label>
+                    <input
+                      id="manual-duration"
+                      type="number"
+                      min="1"
+                      value={manualDuration}
+                      onChange={(event) =>
+                        setManualDuration(event.target.value)
+                      }
+                      required
+                    />
+                    <button className="admin-button" type="submit">
+                      SAVE ADMIN ACTIVITY
+                    </button>
+                  </form>
+                )}
                 <div className="admin-filter-grid">
                   <AdminDateTimeFields
                     idPrefix="activity-start"

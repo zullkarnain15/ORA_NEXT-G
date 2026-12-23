@@ -15,6 +15,14 @@ Status: PARTIAL — owner-reported defects are fixed and the core management pat
 - Strava mapping create, conflict checks, full authorized NIK visibility, and deactivate/reactivate.
 - Admin Users create, role change, activate/deactivate, force session revocation, last-login display, reset-to-temporary-password, and first-login password change enforcement. The last active SUPER_ADMIN cannot be disabled or demoted.
 - Audit search/pagination parameters and safe metadata visibility.
+- Participant Run page no longer exposes manual distance/duration entry. Manual
+  creation is available only through the permission-checked Admin Activities
+  endpoint; participant `source_system=manual` requests are rejected server-side.
+  GPS, offline queue/sync, activity history, attendance, and STRAVA_SYNC paths
+  remain available.
+- Participant Guild page now separates `MY GUILD`, `GLOBAL RANKING`, and
+  `GUILD RANKING`. The API returns real member distance, guild-aware global
+  entries, and all active-guild totals using the existing XP/stat aggregation.
 
 ## Datepicker and UI verification
 
@@ -31,6 +39,7 @@ Administrative date fields accept keyboard input in `DD/MM/YYYY`, retain a nativ
 | Frontend unit tests | PASS — 4 tests |
 | Frontend production build | PASS |
 | Synthetic Admin API coverage | PASS — NIK, XLSX template, guild/division, quest update/duplicate, QR, XP, attendance |
+| Participant Run/Guild focused API and browser checks | PASS — manual participant activity denied, GPS activity retained, Admin Activity accepted, three Guild tabs, mobile overflow false |
 | UI/UX Pro Max | Applied; rendered desktop/mobile checks recorded above |
 | CodeGraph | Used before Admin route/service/component changes |
 | Context Mode | Doctor passed except existing update-available warning (2.2.17 → 2.2.24); not claimed clean |
@@ -41,7 +50,7 @@ All tests use synthetic data. No credentials, real participant data, live STRAVA
 
 ## Remaining limitations
 
-The following are not claimed as full Sprint 10.1 completion: dedicated Quest Progress/Claims views and exports; full Attendance Records correction/export UI and reward edit/deactivate UI; activity manual-entry, duplicate-review, reconciliation, and export UI; complete Strava unmapped-athlete/history views; full participant detail/history and bulk status/export UI; editable/delete configuration UI; report leaderboards, guild/date exports, and monthly/attendance breakdowns; audit actor/reason columns and a dedicated paginated UI; modal/drawer editing for all master data; and physical-device native datepicker/QR scanner acceptance. Live Strava delivery remains disabled.
+The following are not claimed as full Sprint 10.1 completion: dedicated Quest Progress/Claims views and exports; full Attendance Records correction/export UI and reward edit/deactivate UI; activity duplicate-review, reconciliation, and export UI; complete Strava unmapped-athlete/history views; full participant detail/history and bulk status/export UI; editable/delete configuration UI; report leaderboards, guild/date exports, and monthly/attendance breakdowns; audit actor/reason columns and a dedicated paginated UI; modal/drawer editing for all master data; and physical-device native datepicker/QR scanner acceptance. Live Strava delivery remains disabled.
 
 ## Deployment targets
 

@@ -956,6 +956,8 @@ def leaderboard(session: Session, participant: Participant, scope: str, metric: 
             "nickname": item["participant"].nickname or item["participant"].nik,
             "nik": item["participant"].nik,
             "division": item["guild"].display_name if item["guild"] else None,
+            "guild": item["guild"].display_name if item["guild"] else None,
+            "guild_emblem": "/local-ora-assets/guild.png",
             "total_xp": item["stats"]["total_xp"],
             "total_distance_km": item["stats"]["total_distance_km"],
             "total_activities": item["stats"]["total_activities"],
@@ -979,30 +981,55 @@ def guild_summary(session: Session, participant: Participant) -> dict:
             ParticipantMembership.current.is_(True),
         )
     ).first()
-    if not membership:
-        return {"status": "NO_GUILD", "guild": None, "members": []}
-    guild = session.get(Guild, membership.guild_id)
+    guild = session.get(Guild, membership.guild_id) if membership else None
     members = [
         item
         for item in _roster(session)
-        if item["membership"] and item["membership"].guild_id == membership.guild_id
+        if membership and item["membership"] and item["membership"].guild_id == membership.guild_id
     ]
+    guild_rankings = []
+    for guild_row in session.scalars(
+        select(Guild).where(func.lower(Guild.status) == "active").order_by(Guild.name)
+    ).all():
+        roster = [
+            item
+            for item in _roster(session)
+            if item["membership"] and item["membership"].guild_id == guild_row.id
+        ]
+        guild_rankings.append(
+            {
+                "id": str(guild_row.id),
+                "emblem": "/local-ora-assets/guild.png",
+                "name": guild_row.display_name or guild_row.name,
+                "member_count": len(roster),
+                "total_xp": sum(item["stats"]["total_xp"] for item in roster),
+                "total_distance_km": sum(item["stats"]["total_distance_km"] for item in roster),
+            }
+        )
+    guild_rankings.sort(key=lambda item: (-item["total_xp"], item["name"]))
+    for index, item in enumerate(guild_rankings, 1):
+        item["rank"] = index
     return {
-        "status": "ACTIVE",
+        "status": "ACTIVE" if guild else "NO_GUILD",
         "guild": {
             "id": str(guild.id),
             "name": guild.display_name or guild.name,
+            "emblem": "/local-ora-assets/guild.png",
             "member_count": len(members),
             "total_xp": sum(item["stats"]["total_xp"] for item in members),
             "total_distance_km": sum(item["stats"]["total_distance_km"] for item in members),
             "total_activities": sum(item["stats"]["total_activities"] for item in members),
-        },
+        }
+        if guild
+        else None,
         "members": [
             {
                 "nickname": item["participant"].nickname or item["participant"].nik,
                 "total_xp": item["stats"]["total_xp"],
                 "current_level": item["stats"]["current_level"],
+                "total_distance_km": item["stats"]["total_distance_km"],
             }
             for item in members
         ],
+        "guild_rankings": guild_rankings,
     }

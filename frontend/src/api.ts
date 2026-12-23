@@ -385,6 +385,24 @@ export const api = {
     request<{ items: ActivityData[] }>(
       `/admin/activities?from_date=${encodeURIComponent(fromDate)}&to_date=${encodeURIComponent(toDate)}`,
     ),
+  adminCreateActivity: (payload: {
+    participant_id: string;
+    activity_id: string;
+    idempotency_key: string;
+    started_at: string;
+    ended_at: string;
+    duration_seconds: number;
+    distance_km: number;
+    source_url?: string;
+  }) =>
+    request<{ status: string; activity_id: string; xp_awarded: number }>(
+      '/admin/activities',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+        headers: { 'Content-Type': 'application/json' },
+      },
+    ),
   adminUpdateActivity: (id: string, status: string, reason: string) =>
     request<ActivityData>(`/admin/activities/${encodeURIComponent(id)}`, {
       method: 'PATCH',

@@ -10,7 +10,7 @@ import {
 import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { api } from './api';
 import { applyUpdate } from './pwa';
-import { queueActivity, syncQueued } from './offlineQueue';
+import { syncQueued } from './offlineQueue';
 import {
   AppShell,
   Asset,
@@ -388,8 +388,6 @@ function QrScanner({ onDetected }: { onDetected: (value: string) => void }) {
 
 function RunPage() {
   const [activities, setActivities] = useState<ActivityData[]>([]);
-  const [distance, setDistance] = useState('');
-  const [duration, setDuration] = useState('');
   const [qrToken, setQrToken] = useState('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -420,48 +418,6 @@ function RunPage() {
     );
     return () => window.clearInterval(timer);
   }, [runState]);
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError('');
-    setMessage('');
-    const km = Number(distance);
-    const seconds = Number(duration);
-    if (!(km > 0) || !(seconds > 0)) {
-      setError('Distance dan durasi harus lebih besar dari nol.');
-      return;
-    }
-    setBusy(true);
-    const now = new Date();
-    const started = new Date(now.getTime() - seconds * 1000);
-    const payload = {
-      activity_id: `manual-${Date.now()}`,
-      idempotency_key: `manual-${crypto.randomUUID()}`,
-      source_system: 'manual',
-      started_at: started.toISOString(),
-      ended_at: now.toISOString(),
-      duration_seconds: seconds,
-      distance_km: km,
-    };
-    try {
-      const result = await api.submitActivity(payload);
-      setMessage(`${result.data.status}: ${result.data.xp_awarded} XP`);
-      setDistance('');
-      setDuration('');
-      await load();
-    } catch (reason) {
-      if (!navigator.onLine) {
-        await queueActivity(payload);
-        setQueued((value) => value + 1);
-        setMessage('Offline activity queued securely on this device.');
-        setDistance('');
-        setDuration('');
-      } else {
-        setError(messageOf(reason));
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
   async function checkIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
@@ -485,7 +441,7 @@ function RunPage() {
     <>
       <header>
         <h1>RUN ADVENTURE</h1>
-        <p>MANUAL AND OFFLINE ACTIVITY LOG</p>
+        <p>LIVE RUN, EVENT CHECK-IN, AND ACTIVITY HISTORY</p>
       </header>
       <Panel title="LIVE RUN" icon="run.png">
         <div className="live-run-metric">
@@ -493,9 +449,11 @@ function RunPage() {
           {String(runSeconds % 60).padStart(2, '0')}
         </div>
         <p className="form-hint">
-          Browser GPS support varies. Keep ORA open; use the manual form below
-          when GPS is unavailable.
+          Use the live run controls with supported GPS. Offline GPS activity
+          sync remains available when the connection returns.
         </p>
+        {error && <Status kind="error">{error}</Status>}
+        {message && <Status kind="empty">{message}</Status>}
         <div className="action-row">
           {runState === 'idle' || runState === 'finished' ? (
             <PixelButton
@@ -520,7 +478,6 @@ function RunPage() {
               secondary
               onClick={() => {
                 setRunState('finished');
-                setDuration(String(Math.max(runSeconds, 1)));
               }}
             >
               FINISH
@@ -528,33 +485,19 @@ function RunPage() {
           )}
         </div>
       </Panel>
-      <Panel title="LOG ACTIVITY" icon="run.png">
-        {error && <Status kind="error">{error}</Status>}
-        {message && <Status kind="empty">{message}</Status>}
-        <form onSubmit={(event) => void submit(event)}>
-          <label htmlFor="distance">DISTANCE (KM)</label>
+      <Panel title="EVENT CHECK-IN" icon="location.png">
+        <QrScanner onDetected={setQrToken} />
+        <form onSubmit={(event) => void checkIn(event)}>
+          <label htmlFor="qr-token">EVENT QR TOKEN</label>
           <input
-            id="distance"
-            value={distance}
-            onChange={(event) => setDistance(event.target.value)}
-            inputMode="decimal"
-            type="number"
-            min="0.01"
-            step="0.01"
-            required
-          />
-          <label htmlFor="duration">DURATION (SECONDS)</label>
-          <input
-            id="duration"
-            value={duration}
-            onChange={(event) => setDuration(event.target.value)}
-            inputMode="numeric"
-            type="number"
-            min="1"
+            id="qr-token"
+            value={qrToken}
+            onChange={(event) => setQrToken(event.target.value)}
+            autoComplete="off"
             required
           />
           <button className="pixel-button" type="submit" disabled={busy}>
-            {busy ? 'SAVING...' : 'SAVE ADVENTURE'}
+            {busy ? 'CHECKING...' : 'CHECK IN'}
           </button>
         </form>
       </Panel>
@@ -578,22 +521,6 @@ function RunPage() {
           {queued} activity waiting for connection.
         </Status>
       )}
-      <Panel title="EVENT CHECK-IN" icon="location.png">
-        <QrScanner onDetected={setQrToken} />
-        <form onSubmit={(event) => void checkIn(event)}>
-          <label htmlFor="qr-token">EVENT QR TOKEN</label>
-          <input
-            id="qr-token"
-            value={qrToken}
-            onChange={(event) => setQrToken(event.target.value)}
-            autoComplete="off"
-            required
-          />
-          <button className="pixel-button" type="submit" disabled={busy}>
-            {busy ? 'CHECKING...' : 'CHECK IN'}
-          </button>
-        </form>
-      </Panel>
     </>
   );
 }
@@ -602,15 +529,17 @@ function GuildPage() {
   const [guild, setGuild] = useState<GuildData | null>(null);
   const [board, setBoard] = useState<LeaderboardData | null>(null);
   const [error, setError] = useState('');
-  const [scope, setScope] = useState<'GLOBAL' | 'GUILD'>('GLOBAL');
+  const [view, setView] = useState<'MY_GUILD' | 'GLOBAL' | 'GUILDS'>(
+    'MY_GUILD',
+  );
   useEffect(() => {
-    void Promise.all([api.guild(), api.leaderboard(scope)])
+    void Promise.all([api.guild(), api.leaderboard('GLOBAL')])
       .then(([guildResult, boardResult]) => {
         setGuild(guildResult.data);
         setBoard(boardResult.data);
       })
       .catch((reason) => setError(messageOf(reason)));
-  }, [scope]);
+  }, []);
   return (
     <>
       <header>
@@ -618,21 +547,29 @@ function GuildPage() {
         <p>YOUR ADVENTURE COMMUNITY</p>
       </header>
       {error && <Status kind="error">{error}</Status>}
-      <div className="tab-row" role="tablist" aria-label="Leaderboard scope">
-        {(['GLOBAL', 'GUILD'] as const).map((value) => (
+      <div className="tab-row" role="tablist" aria-label="Guild views">
+        {(
+          [
+            ['MY_GUILD', 'MY GUILD'],
+            ['GLOBAL', 'GLOBAL RANKING'],
+            ['GUILDS', 'GUILD RANKING'],
+          ] as const
+        ).map(([value, label]) => (
           <button
             key={value}
             type="button"
-            className={scope === value ? 'active' : ''}
-            aria-selected={scope === value}
-            onClick={() => setScope(value)}
+            className={view === value ? 'active' : ''}
+            role="tab"
+            aria-selected={view === value}
+            onClick={() => setView(value)}
           >
-            {value} RANKING
+            {label}
           </button>
         ))}
       </div>
-      {guild?.guild && (
+      {view === 'MY_GUILD' && guild?.guild && (
         <Panel title={guild.guild.name} icon="guild.png">
+          <Asset name="guild.png" alt="Original guild emblem" size={56} />
           <div className="stat-grid">
             <Stat label="MEMBERS" value={String(guild.guild.member_count)} />
             <Stat label="GUILD XP" value={String(guild.guild.total_xp)} />
@@ -643,20 +580,29 @@ function GuildPage() {
           </div>
         </Panel>
       )}
-      <Panel title="GLOBAL LEADERBOARD" icon="trophy.png">
-        {board?.entries.map((entry) => (
-          <div className="activity-row" key={`${entry.rank}-${entry.nickname}`}>
-            <strong>
-              #{entry.rank} {entry.nickname}
-            </strong>
-            <span>
-              {entry.total_xp} XP · LV {entry.current_level}
-            </span>
-          </div>
-        ))}
-        {board && <p>Your rank: {board.current_user_rank ?? '—'}</p>}
-      </Panel>
-      {guild?.members.length ? (
+      {view === 'GLOBAL' && (
+        <Panel title="GLOBAL RANKING" icon="trophy.png">
+          {board?.entries.map((entry) => (
+            <div
+              className="activity-row"
+              key={`${entry.rank}-${entry.nickname}`}
+            >
+              <strong>
+                #{entry.rank} {entry.nickname}
+              </strong>
+              <span>
+                {entry.total_xp} XP · LV {entry.current_level}
+              </span>
+              <span>
+                {entry.guild || 'NO GUILD'} · LV {entry.current_level} ·{' '}
+                {entry.total_xp} XP · {entry.total_distance_km.toFixed(1)} KM
+              </span>
+            </div>
+          ))}
+          {board && <p>Your rank: {board.current_user_rank ?? '—'}</p>}
+        </Panel>
+      )}
+      {view === 'MY_GUILD' && guild?.members.length ? (
         <Panel title="GUILD MEMBERS" icon="guild.png">
           {guild.members.map((member) => (
             <div
@@ -664,6 +610,7 @@ function GuildPage() {
               key={`${member.nickname}-${member.current_level}`}
             >
               <strong>{member.nickname}</strong>
+              <span>{member.total_distance_km.toFixed(1)} KM</span>
               <span>
                 {member.total_xp} XP · LV {member.current_level}
               </span>
@@ -671,6 +618,22 @@ function GuildPage() {
           ))}
         </Panel>
       ) : null}
+      {view === 'GUILDS' && (
+        <Panel title="GUILD RANKING" icon="guild.png">
+          {(guild?.guild_rankings || []).map((entry) => (
+            <div className="activity-row guild-ranking-row" key={entry.id}>
+              <strong>
+                <Asset name="guild.png" alt="" size={28} /> #{entry.rank}{' '}
+                {entry.name}
+              </strong>
+              <span>
+                {entry.member_count} MEMBERS · {entry.total_xp} XP ·{' '}
+                {entry.total_distance_km.toFixed(1)} KM
+              </span>
+            </div>
+          ))}
+        </Panel>
+      )}
     </>
   );
 }

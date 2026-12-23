@@ -219,6 +219,17 @@ class AdminActivityUpdateRequest(BaseModel):
     reason: str
 
 
+class AdminActivityCreateRequest(BaseModel):
+    participant_id: str
+    activity_id: str
+    idempotency_key: str
+    started_at: str
+    ended_at: str
+    duration_seconds: int
+    distance_km: float
+    source_url: str | None = None
+
+
 class AdminEventRequest(BaseModel):
     name: str
     starts_at: str

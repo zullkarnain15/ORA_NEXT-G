@@ -53,6 +53,7 @@ from .models import (
 )
 from .schemas import (
     ActivityRequest,
+    AdminActivityCreateRequest,
     AdminActivityUpdateRequest,
     AdminAttendanceRewardRequest,
     AdminConfigurationRequest,
@@ -249,6 +250,12 @@ def post_activity(
     session: Session = Depends(get_db_session),
 ):
     values = payload.model_dump()
+    if values.get("source_system", "manual").strip().lower() == "manual":
+        raise DomainError(
+            "MANUAL_ACTIVITY_ADMIN_ONLY",
+            "Manual activity creation is restricted to Admin Center.",
+            403,
+        )
     values["started_at"] = parse_datetime(values["started_at"])
     values["ended_at"] = parse_datetime(values["ended_at"])
     values["device_time"] = (
@@ -927,6 +934,42 @@ def admin_get_activities(
             item["nik"] = participant.nik
         items.append(item)
     return success(request, {"items": items})
+
+
+@router.post("/admin/activities")
+def admin_create_activity(
+    request: Request,
+    payload: AdminActivityCreateRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "activities.write")
+    participant = session.scalar(
+        select(Participant).where(Participant.public_id == payload.participant_id)
+    ) or session.get(Participant, payload.participant_id)
+    if not participant:
+        raise DomainError("PARTICIPANT_NOT_FOUND", "Participant not found.", 404)
+    values = payload.model_dump()
+    values["source_system"] = "manual"
+    values["started_at"] = parse_datetime(values["started_at"])
+    values["ended_at"] = parse_datetime(values["ended_at"])
+    values["device_time"] = None
+    values["gps_points"] = []
+    result = submit_activity(session, participant, values)
+    if result.get("status") == "SAVED" and result.get("activity_id"):
+        from .admin_services import _audit
+
+        _audit(
+            session,
+            principal,
+            "activity.create",
+            "activity",
+            result["activity_id"],
+            "SUCCESS",
+            {"source_system": "manual", "reason": "Admin Center manual entry"},
+            participant.id,
+        )
+        session.commit()
+    return success(request, result)
 
 
 @router.patch("/admin/activities/{activity_id}")

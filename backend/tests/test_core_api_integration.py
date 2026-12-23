@@ -66,6 +66,13 @@ def test_login_profile_and_activity_are_real_and_idempotent(client, engine):
     me = client.get("/api/v1/auth/me")
     assert me.status_code == 200
     assert me.json()["data"]["participant"]["division"] == "Synthetic Division Alpha"
+    guild = client.get("/api/v1/guild")
+    assert guild.status_code == 200
+    assert guild.json()["data"]["guild_rankings"]
+    assert "total_distance_km" in guild.json()["data"]["members"][0]
+    global_board = client.get("/api/v1/leaderboard?scope=GLOBAL")
+    assert global_board.status_code == 200
+    assert "guild" in global_board.json()["data"]["entries"][0]
 
     suffix = uuid4().hex
     payload = {
@@ -77,6 +84,9 @@ def test_login_profile_and_activity_are_real_and_idempotent(client, engine):
         "duration_seconds": 1800,
         "distance_km": 5,
     }
+    manual_denied = client.post("/api/v1/activities", json=payload)
+    assert manual_denied.status_code == 403
+    payload["source_system"] = "gps"
     first = client.post("/api/v1/activities", json=payload)
     second = client.post("/api/v1/activities", json=payload)
     assert first.status_code == 200
@@ -410,6 +420,21 @@ def test_admin_owner_uat_management_endpoints(client, engine):
     )
     assert preview.status_code == 200, preview.text
     assert preview.json()["data"]["resulting_xp"] >= preview.json()["data"]["previous_xp"]
+
+    admin_activity = owner.post(
+        "/api/v1/admin/activities",
+        json={
+            "participant_id": participant_id,
+            "activity_id": f"ADMIN-ACTIVITY-{suffix}",
+            "idempotency_key": f"ADMIN-IDEM-{suffix}",
+            "started_at": "2026-12-24T07:00:00+07:00",
+            "ended_at": "2026-12-24T07:30:00+07:00",
+            "duration_seconds": 1800,
+            "distance_km": 5,
+        },
+    )
+    assert admin_activity.status_code == 200, admin_activity.text
+    assert admin_activity.json()["data"]["status"] == "SAVED"
 
     division = owner.post(
         "/api/v1/admin/divisions",

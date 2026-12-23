@@ -84,12 +84,27 @@ export interface GuildData {
   guild: {
     id: string;
     name: string;
+    emblem: string;
     member_count: number;
     total_xp: number;
     total_distance_km: number;
     total_activities: number;
   } | null;
-  members: Array<{ nickname: string; total_xp: number; current_level: number }>;
+  members: Array<{
+    nickname: string;
+    total_xp: number;
+    current_level: number;
+    total_distance_km: number;
+  }>;
+  guild_rankings: Array<{
+    rank: number;
+    id: string;
+    emblem: string;
+    name: string;
+    member_count: number;
+    total_xp: number;
+    total_distance_km: number;
+  }>;
 }
 
 export interface LeaderboardData {
@@ -98,6 +113,8 @@ export interface LeaderboardData {
   entries: Array<{
     rank: number;
     nickname: string;
+    guild: string | null;
+    guild_emblem: string;
     total_xp: number;
     total_distance_km: number;
     total_activities: number;
