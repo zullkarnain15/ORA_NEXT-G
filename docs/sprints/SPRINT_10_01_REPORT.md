@@ -54,7 +54,7 @@ Status: Targeted fixes complete; ready for owner UAT after the final deployment.
 | Ponytail FULL | Applied: affected callers inspected, focused tests, build/lint, screenshots, and secret-safe staged-file review |
 | UI/UX Pro Max | Applied responsive table, modal/focus, touch-target, and overflow guidance; screenshots inspected at mobile and desktop widths |
 | Context Mode | Doctor passed except the existing update-available warning: 2.2.17 → 2.2.24; setup is not claimed clean |
-| GitHub Actions | Previous baseline run `51268149443` passed; this change set must pass the post-push workflow before release is called green |
+| GitHub Actions | PASS — run `51276563123` (security, frontend, backend, integration, browser smoke, PWA browser) |
 
 All test data is synthetic. No credentials, real participant data, legacy
 repository writes, or live STRAVA_SYNC delivery were used.
@@ -63,9 +63,13 @@ repository writes, or live STRAVA_SYNC delivery were used.
 
 - Participant: https://lab-ora.web.id/login
 - Admin Center: https://lab-ora.web.id/admin/
-- Final deployment: run `scripts/deploy-vps.ps1` only after the commit and CI
-  gate; it applies migrations, builds/deploys the frontend, and performs the
-  existing health/readiness checks.
+- Deployed commit: `b71ef469e7e0` via `scripts/deploy-vps.ps1` after the CI gate.
+- Remote backup: `ora-dev-20261223T073250Z.dump`.
+- Migration: `0004_owner_uat_consolidation` applied successfully.
+- Live checks: `/api/v1/health` and `/api/v1/ready` returned ready; HTTPS
+  participant/admin pages returned 200; original app asset returned 200; all
+  required services and timers are active.
+- PWA cache: deployed service worker reports `ora-shell-9c1dacb6708b`.
 
 The deployment must keep `STRAVA_SYNC` disabled, take the normal remote backup
 before migration, and verify `ora-next-g-backend`, Nginx, PostgreSQL 17,
