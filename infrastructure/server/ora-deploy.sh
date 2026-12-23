@@ -19,8 +19,12 @@ with tarfile.open(sys.argv[1], "r:gz") as archive:
 PY
 test -f "$release/backend/requirements.lock"
 test -f "$release/frontend/index.html"
-test ! -e "$release/frontend/local-ora-assets"
 chown -R root:root "$release"
+if [ -d "$base/private-assets/local-ora-assets" ]; then
+  install -d -m 755 "$release/frontend/local-ora-assets"
+  cp -a "$base/private-assets/local-ora-assets/." "$release/frontend/local-ora-assets/"
+  chown -R root:root "$release/frontend/local-ora-assets"
+fi
 if [ ! -x "$base/venv/bin/python" ]; then python3.12 -m venv "$base/venv"; fi
 "$base/venv/bin/python" -m pip install --disable-pip-version-check -q -r "$release/backend/requirements.lock"
 if [ -L "$base/current" ]; then /usr/local/sbin/ora-backup; fi
