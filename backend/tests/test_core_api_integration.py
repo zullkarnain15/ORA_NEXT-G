@@ -92,32 +92,7 @@ def test_quest_claim_and_attendance_cannot_pay_twice(client, engine):
     now = datetime.now(UTC)
     suffix = uuid4().hex
     with session_factory(engine)() as session:
-        source = session.query(Participant).filter_by(nik="SYNTHETIC-PARTICIPANT-001").one()
-        membership = (
-            session.query(ParticipantMembership)
-            .filter_by(participant_id=source.id, current=True)
-            .one()
-        )
-        participant_nik = f"SYNTHETIC-GUILD-{suffix}"
-        participant = Participant(nik=participant_nik, nickname="GUILDTEST", status="active")
-        session.add(participant)
-        session.flush()
-        session.add(
-            ParticipantCredential(
-                participant_id=participant.id,
-                credential_hash=hash_pin("1234"),
-                algorithm="scrypt",
-            )
-        )
-        session.add(
-            ParticipantMembership(
-                participant_id=participant.id,
-                division_id=membership.division_id,
-                guild_id=membership.guild_id,
-                valid_from=now,
-                current=True,
-            )
-        )
+        participant = session.query(Participant).filter_by(nik="SYNTHETIC-PARTICIPANT-001").one()
         quest = Quest(
             legacy_id=f"API-QUEST-{suffix}",
             name="API Synthetic Quest",
@@ -126,8 +101,8 @@ def test_quest_claim_and_attendance_cannot_pay_twice(client, engine):
             unit="km",
             reward_xp=17,
             period_type="daily",
-            starts_at=now - timedelta(minutes=10),
-            ends_at=now + timedelta(minutes=10),
+            starts_at=now - timedelta(hours=1),
+            ends_at=now + timedelta(hours=1),
             active=True,
         )
         activity = Activity(
