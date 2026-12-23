@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from base64 import b64encode
-from datetime import datetime
+from datetime import datetime, timedelta
+from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy import func, or_, select
@@ -31,6 +33,7 @@ from .admin_services import (
     participant_template_xlsx,
     preview_import,
     require_permission,
+    resolve_participant,
     seed_admin_catalog,
     update_admin_user,
     update_guild,
@@ -53,6 +56,7 @@ from .models import (
     ParticipantMembership,
     Quest,
     RewardTransaction,
+    XPLedger,
 )
 from .schemas import (
     ActivityRequest,
@@ -110,6 +114,24 @@ settings = get_settings()
 
 def success(request: Request, data: dict) -> dict:
     return {"data": data, "meta": {"request_id": getattr(request.state, "request_id", "-")}}
+
+
+def _xp_adjustment_values(payload: AdminXpAdjustmentRequest) -> tuple[str | None, str | None, int]:
+    participant_id = (payload.participant_id or "").strip() or None
+    participant_nik = (payload.participant_nik or "").strip() or None
+    if not participant_id and not participant_nik:
+        raise DomainError("PARTICIPANT_REQUIRED", "Participant NIK is required.")
+    if payload.amount is not None:
+        if payload.amount <= 0:
+            raise DomainError("INVALID_XP_ADJUSTMENT", "Adjustment amount must be positive.")
+        direction = (payload.direction or "").strip().upper()
+        if direction not in {"ADD", "DEDUCT"}:
+            raise DomainError("INVALID_XP_ADJUSTMENT", "Choose Add XP or Deduct XP.")
+        signed_amount = payload.amount if direction == "ADD" else -payload.amount
+        return participant_id, participant_nik, signed_amount
+    if payload.delta is None or payload.delta == 0:
+        raise DomainError("INVALID_XP_ADJUSTMENT", "A non-zero XP change is required.")
+    return participant_id, participant_nik, payload.delta
 
 
 def token_from_request(request: Request) -> str | None:
@@ -626,9 +648,10 @@ def admin_preview_xp_adjustment(
     session: Session = Depends(get_db_session),
 ):
     principal = require_permission(session, admin_token_from_request(request), "xp.adjust")
+    participant_id, participant_nik, delta = _xp_adjustment_values(payload)
     return success(
         request,
-        adjust_xp(session, principal, payload.participant_id, payload.delta, payload.reason),
+        adjust_xp(session, principal, participant_id, delta, payload.reason, participant_nik),
     )
 
 
@@ -639,10 +662,17 @@ def admin_commit_xp_adjustment(
     session: Session = Depends(get_db_session),
 ):
     principal = require_permission(session, admin_token_from_request(request), "xp.adjust")
+    participant_id, participant_nik, delta = _xp_adjustment_values(payload)
     return success(
         request,
         commit_xp_adjustment(
-            session, principal, payload.participant_id, payload.delta, payload.reason
+            session,
+            principal,
+            participant_id,
+            delta,
+            payload.reason,
+            participant_nik,
+            payload.idempotency_key,
         ),
     )
 
@@ -948,7 +978,10 @@ def admin_get_activities(
     request: Request,
     from_date: str | None = None,
     to_date: str | None = None,
+    q: str = "",
+    status: str = "",
     limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
     session: Session = Depends(get_db_session),
 ):
     principal = require_permission(session, admin_token_from_request(request), "activities.read")
@@ -957,8 +990,21 @@ def admin_get_activities(
         filters.append(Activity.started_at >= parse_datetime(f"{from_date}T00:00:00+07:00"))
     if to_date:
         filters.append(Activity.started_at <= parse_datetime(f"{to_date}T23:59:59+07:00"))
+    if status.strip():
+        filters.append(Activity.status == status.strip().lower())
+    needle = q.strip()
+    if needle:
+        participant_ids = select(Participant.id).where(
+            or_(Participant.nik.ilike(f"%{needle}%"), Participant.nickname.ilike(f"%{needle}%"))
+        )
+        filters.append(Activity.participant_id.in_(participant_ids))
+    total = session.scalar(select(func.count(Activity.id)).where(*filters)) or 0
     rows = session.scalars(
-        select(Activity).where(*filters).order_by(Activity.started_at.desc()).limit(limit)
+        select(Activity)
+        .where(*filters)
+        .order_by(Activity.started_at.desc())
+        .offset(offset)
+        .limit(limit)
     ).all()
     items = []
     for row in rows:
@@ -966,10 +1012,33 @@ def admin_get_activities(
         participant = session.get(Participant, row.participant_id)
         item["participant_id"] = str(participant.public_id) if participant else None
         item["nickname"] = participant.nickname if participant else None
+        item["duration_minutes"] = round(row.duration_seconds / 60, 2)
+        item["source_label"] = (
+            "ADMIN_MANUAL" if row.source_system == "manual" else row.source_system.upper()
+        )
+        item["xp_awarded"] = (
+            session.scalar(
+                select(func.coalesce(func.sum(XPLedger.xp_delta), 0)).where(
+                    XPLedger.source_entity == "activity",
+                    XPLedger.source_id == str(row.id),
+                )
+            )
+            or 0
+        )
+        membership = session.scalar(
+            select(ParticipantMembership)
+            .where(
+                ParticipantMembership.participant_id == row.participant_id,
+                ParticipantMembership.current.is_(True),
+            )
+            .order_by(ParticipantMembership.valid_from.desc())
+        )
+        guild = session.get(Guild, membership.guild_id) if membership else None
+        item["guild"] = (guild.display_name or guild.name) if guild else None
         if participant and principal["role"] != "VIEWER":
             item["nik"] = participant.nik
         items.append(item)
-    return success(request, {"items": items})
+    return success(request, {"items": items, "total": total, "limit": limit, "offset": offset})
 
 
 @router.post("/admin/activities")
@@ -979,15 +1048,41 @@ def admin_create_activity(
     session: Session = Depends(get_db_session),
 ):
     principal = require_permission(session, admin_token_from_request(request), "activities.write")
-    participant = session.scalar(
-        select(Participant).where(Participant.public_id == payload.participant_id)
-    ) or session.get(Participant, payload.participant_id)
-    if not participant:
-        raise DomainError("PARTICIPANT_NOT_FOUND", "Participant not found.", 404)
+    participant = resolve_participant(session, payload.participant_id, payload.participant_nik)
     values = payload.model_dump()
     values["source_system"] = "manual"
-    values["started_at"] = parse_datetime(values["started_at"])
-    values["ended_at"] = parse_datetime(values["ended_at"])
+    values["activity_id"] = values.get("activity_id") or f"admin-{uuid4().hex}"
+    values["idempotency_key"] = values.get("idempotency_key") or f"admin-{uuid4().hex}"
+    duration_minutes = values.get("duration_minutes")
+    if duration_minutes is not None:
+        if duration_minutes <= 0:
+            raise DomainError("INVALID_ACTIVITY_MEASURE", "Duration must be greater than zero.")
+        activity_date = values.get("activity_date")
+        local_now = utc_now().astimezone(ZoneInfo("Asia/Jakarta"))
+        if activity_date:
+            try:
+                selected_date = datetime.fromisoformat(activity_date).date()
+            except ValueError as exc:
+                raise DomainError("INVALID_ACTIVITY_DATE", "Activity date is invalid.") from exc
+            start = datetime.combine(selected_date, local_now.timetz().replace(tzinfo=None))
+            start = start.replace(tzinfo=ZoneInfo("Asia/Jakarta"))
+        else:
+            start = local_now
+        values["started_at"] = start
+        values["ended_at"] = start + timedelta(seconds=round(duration_minutes * 60))
+        values["duration_seconds"] = round(duration_minutes * 60)
+    else:
+        if (
+            not values.get("started_at")
+            or not values.get("ended_at")
+            or not values.get("duration_seconds")
+        ):
+            raise DomainError(
+                "ACTIVITY_FIELDS_REQUIRED",
+                "Activity date, duration minutes, and distance are required.",
+            )
+        values["started_at"] = parse_datetime(values["started_at"])
+        values["ended_at"] = parse_datetime(values["ended_at"])
     values["device_time"] = None
     values["gps_points"] = []
     result = submit_activity(session, participant, values)

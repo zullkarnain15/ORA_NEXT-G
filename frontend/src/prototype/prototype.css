@@ -522,6 +522,170 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Admin activity workflow: compact, aligned, and mobile-safe. */
+.admin-center .admin-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.admin-center .admin-toolbar .admin-field-hint {
+  margin: 0;
+  max-width: 680px;
+}
+.admin-center .admin-participant-lookup {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.admin-center .admin-activity-form > .admin-participant-lookup,
+.admin-center .admin-activity-form > .admin-date-fields,
+.admin-center .admin-activity-form > .admin-form-actions,
+.admin-center .admin-xp-form > .admin-participant-lookup {
+  grid-column: 1 / -1;
+}
+.admin-center .admin-lookup-result {
+  color: var(--admin-accent);
+  overflow-wrap: anywhere;
+}
+.admin-center .admin-activity-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  border: 1px solid var(--admin-border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  background: var(--admin-header);
+  color: var(--admin-text);
+}
+.admin-center .admin-activity-preview strong {
+  color: var(--admin-accent);
+  font-variant-numeric: tabular-nums;
+}
+.admin-center .admin-form-actions,
+.admin-center .admin-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.admin-center .admin-pagination {
+  margin-top: 16px;
+  color: var(--admin-text);
+  font-variant-numeric: tabular-nums;
+}
+.admin-center .admin-pagination > span {
+  margin-right: auto;
+}
+.admin-center .admin-activity-table .admin-table-head,
+.admin-center .admin-activity-table .admin-data-row {
+  grid-template-columns: 1.1fr 1.1fr 1.15fr 1.1fr 0.7fr 0.85fr 0.95fr 0.6fr 1fr 0.9fr 1.1fr;
+  min-width: 1120px;
+  min-height: 58px;
+}
+.admin-center .admin-activity-table .admin-data-row {
+  border-top: 1px solid var(--admin-border);
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+.admin-center .admin-activity-table .admin-data-row > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.admin-center .admin-activity-table .admin-data-row > :nth-child(5),
+.admin-center .admin-activity-table .admin-data-row > :nth-child(6),
+.admin-center .admin-activity-table .admin-data-row > :nth-child(7),
+.admin-center .admin-activity-table .admin-data-row > :nth-child(8) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.admin-center .admin-activity-table .admin-data-row > :nth-child(10) {
+  text-align: center;
+}
+.admin-center .admin-activity-table .admin-row-actions {
+  display: flex;
+  justify-content: flex-start;
+}
+@media (max-width: 700px) {
+  .admin-center .admin-toolbar {
+    align-items: stretch;
+  }
+  .admin-center .admin-toolbar .admin-button {
+    width: 100%;
+  }
+  .admin-center .admin-activity-form > .admin-participant-lookup,
+  .admin-center .admin-activity-form > .admin-date-fields,
+  .admin-center .admin-activity-form > .admin-form-actions,
+  .admin-center .admin-xp-form > .admin-participant-lookup {
+    grid-column: auto;
+  }
+  .admin-center .admin-pagination {
+    justify-content: stretch;
+  }
+  .admin-center .admin-pagination > span {
+    width: 100%;
+  }
+  .admin-center .admin-pagination .admin-button {
+    flex: 1;
+  }
+  .admin-center .admin-activity-table .admin-table-head {
+    display: none;
+  }
+  .admin-center .admin-activity-table .admin-data-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    min-width: 0;
+    min-height: 0;
+    gap: 10px;
+    padding: 14px;
+  }
+  .admin-center .admin-activity-table .admin-data-row > [role='cell'] {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+    min-width: 0;
+    text-align: left;
+  }
+  .admin-center .admin-activity-table .admin-data-row > [role='cell']::before {
+    content: attr(data-label);
+    color: var(--admin-text);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    opacity: 0.72;
+  }
+  .admin-center
+    .admin-activity-table
+    .admin-data-row
+    > :is(
+      [data-label='KM'],
+      [data-label='MINUTES'],
+      [data-label='PACE'],
+      [data-label='XP']
+    ) {
+    align-items: flex-end;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .admin-center .admin-activity-table .admin-data-row > [data-label='STATUS'] {
+    align-items: center;
+    text-align: center;
+  }
+  .admin-center .admin-activity-table .admin-data-row > [data-label='ACTIONS'] {
+    grid-column: 1 / -1;
+    align-items: stretch;
+  }
+  .admin-center .admin-activity-table .admin-row-actions .admin-button {
+    width: 100%;
+  }
+}
 .greeting {
   display: flex;
   align-items: center;

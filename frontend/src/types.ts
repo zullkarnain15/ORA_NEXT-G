@@ -70,6 +70,7 @@ export interface ActivityData {
   started_at: string;
   ended_at: string | null;
   duration_seconds: number;
+  duration_minutes?: number;
   distance_km: number;
   avg_pace_seconds_per_km: number | null;
   status: string;
@@ -77,6 +78,9 @@ export interface ActivityData {
   participant_id?: string | null;
   nickname?: string | null;
   nik?: string;
+  guild?: string | null;
+  xp_awarded?: number;
+  source_label?: string;
 }
 
 export interface GuildData {

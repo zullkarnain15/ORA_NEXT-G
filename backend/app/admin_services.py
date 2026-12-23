@@ -531,14 +531,30 @@ def update_guild(session: Session, principal: dict, guild_id: str, payload: dict
     return next(item for item in list_guilds(session) if item["id"] == str(guild.id))
 
 
-def adjust_xp(
-    session: Session, principal: dict, participant_id: str, delta: int, reason: str
-) -> dict:
-    participant = session.scalar(
-        select(Participant).where(Participant.public_id == participant_id)
-    ) or session.get(Participant, participant_id)
+def resolve_participant(
+    session: Session, participant_id: str | None = None, participant_nik: str | None = None
+) -> Participant:
+    nik = (participant_nik or "").strip()
+    identifier = (participant_id or "").strip()
+    participant = session.scalar(select(Participant).where(Participant.nik == nik)) if nik else None
+    if not participant and identifier:
+        participant = session.scalar(
+            select(Participant).where(Participant.public_id == identifier)
+        ) or session.get(Participant, identifier)
     if not participant:
         raise DomainError("PARTICIPANT_NOT_FOUND", "Participant not found.", 404)
+    return participant
+
+
+def adjust_xp(
+    session: Session,
+    principal: dict,
+    participant_id: str | None,
+    delta: int,
+    reason: str,
+    participant_nik: str | None = None,
+) -> dict:
+    participant = resolve_participant(session, participant_id, participant_nik)
     reason = reason.strip()
     if not reason or delta == 0:
         raise DomainError("INVALID_XP_ADJUSTMENT", "A non-zero XP change and reason are required.")
@@ -562,14 +578,42 @@ def adjust_xp(
 
 
 def commit_xp_adjustment(
-    session: Session, principal: dict, participant_id: str, delta: int, reason: str
+    session: Session,
+    principal: dict,
+    participant_id: str | None,
+    delta: int,
+    reason: str,
+    participant_nik: str | None = None,
+    idempotency_key: str | None = None,
 ) -> dict:
-    preview = adjust_xp(session, principal, participant_id, delta, reason)
-    participant = session.scalar(select(Participant).where(Participant.public_id == participant_id))
+    participant = resolve_participant(session, participant_id, participant_nik)
+    business_key = (
+        f"admin-xp-adjustment:{idempotency_key.strip()}"
+        if idempotency_key and idempotency_key.strip()
+        else f"admin-xp-adjustment:{uuid4()}"
+    )
     balance = session.scalar(
         select(XPBalance).where(XPBalance.participant_id == participant.id).with_for_update()
     )
-    business_key = f"admin-xp-adjustment:{uuid4()}"
+    existing = session.scalar(select(XPLedger).where(XPLedger.business_key == business_key))
+    if existing:
+        resulting_xp = balance.total_xp if balance else 0
+        return {
+            "status": "DUPLICATE",
+            "participant_id": str(participant.public_id),
+            "previous_xp": resulting_xp - existing.xp_delta,
+            "resulting_xp": resulting_xp,
+            "resulting_level": balance.current_level if balance else 1,
+            "delta": existing.xp_delta,
+            "reason": (existing.metadata_json or {}).get("reason", ""),
+        }
+    preview = adjust_xp(
+        session, principal, str(participant.public_id), delta, reason, participant.nik
+    )
+    if balance is None:
+        balance = session.scalar(
+            select(XPBalance).where(XPBalance.participant_id == participant.id).with_for_update()
+        )
     now = utc_now()
     session.add(
         XPLedger(
@@ -593,7 +637,7 @@ def commit_xp_adjustment(
         principal,
         "xp.adjust",
         "participant",
-        participant_id,
+        str(participant.public_id),
         "SUCCESS",
         {"delta": delta, "reason": reason.strip()},
     )

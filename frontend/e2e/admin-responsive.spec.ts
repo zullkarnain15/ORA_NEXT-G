@@ -12,6 +12,8 @@ const session = {
     'quests.write',
     'events.write',
     'xp.adjust',
+    'activities.read',
+    'activities.write',
   ],
   must_change_password: false,
 };
@@ -37,7 +39,55 @@ test.beforeEach(async ({ page }) => {
       data = {
         levels: [],
         config: [],
+        configurations: [],
         attendance_rewards: [],
+      };
+    } else if (path.endsWith('/participants')) {
+      data = {
+        items: [
+          {
+            participant_id: 'synthetic-public-id',
+            id: 'synthetic-db-id',
+            nik_masked: 'SYN•••001',
+            nik: 'SYNTHETIC-001',
+            nickname: 'PIXEL RUNNER',
+            status: 'active',
+            guild: 'FOREST GUILD',
+            guild_id: 'synthetic-guild-id',
+            division: 'Synthetic Division',
+            current_level: 3,
+            total_xp: 120,
+            total_distance_km: 24.5,
+            total_activities: 6,
+          },
+        ],
+        count: 1,
+      };
+    } else if (path.endsWith('/activities')) {
+      data = {
+        items: [
+          {
+            id: 'synthetic-activity-id',
+            activity_id: 'admin-synthetic-activity',
+            source_system: 'manual',
+            source_label: 'ADMIN_MANUAL',
+            started_at: '2026-12-23T07:00:00+07:00',
+            ended_at: '2026-12-23T07:30:00+07:00',
+            duration_seconds: 1800,
+            distance_km: 5,
+            avg_pace_seconds_per_km: 360,
+            status: 'accepted',
+            source_url: null,
+            participant_id: 'synthetic-public-id',
+            nickname: 'PIXEL RUNNER',
+            nik: 'SYNTHETIC-001',
+            guild: 'FOREST GUILD',
+            xp_awarded: 50,
+          },
+        ],
+        total: 1,
+        limit: 50,
+        offset: 0,
       };
     }
     await route.fulfill({
@@ -72,6 +122,54 @@ for (const width of [375, 390, 768, 1024, 1366, 1440]) {
     ).toBe(true);
     await page.screenshot({
       path: test.info().outputPath(`admin-${width}.png`),
+      fullPage: true,
+    });
+  });
+}
+
+for (const width of [375, 1366]) {
+  test(`activity and XP forms render at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/admin/');
+    if (width <= 700) {
+      await page
+        .getByRole('button', { name: 'Toggle admin navigation' })
+        .click();
+    }
+    await page.getByRole('button', { name: 'ACTIVITIES', exact: true }).click();
+    await expect(
+      page.getByRole('table', { name: 'Activity monitor' }),
+    ).toBeVisible();
+    if (width > 700) {
+      await expect(
+        page.getByRole('columnheader', { name: 'NICKNAME' }),
+      ).toBeVisible();
+    }
+    await page
+      .getByRole('button', { name: 'ADD ACTIVITY', exact: true })
+      .click();
+    await expect(
+      page.getByRole('heading', { name: 'ADD ADMIN ACTIVITY' }),
+    ).toBeVisible();
+    await expect(page.getByLabel('DURATION (MINUTES)')).toBeVisible();
+    await page.screenshot({
+      path: test.info().outputPath(`admin-activity-${width}.png`),
+      fullPage: true,
+    });
+    await page.getByRole('button', { name: 'CANCEL' }).click();
+    if (width <= 700) {
+      await page
+        .getByRole('button', { name: 'Toggle admin navigation' })
+        .click();
+    }
+    await page
+      .getByRole('button', { name: 'MASTER DATA', exact: true })
+      .click();
+    await expect(
+      page.getByRole('heading', { name: 'XP ADJUSTMENT' }),
+    ).toBeVisible();
+    await page.screenshot({
+      path: test.info().outputPath(`admin-xp-${width}.png`),
       fullPage: true,
     });
   });

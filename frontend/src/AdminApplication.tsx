@@ -185,6 +185,95 @@ function jakartaIso(date: string, time: string, endOfDay = false) {
   return `${date}T${time || (endOfDay ? '23:59' : '00:00')}:00+07:00`;
 }
 
+function todayJakartaDate() {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const value = Object.fromEntries(
+    parts.map((part) => [part.type, part.value]),
+  );
+  return `${value.year}-${value.month}-${value.day}`;
+}
+
+function formatPace(secondsPerKm: number | null | undefined) {
+  if (secondsPerKm == null || !Number.isFinite(secondsPerKm)) return '—';
+  const rounded = Math.max(0, Math.round(secondsPerKm));
+  return `${Math.floor(rounded / 60)}:${String(rounded % 60).padStart(2, '0')} / KM`;
+}
+
+function formatDurationMinutes(seconds: number) {
+  return `${(seconds / 60).toFixed(1)} min`;
+}
+
+function ParticipantLookup({
+  id,
+  value,
+  participants,
+  onChange,
+  required = true,
+}: {
+  id: string;
+  value: string;
+  participants: AdminParticipant[];
+  onChange: (value: string) => void;
+  required?: boolean;
+}) {
+  const selected = participants.find(
+    (person) =>
+      person.nik?.toLowerCase() === value.trim().toLowerCase() ||
+      person.nickname?.toLowerCase() === value.trim().toLowerCase(),
+  );
+  return (
+    <div className="admin-participant-lookup">
+      <label htmlFor={id}>PARTICIPANT NIK OR NICKNAME</label>
+      <input
+        id={id}
+        list={`${id}-options`}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder="Search NIK or nickname"
+        autoComplete="off"
+        required={required}
+      />
+      <datalist id={`${id}-options`}>
+        {participants.map((person) => (
+          <option
+            key={person.id}
+            value={person.nik || person.nik_masked}
+            label={`${person.nickname || 'UNNAMED'} · ${person.guild || 'NO GUILD'}`}
+          />
+        ))}
+      </datalist>
+      {selected && (
+        <small className="admin-lookup-result">
+          {selected.nik} · {selected.nickname || 'UNNAMED'} ·{' '}
+          {selected.guild || 'NO GUILD'} · LV {selected.current_level} ·{' '}
+          {selected.status.toUpperCase()}
+        </small>
+      )}
+    </div>
+  );
+}
+
+function participantNikForInput(
+  participants: AdminParticipant[],
+  value: string,
+) {
+  const normalized = value.trim().toLowerCase();
+  return (
+    participants.find(
+      (person) =>
+        person.nik?.toLowerCase() === normalized ||
+        person.nickname?.toLowerCase() === normalized,
+    )?.nik || value.trim()
+  );
+}
+
+const showLegacyActivityRows = false;
+
 function invalidDateRange(start: string, end: string) {
   return Boolean(start && end && start > end);
 }
@@ -337,13 +426,19 @@ function AdminConsole({
   const [reportStartDate, setReportStartDate] = useState('');
   const [reportEndDate, setReportEndDate] = useState('');
   const [manualParticipantId, setManualParticipantId] = useState('');
-  const [manualActivityId, setManualActivityId] = useState('');
   const [manualDistance, setManualDistance] = useState('');
   const [manualDuration, setManualDuration] = useState('');
-  const [manualStartDate, setManualStartDate] = useState('');
-  const [manualStartTime, setManualStartTime] = useState('');
-  const [manualEndDate, setManualEndDate] = useState('');
-  const [manualEndTime, setManualEndTime] = useState('');
+  const [manualActivityDate, setManualActivityDate] =
+    useState(todayJakartaDate());
+  const [manualActivityOpen, setManualActivityOpen] = useState(false);
+  const [manualActivityBusy, setManualActivityBusy] = useState(false);
+  const [manualActivityKey, setManualActivityKey] = useState(
+    () => `admin-activity-${crypto.randomUUID()}`,
+  );
+  const [activityQuery, setActivityQuery] = useState('');
+  const [activityStatus, setActivityStatus] = useState('');
+  const [activityOffset, setActivityOffset] = useState(0);
+  const [activityTotal, setActivityTotal] = useState(0);
   const [csv, setCsv] = useState(
     'nik,nickname,pin,status\nSYNTHETIC-NEW-001,RUNNER2,1234,active',
   );
@@ -399,8 +494,12 @@ function AdminConsole({
   const [newRewardMilestone, setNewRewardMilestone] = useState('0');
   const [newRewardXp, setNewRewardXp] = useState('');
   const [xpParticipantId, setXpParticipantId] = useState('');
-  const [xpDelta, setXpDelta] = useState('');
+  const [xpDirection, setXpDirection] = useState<'ADD' | 'DEDUCT'>('ADD');
+  const [xpAmount, setXpAmount] = useState('');
   const [xpReason, setXpReason] = useState('');
+  const [xpAdjustmentKey, setXpAdjustmentKey] = useState(
+    () => `admin-xp-${crypto.randomUUID()}`,
+  );
   const [xpPreview, setXpPreview] = useState<{
     previous_xp: number;
     resulting_xp: number;
@@ -431,7 +530,13 @@ function AdminConsole({
         api.adminStravaAthletes(),
         api.adminStravaActivityHistory(),
         api.adminGuilds(),
-        api.adminActivities(reportStartDate, reportEndDate),
+        api.adminActivities(
+          reportStartDate,
+          reportEndDate,
+          activityQuery,
+          activityStatus,
+          activityOffset,
+        ),
         api.adminQuests(
           questQuery,
           questPeriodFilter,
@@ -452,6 +557,7 @@ function AdminConsole({
       setAthletes(athleteRows.data.items);
       setStravaHistory(historyRows.data.items);
       setActivities(rows.data.items);
+      setActivityTotal(rows.data.total);
       setQuests(questRows.data.items);
       setEvents(eventRows.data.items);
       setMasterData(masterRows.data);
@@ -463,6 +569,9 @@ function AdminConsole({
     }
   }, [
     canManageAdmins,
+    activityOffset,
+    activityQuery,
+    activityStatus,
     query,
     questActiveFilter,
     questArchivedFilter,
@@ -496,7 +605,7 @@ function AdminConsole({
     try {
       await api.adminMapAthlete({
         athlete_id: athleteId,
-        participant_nik: participantId,
+        participant_nik: participantNikForInput(participants, participantId),
         idempotency_key: `admin-map-${crypto.randomUUID()}`,
         confirmed: true,
       });
@@ -612,12 +721,21 @@ function AdminConsole({
   }
   async function previewXpAdjustment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const amount = Number(xpAmount);
+    if (!Number.isInteger(amount) || amount <= 0 || !xpReason.trim()) {
+      setError('Enter a positive whole XP amount and a reason.');
+      return;
+    }
     try {
       setXpPreview(
         (
           await api.adminPreviewXpAdjustment({
-            participant_id: xpParticipantId,
-            delta: Number(xpDelta),
+            participant_nik: participantNikForInput(
+              participants,
+              xpParticipantId,
+            ),
+            direction: xpDirection,
+            amount,
             reason: xpReason,
           })
         ).data,
@@ -630,13 +748,17 @@ function AdminConsole({
     if (!xpPreview || !window.confirm('Apply this XP adjustment?')) return;
     try {
       await api.adminCommitXpAdjustment({
-        participant_id: xpParticipantId,
-        delta: Number(xpDelta),
+        participant_nik: participantNikForInput(participants, xpParticipantId),
+        direction: xpDirection,
+        amount: Number(xpAmount),
         reason: xpReason,
+        idempotency_key: xpAdjustmentKey,
       });
       setXpPreview(null);
-      setXpDelta('');
+      setXpParticipantId('');
+      setXpAmount('');
       setXpReason('');
+      setXpAdjustmentKey(`admin-xp-${crypto.randomUUID()}`);
       await load();
     } catch (reason) {
       setError(messageOf(reason));
@@ -757,31 +879,43 @@ function AdminConsole({
   }
   async function createManualActivity(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const start = jakartaIso(manualStartDate, manualStartTime);
-    const end = jakartaIso(manualEndDate, manualEndTime, true);
-    if (!start || !end || new Date(end) < new Date(start)) {
+    const distance = Number(manualDistance);
+    const duration = Number(manualDuration);
+    if (
+      !manualActivityDate ||
+      !Number.isFinite(distance) ||
+      distance <= 0 ||
+      !Number.isFinite(duration) ||
+      duration <= 0
+    ) {
       setError(
-        'Activity end date/time must be on or after the start date/time.',
+        'Choose a date and enter positive distance and duration values.',
       );
       return;
     }
+    setManualActivityBusy(true);
     try {
       await api.adminCreateActivity({
-        participant_id: manualParticipantId,
-        activity_id: manualActivityId || `admin-${crypto.randomUUID()}`,
-        idempotency_key: `admin-${crypto.randomUUID()}`,
-        started_at: start,
-        ended_at: end,
-        duration_seconds: Number(manualDuration),
-        distance_km: Number(manualDistance),
+        participant_nik: participantNikForInput(
+          participants,
+          manualParticipantId,
+        ),
+        activity_date: manualActivityDate,
+        duration_minutes: duration,
+        distance_km: distance,
+        idempotency_key: manualActivityKey,
       });
       setManualParticipantId('');
-      setManualActivityId('');
       setManualDistance('');
       setManualDuration('');
+      setManualActivityDate(todayJakartaDate());
+      setManualActivityKey(`admin-activity-${crypto.randomUUID()}`);
+      setManualActivityOpen(false);
       await load();
     } catch (reason) {
       setError(messageOf(reason));
+    } finally {
+      setManualActivityBusy(false);
     }
   }
   async function toggleQuest(quest: (typeof quests)[number]) {
@@ -1383,74 +1517,104 @@ function AdminConsole({
             {tab === 'activities' && (
               <Panel title="ACTIVITY MONITOR" icon="run.png">
                 {session.permissions.includes('activities.write') && (
-                  <form
-                    className="admin-inline-form"
-                    onSubmit={(event) => void createManualActivity(event)}
-                  >
-                    <h3>ADD ACTIVITY</h3>
-                    <label htmlFor="manual-participant-id">
-                      PARTICIPANT PUBLIC ID
-                    </label>
-                    <input
-                      id="manual-participant-id"
-                      value={manualParticipantId}
-                      onChange={(event) =>
-                        setManualParticipantId(event.target.value)
-                      }
-                      required
-                    />
-                    <label htmlFor="manual-activity-id">ACTIVITY ID</label>
-                    <input
-                      id="manual-activity-id"
-                      value={manualActivityId}
-                      onChange={(event) =>
-                        setManualActivityId(event.target.value)
-                      }
-                      placeholder="Optional external/manual reference"
-                    />
-                    <AdminDateTimeFields
-                      idPrefix="manual-start"
-                      label="START"
-                      date={manualStartDate}
-                      time={manualStartTime}
-                      onDateChange={setManualStartDate}
-                      onTimeChange={setManualStartTime}
-                    />
-                    <AdminDateTimeFields
-                      idPrefix="manual-end"
-                      label="END"
-                      date={manualEndDate}
-                      time={manualEndTime}
-                      onDateChange={setManualEndDate}
-                      onTimeChange={setManualEndTime}
-                    />
-                    <label htmlFor="manual-distance">DISTANCE (KM)</label>
-                    <input
-                      id="manual-distance"
-                      type="number"
-                      min="0.01"
-                      step="0.01"
-                      value={manualDistance}
-                      onChange={(event) =>
-                        setManualDistance(event.target.value)
-                      }
-                      required
-                    />
-                    <label htmlFor="manual-duration">DURATION (SECONDS)</label>
-                    <input
-                      id="manual-duration"
-                      type="number"
-                      min="1"
-                      value={manualDuration}
-                      onChange={(event) =>
-                        setManualDuration(event.target.value)
-                      }
-                      required
-                    />
-                    <button className="admin-button" type="submit">
-                      SAVE ADMIN ACTIVITY
+                  <div className="admin-toolbar">
+                    <p className="admin-field-hint">
+                      Manual entries are restricted to authorized admins. GPS,
+                      offline sync, and STRAVA_SYNC remain supported.
+                    </p>
+                    <button
+                      className="admin-button"
+                      type="button"
+                      onClick={() => setManualActivityOpen(true)}
+                    >
+                      ADD ACTIVITY
                     </button>
-                  </form>
+                  </div>
+                )}
+                {manualActivityOpen && (
+                  <PixelDialog
+                    title="ADD ADMIN ACTIVITY"
+                    onClose={() => setManualActivityOpen(false)}
+                  >
+                    <form
+                      className="admin-form-grid admin-activity-form"
+                      onSubmit={(event) => void createManualActivity(event)}
+                    >
+                      <ParticipantLookup
+                        id="manual-participant"
+                        value={manualParticipantId}
+                        participants={participants}
+                        onChange={setManualParticipantId}
+                      />
+                      <AdminDateTimeFields
+                        idPrefix="manual-activity"
+                        label="ACTIVITY DATE"
+                        date={manualActivityDate}
+                        time=""
+                        onDateChange={setManualActivityDate}
+                        onTimeChange={() => undefined}
+                        showTime={false}
+                      />
+                      <label htmlFor="manual-distance">
+                        DISTANCE (KM)
+                        <input
+                          id="manual-distance"
+                          type="number"
+                          min="0.01"
+                          step="0.01"
+                          value={manualDistance}
+                          onChange={(event) =>
+                            setManualDistance(event.target.value)
+                          }
+                          required
+                        />
+                      </label>
+                      <label htmlFor="manual-duration">
+                        DURATION (MINUTES)
+                        <input
+                          id="manual-duration"
+                          type="number"
+                          min="0.1"
+                          step="0.1"
+                          value={manualDuration}
+                          onChange={(event) =>
+                            setManualDuration(event.target.value)
+                          }
+                          required
+                        />
+                      </label>
+                      <div
+                        className="admin-activity-preview"
+                        aria-live="polite"
+                      >
+                        <span>PACE PREVIEW</span>
+                        <strong>
+                          {manualDistance && manualDuration
+                            ? formatPace(
+                                (Number(manualDuration) * 60) /
+                                  Number(manualDistance),
+                              )
+                            : '—'}
+                        </strong>
+                      </div>
+                      <div className="admin-form-actions">
+                        <button
+                          className="admin-button secondary"
+                          type="button"
+                          onClick={() => setManualActivityOpen(false)}
+                        >
+                          CANCEL
+                        </button>
+                        <button
+                          className="admin-button"
+                          type="submit"
+                          disabled={manualActivityBusy}
+                        >
+                          {manualActivityBusy ? 'SAVING...' : 'SAVE ACTIVITY'}
+                        </button>
+                      </div>
+                    </form>
+                  </PixelDialog>
                 )}
                 <div className="admin-filter-grid">
                   <AdminDateTimeFields
@@ -1473,29 +1637,162 @@ function AdminConsole({
                     required={false}
                     showTime={false}
                   />
+                  <label>
+                    SEARCH NIK OR NICKNAME
+                    <input
+                      value={activityQuery}
+                      onChange={(event) => setActivityQuery(event.target.value)}
+                      placeholder="Search participant"
+                    />
+                  </label>
+                  <label>
+                    STATUS
+                    <select
+                      value={activityStatus}
+                      onChange={(event) => {
+                        setActivityStatus(event.target.value);
+                        setActivityOffset(0);
+                      }}
+                    >
+                      <option value="">ALL STATUSES</option>
+                      <option value="accepted">ACCEPTED</option>
+                      <option value="invalid">INVALID</option>
+                      <option value="duplicate">DUPLICATE</option>
+                    </select>
+                  </label>
                 </div>
-                {activities.map((activity) => (
-                  <div className="admin-row" key={activity.id}>
-                    <strong>{activity.distance_km.toFixed(2)} KM</strong>
-                    <span>
-                      {activity.source_system} · {activity.status}
-                    </span>
-                    {activity.nik && <span>NIK: {activity.nik}</span>}
-                    <span>
-                      {new Date(activity.started_at).toLocaleString()}
-                    </span>
-                    {session.permissions.includes('activities.write') &&
-                      activity.status === 'accepted' && (
-                        <button
-                          className="admin-button danger"
-                          type="button"
-                          onClick={() => void invalidateActivity(activity)}
-                        >
-                          INVALIDATE
-                        </button>
-                      )}
+                {showLegacyActivityRows &&
+                  activities.map((activity) => (
+                    <div className="admin-row" key={activity.id}>
+                      <strong>{activity.distance_km.toFixed(2)} KM</strong>
+                      <span>
+                        {activity.source_system} · {activity.status}
+                      </span>
+                      {activity.nik && <span>NIK: {activity.nik}</span>}
+                      <span>
+                        {new Date(activity.started_at).toLocaleString()}
+                      </span>
+                      {session.permissions.includes('activities.write') &&
+                        activity.status === 'accepted' && (
+                          <button
+                            className="admin-button danger"
+                            type="button"
+                            onClick={() => void invalidateActivity(activity)}
+                          >
+                            INVALIDATE
+                          </button>
+                        )}
+                    </div>
+                  ))}
+                <div
+                  className="admin-table admin-activity-table"
+                  role="table"
+                  aria-label="Activity monitor"
+                >
+                  <div className="admin-table-head" role="row">
+                    <span role="columnheader">DATE</span>
+                    <span role="columnheader">NIK</span>
+                    <span role="columnheader">NICKNAME</span>
+                    <span role="columnheader">GUILD</span>
+                    <span role="columnheader">KM</span>
+                    <span role="columnheader">MINUTES</span>
+                    <span role="columnheader">PACE</span>
+                    <span role="columnheader">XP</span>
+                    <span role="columnheader">SOURCE</span>
+                    <span role="columnheader">STATUS</span>
+                    <span role="columnheader">ACTIONS</span>
                   </div>
-                ))}
+                  {activities.map((activity) => (
+                    <div
+                      className="admin-data-row"
+                      role="row"
+                      key={activity.id}
+                    >
+                      <span data-label="DATE" role="cell">
+                        {new Date(activity.started_at).toLocaleDateString(
+                          'id-ID',
+                        )}
+                      </span>
+                      <span data-label="NIK" role="cell">
+                        {activity.nik || '—'}
+                      </span>
+                      <span data-label="NICKNAME" role="cell">
+                        {activity.nickname || '—'}
+                      </span>
+                      <span data-label="GUILD" role="cell">
+                        {activity.guild || '—'}
+                      </span>
+                      <span data-label="KM" role="cell">
+                        {activity.distance_km.toFixed(2)}
+                      </span>
+                      <span data-label="MINUTES" role="cell">
+                        {formatDurationMinutes(activity.duration_seconds)}
+                      </span>
+                      <span data-label="PACE" role="cell">
+                        {formatPace(activity.avg_pace_seconds_per_km)}
+                      </span>
+                      <span data-label="XP" role="cell">
+                        {activity.xp_awarded ?? 0}
+                      </span>
+                      <span data-label="SOURCE" role="cell">
+                        {activity.source_label || activity.source_system}
+                      </span>
+                      <span
+                        data-label="STATUS"
+                        role="cell"
+                        className="admin-status"
+                      >
+                        {activity.status.toUpperCase()}
+                      </span>
+                      <span
+                        data-label="ACTIONS"
+                        role="cell"
+                        className="admin-row-actions"
+                      >
+                        {session.permissions.includes('activities.write') &&
+                          activity.status === 'accepted' && (
+                            <button
+                              className="admin-button danger"
+                              type="button"
+                              onClick={() => void invalidateActivity(activity)}
+                            >
+                              INVALIDATE
+                            </button>
+                          )}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <div className="admin-pagination" aria-label="Activity pages">
+                  <span>
+                    {activityTotal ? activityOffset + 1 : 0}–
+                    {Math.min(
+                      activityOffset + activities.length,
+                      activityTotal,
+                    )}{' '}
+                    of {activityTotal}
+                  </span>
+                  <button
+                    className="admin-button secondary"
+                    type="button"
+                    disabled={activityOffset === 0}
+                    onClick={() =>
+                      setActivityOffset(Math.max(0, activityOffset - 50))
+                    }
+                  >
+                    PREVIOUS
+                  </button>
+                  <button
+                    className="admin-button secondary"
+                    type="button"
+                    disabled={
+                      activityOffset + activities.length >= activityTotal
+                    }
+                    onClick={() => setActivityOffset(activityOffset + 50)}
+                  >
+                    NEXT
+                  </button>
+                </div>
               </Panel>
             )}
             {tab === 'reports' && (
@@ -2006,35 +2303,52 @@ function AdminConsole({
                 {session.permissions.includes('xp.adjust') && (
                   <Panel title="XP ADJUSTMENT" icon="trophy.png">
                     <form
-                      className="admin-inline-form"
+                      className="admin-form-grid admin-xp-form"
                       onSubmit={(event) => void previewXpAdjustment(event)}
                     >
-                      <label htmlFor="xp-participant">
-                        PARTICIPANT PUBLIC ID
-                      </label>
-                      <input
+                      <ParticipantLookup
                         id="xp-participant"
                         value={xpParticipantId}
-                        onChange={(event) =>
-                          setXpParticipantId(event.target.value)
-                        }
-                        required
+                        participants={participants}
+                        onChange={setXpParticipantId}
                       />
-                      <label htmlFor="xp-delta">XP DELTA</label>
-                      <input
-                        id="xp-delta"
-                        type="number"
-                        value={xpDelta}
-                        onChange={(event) => setXpDelta(event.target.value)}
-                        required
-                      />
-                      <label htmlFor="xp-reason">REASON</label>
-                      <input
-                        id="xp-reason"
-                        value={xpReason}
-                        onChange={(event) => setXpReason(event.target.value)}
-                        required
-                      />
+                      <label htmlFor="xp-direction">
+                        ADJUSTMENT
+                        <select
+                          id="xp-direction"
+                          value={xpDirection}
+                          onChange={(event) =>
+                            setXpDirection(
+                              event.target.value as 'ADD' | 'DEDUCT',
+                            )
+                          }
+                        >
+                          <option value="ADD">ADD XP</option>
+                          <option value="DEDUCT">DEDUCT XP</option>
+                        </select>
+                      </label>
+                      <label htmlFor="xp-amount">
+                        XP AMOUNT
+                        <input
+                          id="xp-amount"
+                          type="number"
+                          min="1"
+                          step="1"
+                          value={xpAmount}
+                          onChange={(event) => setXpAmount(event.target.value)}
+                          required
+                        />
+                      </label>
+                      <label htmlFor="xp-reason">
+                        REASON
+                        <textarea
+                          id="xp-reason"
+                          value={xpReason}
+                          onChange={(event) => setXpReason(event.target.value)}
+                          required
+                          rows={3}
+                        />
+                      </label>
                       <button className="admin-button" type="submit">
                         PREVIEW XP
                       </button>

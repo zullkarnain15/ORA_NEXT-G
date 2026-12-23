@@ -161,9 +161,13 @@ class AdminAttendanceRewardRequest(BaseModel):
 
 
 class AdminXpAdjustmentRequest(BaseModel):
-    participant_id: str
-    delta: int
+    participant_id: str | None = None
+    participant_nik: str | None = None
+    delta: int | None = None
+    amount: int | None = None
+    direction: str | None = None
     reason: str
+    idempotency_key: str | None = None
 
 
 class AdminImportRequest(BaseModel):
@@ -227,12 +231,15 @@ class AdminActivityUpdateRequest(BaseModel):
 
 
 class AdminActivityCreateRequest(BaseModel):
-    participant_id: str
-    activity_id: str
-    idempotency_key: str
-    started_at: str
-    ended_at: str
-    duration_seconds: int
+    participant_id: str | None = None
+    participant_nik: str | None = None
+    activity_id: str | None = None
+    idempotency_key: str | None = None
+    activity_date: str | None = None
+    started_at: str | None = None
+    ended_at: str | None = None
+    duration_seconds: int | None = None
+    duration_minutes: float | None = None
     distance_km: float
     source_url: str | None = None
 

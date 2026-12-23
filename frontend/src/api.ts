@@ -229,8 +229,9 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
     }),
   adminPreviewXpAdjustment: (payload: {
-    participant_id: string;
-    delta: number;
+    participant_nik: string;
+    direction: 'ADD' | 'DEDUCT';
+    amount: number;
     reason: string;
   }) =>
     request<{
@@ -243,9 +244,11 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
     }),
   adminCommitXpAdjustment: (payload: {
-    participant_id: string;
-    delta: number;
+    participant_nik: string;
+    direction: 'ADD' | 'DEDUCT';
+    amount: number;
     reason: string;
+    idempotency_key: string;
   }) =>
     request<unknown>('/admin/xp-adjustments', {
       method: 'POST',
@@ -380,19 +383,27 @@ export const api = {
       body: JSON.stringify(payload),
       headers: { 'Content-Type': 'application/json' },
     }),
-  adminActivities: (fromDate = '', toDate = '') =>
-    request<{ items: ActivityData[] }>(
-      `/admin/activities?from_date=${encodeURIComponent(fromDate)}&to_date=${encodeURIComponent(toDate)}`,
+  adminActivities: (
+    fromDate = '',
+    toDate = '',
+    query = '',
+    status = '',
+    offset = 0,
+  ) =>
+    request<{
+      items: ActivityData[];
+      total: number;
+      limit: number;
+      offset: number;
+    }>(
+      `/admin/activities?from_date=${encodeURIComponent(fromDate)}&to_date=${encodeURIComponent(toDate)}&q=${encodeURIComponent(query)}&status=${encodeURIComponent(status)}&offset=${offset}`,
     ),
   adminCreateActivity: (payload: {
-    participant_id: string;
-    activity_id: string;
-    idempotency_key: string;
-    started_at: string;
-    ended_at: string;
-    duration_seconds: number;
+    participant_nik: string;
+    activity_date?: string;
+    duration_minutes: number;
     distance_km: number;
-    source_url?: string;
+    idempotency_key?: string;
   }) =>
     request<{ status: string; activity_id: string; xp_awarded: number }>(
       '/admin/activities',

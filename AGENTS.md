@@ -25,6 +25,12 @@ Centralize these colors in reusable design tokens. Preserve the original ORA log
 
 The current source of truth is `design-system/ora_next-g/MASTER.md`. Any page-specific override must preserve the master identity. Do not redesign unrelated screens without explicit owner approval.
 
+### Admin Center operational tokens and identifiers
+
+The Admin Center uses the owner-locked dark navy operational palette, scoped only to `.admin-center`: background `#0D1828`, sidebar/header `#14263D`, card/panel `#1C324D`, primary blue `#4F9BD9`, gold accent `#E8B84F`, primary text `#F5E9CD`, border `#355575`, and input background `#101F32`. Participant application colors remain the ORA green palette above.
+
+Admin workflows use NIK or nickname as the human-facing participant identifier. Internal UUIDs, database primary keys, generated activity IDs, and public IDs are resolved by the server and must not be routine operator inputs. Authorized admin views may display the full NIK according to role permissions.
+
 ## Scope guardrails
 
 Do not access production systems or modify existing ORA repositories without explicit authorization. Migration work must begin with an audit, data mapping, and repeatable validation plan.

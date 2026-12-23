@@ -550,3 +550,78 @@ def test_admin_owner_uat_management_endpoints(client, engine):
 
     attendance = owner.get("/api/v1/admin/attendance")
     assert attendance.status_code == 200, attendance.text
+
+
+def test_admin_nik_activity_and_xp_adjustment_are_idempotent(client, engine):
+    suffix = uuid4().hex
+    nik = f"SYNTHETIC-ADMIN-{suffix}"
+    username = f"admin-nik-{suffix}"
+    with session_factory(engine)() as session:
+        seed_admin_catalog(session)
+        role = session.query(AdminRole).filter_by(code="SUPER_ADMIN").one()
+        session.add(
+            AdminCredential(
+                username=username,
+                credential_hash=hash_pin("synthetic-admin-password"),
+                role_id=role.id,
+                active=True,
+            )
+        )
+        session.add(Participant(nik=nik, nickname="NIK LOOKUP RUNNER", status="active"))
+        session.commit()
+
+    owner = TestClient(app)
+    logged_in = owner.post(
+        "/api/v1/admin/auth/login",
+        json={"username": username, "password": "synthetic-admin-password"},
+    )
+    assert logged_in.status_code == 200, logged_in.text
+
+    activity_payload = {
+        "participant_nik": nik,
+        "activity_date": "2026-12-24",
+        "duration_minutes": 30,
+        "distance_km": 5,
+        "idempotency_key": f"admin-activity-{suffix}",
+    }
+    first_activity = owner.post("/api/v1/admin/activities", json=activity_payload)
+    replayed_activity = owner.post("/api/v1/admin/activities", json=activity_payload)
+    assert first_activity.status_code == 200, first_activity.text
+    assert first_activity.json()["data"]["status"] == "SAVED"
+    assert replayed_activity.status_code == 200, replayed_activity.text
+    assert replayed_activity.json()["data"]["status"] == "DUPLICATE"
+
+    activity_rows = owner.get(f"/api/v1/admin/activities?q={nik}")
+    assert activity_rows.status_code == 200, activity_rows.text
+    row = activity_rows.json()["data"]["items"][0]
+    assert row["nik"] == nik
+    assert row["duration_minutes"] == 30
+    assert row["avg_pace_seconds_per_km"] == 360
+    assert row["source_label"] == "ADMIN_MANUAL"
+
+    preview = owner.post(
+        "/api/v1/admin/xp-adjustments/preview",
+        json={
+            "participant_nik": nik,
+            "direction": "ADD",
+            "amount": 7,
+            "reason": "Synthetic NIK lookup adjustment",
+        },
+    )
+    assert preview.status_code == 200, preview.text
+    preview_data = preview.json()["data"]
+    assert preview_data["resulting_xp"] == preview_data["previous_xp"] + 7
+    adjustment_payload = {
+        "participant_nik": nik,
+        "direction": "ADD",
+        "amount": 7,
+        "reason": "Synthetic NIK lookup adjustment",
+        "idempotency_key": f"admin-xp-{suffix}",
+    }
+    committed = owner.post("/api/v1/admin/xp-adjustments", json=adjustment_payload)
+    replayed = owner.post("/api/v1/admin/xp-adjustments", json=adjustment_payload)
+    assert committed.status_code == 200, committed.text
+    assert committed.json()["data"]["resulting_xp"] == preview_data["resulting_xp"]
+    assert replayed.status_code == 200, replayed.text
+    assert replayed.json()["data"]["status"] == "DUPLICATE"
+    assert replayed.json()["data"]["resulting_xp"] == preview_data["resulting_xp"]

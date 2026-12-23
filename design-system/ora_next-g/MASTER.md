@@ -62,6 +62,23 @@ Recommended semantic aliases:
 
 Owner-approved Sprint 3A baseline: use legacy Flutter forest `#0E2118` and forestLight `#163828` (`lib/core/theme/ora_theme.dart`, `OraColors.forest` / `forestLight`) for dominant ORA interactive styling. Reserve Classic Red for danger and errors.
 
+### Admin Center operational palette
+
+The Admin Center has a page-scoped dark navy palette for operational readability. These tokens do not change the participant application's green identity:
+
+| Token | Hex | Intended role |
+|---|---|---|
+| `--admin-bg` | `#0D1828` | Admin application background |
+| `--admin-header` | `#14263D` | Sidebar and header |
+| `--admin-panel` | `#1C324D` | Cards and panels |
+| `--admin-primary` | `#4F9BD9` | Primary blue actions |
+| `--admin-accent` | `#E8B84F` | Gold accent and focus |
+| `--admin-text` | `#F5E9CD` | Primary text |
+| `--admin-border` | `#355575` | Borders and dividers |
+| `--admin-input` | `#101F32` | Inputs, selects, and textareas |
+
+Admin operators identify participants with NIK or nickname. The server resolves internal UUIDs, database primary keys, public IDs, and generated activity IDs; those values are not routine human-facing form inputs.
+
 Check contrast for every semantic pairing; pixel styling never overrides readable text, visible focus, or error clarity.
 
 ## Visual language
