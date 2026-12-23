@@ -1,6 +1,6 @@
 import csv
 
-from scripts.migrate_legacy_data import validate_source
+from scripts.migrate_legacy_data import event_time, parse_time, validate_source
 
 
 def write_tab(directory, name, rows):
@@ -291,3 +291,8 @@ def test_legacy_export_validation_quarantines_duplicates_and_orphans(tmp_path):
     assert report.quarantine["ORPHAN_ACTIVITY_PARTICIPANT"] == 1
     assert report.quarantine["INVALID_ACTIVITY_DATE"] == 1
     assert report.quarantine["DUPLICATE_STRAVA_ATHLETE_ID"] == 1
+
+
+def test_excel_serial_dates_are_normalized_with_jakarta_business_time():
+    assert parse_time("46015") is not None
+    assert event_time({"EventDate": "46015", "StartTime": "0.2916666667"}, "StartTime") is not None

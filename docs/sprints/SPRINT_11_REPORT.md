@@ -3,13 +3,13 @@
 Status: **BLOCKED — owner-approved source export required**
 
 Date: 2026-12-23
-Repository baseline: `e25ee3c`
+Repository baseline: `e25ee3c`; current migration tooling commit: `345dd02`.
 
 ## Migration status
 
-No real participant or historical record was imported. The required owner-authorized Google Sheets/Excel export was not present in the workspace, so the VPS database was not modified and no synthetic UAT cleanup was performed.
+The owner-provided workbook `ORA_Master_Data (3).xlsx` was validated locally. No participant or historical record was imported yet: the VPS database was not modified and no synthetic UAT cleanup was performed.
 
-The legacy repositories and migration documents were inspected read-only. The source declarations confirm the expected tabs and headers, but the legacy audit explicitly records that row counts, values, credential representation, duplicates, and reconciliation baselines are not verified.
+The workbook has the declared tabs plus a Guide tab. The dry-run found 169 quarantined rows: 120 activities without NIK, 48 Strava mappings without NIK, and 1 unknown activity source. These are not silently assigned.
 
 ## Prepared utility
 
@@ -31,16 +31,16 @@ Apply is intentionally refused without a complete validated export and owner app
 
 | Item | Result |
 |---|---|
-| Source snapshot date | NOT PROVIDED |
+| Source snapshot date | 2026-12-23 (file metadata; owner export cutoff still not provided) |
 | Export cutoff | NOT PROVIDED |
-| Source record counts | NOT VERIFIED |
+| Source record counts | Participants 16; Guilds 9; Levels 6; Quests 8; Config 7; Activities 203; User Stats 11; Claims 12; Events 3; Attendance rewards 2; Attendance records 1; Strava mappings 50 |
 | Target record counts | Not changed |
 | Distance reconciliation | NOT RUN |
 | Duration reconciliation | NOT RUN |
 | XP reconciliation | NOT RUN |
-| Unresolved discrepancies | BLOCKED pending export |
-| Quarantined records | 0 from production data; synthetic utility tests only |
-| Credential compatibility | NOT VERIFIED; no PINs read or persisted |
+| Unresolved discrepancies | 169 quarantined source rows; approval/mapping required |
+| Quarantined records | 169: 120 unmapped activities, 48 unmapped Strava mappings, 1 unknown activity source |
+| Credential compatibility | 16 four-digit PIN cells detected; not read into logs or persisted; owner approval required before hashing |
 | Live STRAVA_SYNC delivery | Remains disabled |
 
 ## Backup and rollback
@@ -55,7 +55,7 @@ No VPS migration write or cleanup occurred, therefore no migration-specific VPS 
 
 ## Required owner input
 
-Provide one private, read-only, complete workbook containing the declared tabs, or a private directory with one CSV per tab. Include the export timestamp/cutoff and confirm whether the `PIN` column contains authorized plaintext four-digit PINs or an incompatible representation. Keep the workbook outside Git and do not upload it to GitHub.
+Provide the export cutoff and confirm whether the `PIN` column contains authorized plaintext four-digit PINs. Also approve the quarantine manifest or provide the missing NIK mappings for the 120 activities and 48 Strava mappings. Keep the workbook outside Git and do not upload it to GitHub.
 
 ## Sprint 12 requirements
 

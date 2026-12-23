@@ -17,7 +17,7 @@ import sys
 import zipfile
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree
@@ -125,6 +125,12 @@ def parse_time(value: str) -> datetime | None:
     value = text(value)
     if not value:
         return None
+    try:
+        serial = float(value)
+        if 0 <= serial < 100000:
+            return (datetime(1899, 12, 30, tzinfo=JAKARTA) + timedelta(days=serial)).astimezone(UTC)
+    except ValueError:
+        pass
     candidates = (value, value.replace("Z", "+00:00"))
     for candidate in candidates:
         try:
@@ -134,7 +140,14 @@ def parse_time(value: str) -> datetime | None:
             return parsed.astimezone(UTC)
         except ValueError:
             pass
-    for fmt in ("%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+    for fmt in (
+        "%d/%m/%Y %H:%M:%S",
+        "%d/%m/%Y %H:%M",
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%d",
+        "%H:%M:%S",
+        "%H:%M",
+    ):
         try:
             return datetime.strptime(value, fmt).replace(tzinfo=JAKARTA).astimezone(UTC)
         except ValueError:
@@ -144,7 +157,13 @@ def parse_time(value: str) -> datetime | None:
 
 def event_time(row: dict[str, str], field: str) -> datetime | None:
     parsed = parse_time(row.get(field, ""))
-    if parsed:
+    if parsed and text(row.get("EventDate")) not in {"", text(row.get(field))}:
+        event_date = parse_time(row.get("EventDate", ""))
+        if event_date and parsed.year in {1899, 1900}:
+            local_date = event_date.astimezone(JAKARTA).date()
+            local_time = parsed.astimezone(JAKARTA).time()
+            return datetime.combine(local_date, local_time, tzinfo=JAKARTA).astimezone(UTC)
+    if parsed and ("T" in text(row.get(field)) or "+" in text(row.get(field))):
         return parsed
     event_date = text(row.get("EventDate"))
     raw_time = text(row.get(field))
@@ -223,7 +242,7 @@ def read_xlsx(source: Path) -> dict[str, list[dict[str, str]]]:
                 result[name] = []
                 continue
             headers = rows[0]
-            result[name] = [
+            converted = [
                 {
                     headers.get(str(index), ""): value
                     for index, value in row.items()
@@ -231,6 +250,7 @@ def read_xlsx(source: Path) -> dict[str, list[dict[str, str]]]:
                 }
                 for row in rows[1:]
             ]
+            result[name] = [row for row in converted if any(text(value) for value in row.values())]
     return result
 
 
@@ -346,6 +366,8 @@ def validate_source(source: Path) -> Validation:
             report.reject("INVALID_ACTIVITY_DURATION")
         if distance is None or distance <= 0:
             report.reject("INVALID_ACTIVITY_DISTANCE")
+        if key(row.get("Source", "")) not in {"strava", "android", "gps", "offline", "manual"}:
+            report.reject("UNKNOWN_ACTIVITY_SOURCE")
 
     quests = rows.get("Quest_Master", [])
     quest_ids = {text(row.get("Quest_ID")) for row in quests if text(row.get("Quest_ID"))}
@@ -685,9 +707,10 @@ def controlled_apply(
         for row in rows.get("Activities", []):
             source_id = text(row.get("ActivityId"))
             participant = participants_by_nik[text(row.get("NIK"))]
-            source_system = key(row.get("Source", "legacy")) or "legacy"
-            if source_system == "strava":
-                source_system = "strava_sync"
+            source_system = {
+                "strava": "strava_sync",
+                "android": "gps",
+            }.get(key(row.get("Source", "legacy")), key(row.get("Source", "legacy")) or "legacy")
             activity = session.scalar(
                 __import__("sqlalchemy")
                 .select(Activity)
@@ -701,6 +724,13 @@ def controlled_apply(
                 ended = parse_time(row.get("EndTime", "")) or started
                 duration = int_value(row.get("DurationSec")) or 0
                 distance = decimal_value(row.get("DistanceKm")) or 0
+                activity_status = {
+                    "completed": "accepted",
+                    "valid": "accepted",
+                }.get(
+                    key(row.get("Status", "accepted")),
+                    key(row.get("Status", "accepted")) or "accepted",
+                )
                 activity = Activity(
                     id=deterministic_uuid("activity", f"{source_system}:{source_id}"),
                     participant_id=participant.id,
@@ -712,7 +742,7 @@ def controlled_apply(
                     duration_seconds=duration,
                     distance_km=distance,
                     avg_pace_seconds_per_km=duration / distance if distance else None,
-                    status=text(row.get("Status")) or "accepted",
+                    status=activity_status,
                     source_url=text(row.get("SourceUrl")) or None,
                 )
                 session.add(activity)
