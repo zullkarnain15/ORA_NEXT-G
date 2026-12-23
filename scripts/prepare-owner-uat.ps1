@@ -135,7 +135,9 @@ try {
   Write-Output 'Live STRAVA_SYNC delivery remains disabled.'
 }
 finally {
+  $remoteEnv = $null
+  $ownerUsername = $null
   $ownerPassword = $null
   $participantPin = $null
-  Remove-Variable ownerPassword, participantPin -ErrorAction SilentlyContinue
+  Remove-Variable remoteEnv, ownerUsername, ownerPassword, participantPin -ErrorAction SilentlyContinue
 }
