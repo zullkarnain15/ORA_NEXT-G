@@ -125,6 +125,28 @@ export const api = {
     request<{ logged_out: boolean }>('/admin/auth/logout', { method: 'POST' }),
   adminMe: () => request<AdminSessionData>('/admin/auth/me'),
   adminDashboard: () => request<AdminDashboardData>('/admin/dashboard'),
+  adminMasterData: () =>
+    request<{
+      levels: Array<{
+        level: number;
+        name: string;
+        required_total_xp: number;
+      }>;
+      configurations: Array<{
+        key: string;
+        value: string;
+        data_type: string;
+        version: number;
+        description: string | null;
+      }>;
+      attendance_rewards: Array<{
+        id: string;
+        event_name: string | null;
+        reward_type: string;
+        milestone: number;
+        xp_delta: number;
+      }>;
+    }>('/admin/master-data'),
   adminParticipants: (query = '') =>
     request<{ items: AdminParticipant[]; count: number }>(
       `/admin/participants?q=${encodeURIComponent(query)}`,

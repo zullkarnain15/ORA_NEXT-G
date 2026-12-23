@@ -27,7 +27,18 @@ from .admin_services import (
 from .config import get_settings
 from .database import get_db_session
 from .integrations import authenticate_ingestion, ingest_activities
-from .models import Activity, AuditEvent, Division, Event, Guild, Participant, Quest
+from .models import (
+    Activity,
+    AttendanceRewardRule,
+    AuditEvent,
+    Configuration,
+    Division,
+    Event,
+    Guild,
+    Level,
+    Participant,
+    Quest,
+)
 from .schemas import (
     ActivityRequest,
     AdminEventRequest,
@@ -320,6 +331,62 @@ def admin_auth_me(request: Request, session: Session = Depends(get_db_session)):
 def admin_get_dashboard(request: Request, session: Session = Depends(get_db_session)):
     require_permission(session, admin_token_from_request(request), "dashboard.read")
     return success(request, admin_dashboard(session))
+
+
+@router.get("/admin/master-data")
+def admin_get_master_data(request: Request, session: Session = Depends(get_db_session)):
+    """Expose the active gameplay catalog to authorized operators.
+
+    This is intentionally read-only: gameplay values are seeded and versioned by
+    migrations/bootstrap scripts, while the Admin Center can inspect the exact
+    catalog used by the participant application.
+    """
+    require_permission(session, admin_token_from_request(request), "dashboard.read")
+    levels = session.scalars(select(Level).where(Level.active.is_(True)).order_by(Level.level)).all()
+    configurations = session.scalars(
+        select(Configuration)
+        .where(Configuration.active.is_(True))
+        .order_by(Configuration.config_key, Configuration.version.desc())
+    ).all()
+    rules = session.execute(
+        select(AttendanceRewardRule, Event.name)
+        .outerjoin(Event, Event.id == AttendanceRewardRule.event_id)
+        .where(AttendanceRewardRule.status == "active")
+        .order_by(AttendanceRewardRule.reward_type, AttendanceRewardRule.milestone)
+    ).all()
+    return success(
+        request,
+        {
+            "levels": [
+                {
+                    "level": row.level,
+                    "name": row.name,
+                    "required_total_xp": row.required_total_xp,
+                }
+                for row in levels
+            ],
+            "configurations": [
+                {
+                    "key": row.config_key,
+                    "value": row.config_value,
+                    "data_type": row.data_type,
+                    "version": row.version,
+                    "description": row.description,
+                }
+                for row in configurations
+            ],
+            "attendance_rewards": [
+                {
+                    "id": str(rule.id),
+                    "event_name": event_name,
+                    "reward_type": rule.reward_type,
+                    "milestone": rule.milestone,
+                    "xp_delta": rule.xp_delta,
+                }
+                for rule, event_name in rules
+            ],
+        },
+    )
 
 
 @router.get("/admin/participants")

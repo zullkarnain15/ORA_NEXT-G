@@ -4,19 +4,31 @@
   font-display: swap;
 }
 :root {
-  --red: #e52521;
-  --blue: #049cd8;
-  --green: #0e2118;
-  --green-raised: #163828;
-  --gold: #fbd000;
-  --orange: #e87d2b;
-  --brown: #8b4513;
-  --cream: #fff4d6;
-  --ink: #202020;
+  /* Exact legacy values from ora_flutter/lib/core/theme/ora_theme.dart. */
+  --forest: #0e2118;
+  --forest-deep: #09150f;
+  --forest-light: #163828;
+  --panel: #13281d;
+  --panel-alt: #1a3325;
+  --cream: #f4e7c5;
+  --cream-muted: #cdbf9a;
+  --gold: #e0a83a;
+  --orange: #d86f32;
+  --moss: #6f8f4e;
+  --outline: #6b5b32;
+  --success: #8cc36b;
+  --teal: #49b8a6;
+  --rank-blue: #4d9de0;
+  --red: var(--orange);
+  --blue: var(--rank-blue);
+  --green: var(--forest);
+  --green-raised: var(--forest-light);
+  --brown: var(--outline);
+  --ink: var(--forest-deep);
 }
 .prototype {
   min-height: 100vh;
-  background: var(--blue);
+  background: var(--forest-deep);
   color: var(--cream);
   font:
     16px/1.55 system-ui,
@@ -66,7 +78,9 @@
   min-width: 32px;
   min-height: 32px;
   color: var(--ink);
-  background: var(--gold);
+  background: var(--panel-alt);
+  border: 1px solid var(--gold);
+  color: var(--cream);
   font:
     10px OraPixel,
     monospace;
@@ -86,8 +100,8 @@
   max-width: 980px;
   min-height: calc(100vh - 31px);
   margin: auto;
-  background: var(--ink);
-  border-inline: 4px solid var(--brown);
+  background: var(--forest-deep);
+  border-inline: 1px solid var(--outline);
   padding-bottom: calc(76px + env(safe-area-inset-bottom));
 }
 .topbar {
@@ -95,9 +109,9 @@
   align-items: center;
   gap: 12px;
   padding: 12px 18px;
-  border-bottom: 4px solid var(--gold);
-  background: var(--green);
-  color: var(--ink);
+  border-bottom: 1px solid var(--outline);
+  background: var(--forest);
+  color: var(--cream);
 }
 .topbar strong {
   color: var(--cream);
@@ -168,7 +182,7 @@
 }
 .admin-center {
   min-height: 100vh;
-  background: #049cd8;
+  background: var(--rank-blue);
   color: var(--cream);
   padding: 24px 16px;
   font:
@@ -203,8 +217,8 @@
   gap: 16px;
   align-items: center;
   padding: 18px 22px;
-  background: #0e2118;
-  border-bottom: 4px solid #049cd8;
+  background: var(--forest);
+  border-bottom: 4px solid var(--rank-blue);
 }
 .admin-session,
 .admin-actions,
@@ -219,13 +233,13 @@
   gap: 8px;
   padding: 12px;
   overflow-x: auto;
-  background: #163828;
+  background: var(--forest-light);
 }
 .admin-tabs button,
 .admin-button {
   min-height: 44px;
   border: 3px solid var(--cream);
-  background: #049cd8;
+  background: var(--rank-blue);
   color: var(--ink);
   padding: 8px 12px;
   font-weight: 900;
@@ -246,7 +260,7 @@
   margin-bottom: 22px;
 }
 .admin-kpi {
-  border: 3px solid #049cd8;
+  border: 3px solid var(--rank-blue);
   padding: 14px;
   display: grid;
   gap: 8px;
@@ -287,7 +301,7 @@
 .admin-inline-form input,
 .admin-login input {
   min-height: 48px;
-  border: 3px solid #049cd8;
+  border: 3px solid var(--rank-blue);
   background: var(--cream);
   color: var(--ink);
   padding: 8px;
@@ -326,10 +340,22 @@
   font-weight: 800;
   font-size: 12px;
 }
+.feature-card {
+  border-color: var(--orange);
+}
+.live-run-metric {
+  color: var(--gold);
+  font-family: OraPixel, monospace;
+  font-size: clamp(22px, 7vw, 42px);
+  letter-spacing: 0.08em;
+  text-align: center;
+  padding: 12px 0;
+}
 .pixel-panel {
-  background: #303030;
-  border: 4px solid var(--gold);
-  box-shadow: 5px 5px 0 var(--brown);
+  background: var(--panel);
+  border: 1px solid var(--outline);
+  border-radius: 5px;
+  box-shadow: none;
   padding: 18px;
   margin: 0 5px 24px 0;
 }
@@ -343,7 +369,7 @@
   margin-top: 15px;
 }
 .stat {
-  border: 2px solid var(--orange);
+  border: 1px solid var(--outline);
   padding: 10px;
   display: grid;
   gap: 5px;
@@ -368,18 +394,14 @@
 .xp-track {
   width: 100%;
   height: 22px;
-  border: 3px solid var(--cream);
-  background: var(--brown);
+  border: 1px solid var(--outline);
+  background: var(--panel-alt);
   margin: 14px 0;
 }
 .xp-track span {
   display: block;
   height: 100%;
-  background: repeating-linear-gradient(
-    90deg,
-    var(--gold) 0 13px,
-    var(--ink) 13px 16px
-  );
+  background: var(--gold);
 }
 .pixel-button,
 .tab-row button {
@@ -389,15 +411,16 @@
   text-align: center;
   background: var(--green);
   color: var(--cream);
-  border: 3px solid var(--cream);
-  box-shadow: 3px 3px 0 var(--brown);
+  border: 1px solid var(--gold);
+  border-radius: 5px;
+  box-shadow: none;
   padding: 8px 12px;
   font-weight: 800;
   text-decoration: none;
   cursor: pointer;
 }
 .pixel-button.secondary {
-  background: var(--brown);
+  background: var(--panel-alt);
 }
 .pixel-button:disabled {
   opacity: 0.65;
@@ -422,10 +445,10 @@
   width: min(100%, 980px);
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  background: var(--brown);
+  background: var(--forest);
   gap: 8px;
   padding: 8px 10px env(safe-area-inset-bottom);
-  border-top: 4px solid var(--gold);
+  border-top: 1px solid var(--outline);
   padding-bottom: env(safe-area-inset-bottom);
   z-index: 2;
 }
@@ -437,12 +460,10 @@
   align-items: center;
   justify-content: center;
   gap: 3px;
-  color: var(--ink);
-  background: var(--cream);
-  border: 3px solid var(--ink);
-  box-shadow:
-    0 5px 0 #09150f,
-    3px 0 0 var(--gold);
+  color: var(--cream-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  box-shadow: none;
   transition:
     transform 80ms,
     box-shadow 80ms;
@@ -451,14 +472,12 @@
   font-weight: 800;
 }
 .bottom-nav a.selected {
-  background: var(--green-raised);
+  background: var(--panel-alt);
   color: var(--cream);
+  border-color: var(--gold);
 }
 .bottom-nav a:active {
-  transform: translateY(4px);
-  box-shadow:
-    0 1px 0 #09150f,
-    3px 0 0 var(--gold);
+  transform: translateY(1px);
 }
 .pixel-button,
 .tab-row button {
@@ -467,7 +486,8 @@
 }
 .login-logo {
   display: block;
-  width: min(100%, 320px);
+  width: 96px;
+  max-width: 100%;
   height: auto;
   image-rendering: pixelated;
   margin: 0 auto 22px;
@@ -488,7 +508,7 @@
   min-height: 100vh;
   display: grid;
   place-items: center;
-  padding: 24px 16px;
+  padding: 30px 16px;
 }
 .login-box {
   width: min(100%, 440px);
@@ -498,7 +518,7 @@
   font-size: 34px;
 }
 .login-box .pixel-panel {
-  margin-top: 28px;
+  margin-top: 26px;
   text-align: left;
 }
 .login-box label {
@@ -509,7 +529,7 @@
 }
 .login-box input {
   background: var(--cream);
-  border: 3px solid var(--gold);
+  border: 1px solid var(--outline);
   color: var(--ink);
   font: inherit;
   min-height: 48px;
@@ -579,11 +599,16 @@
   right: 0;
   background: var(--green);
   color: var(--cream);
-  border-bottom: 4px solid var(--gold);
+  border-bottom: 1px solid var(--gold);
   padding: 8px 16px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 12px;
   flex-wrap: wrap;
+}
+@media (min-width: 768px) {
+  .login-logo {
+    width: 128px;
+  }
 }

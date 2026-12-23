@@ -32,3 +32,26 @@ Classification values: RETAIN = preserve behavior with migration; REWRITE = impl
 
 No feature is classified DEPRECATE. Features marked REVIEW need source/runtime or product evidence before migration scope is fixed.
 
+## Sprint 10 parity update (2026-12-23)
+
+The Sprint 10 implementation closes the participant-facing parity items that
+were previously marked REWRITE: the six approved participant screens now use
+the legacy Flutter palette and local ORA pixel assets, Home exposes the
+adventure stamp/latest activity/quest summaries, Quest supports legacy period
+filters and normalized quest types including `GUILD_DISTANCE`, Run supports a
+manual/offline flow plus an in-browser foreground timer, Guild exposes global
+and guild scopes, and Profile exposes RPG stats plus the adventure log.
+
+The Admin Center now exposes level, active configuration, and attendance reward
+master data through a read-only, permission-checked endpoint in addition to
+participant, import, mapping, activity, quest, event/QR, and audit workflows.
+The legacy evidence remains the authority for formulas and screen structure;
+see `D:\ORA-Development\ora_flutter\lib\core\theme\ora_theme.dart`,
+`...\features\home\presentation\home_screen.dart`,
+`...\features\quest\presentation\quest_screen.dart`, and
+`...\features\run\presentation\run_screen.dart`.
+
+Remaining REVIEW items are deliberately not silently reinterpreted: physical
+device background GPS, iOS share/shortcut behavior, public asset/licensing
+approval, and owner visual UAT still require runtime or owner evidence.
+

@@ -75,7 +75,7 @@ The owner approved ADR-003 for local development, dependency installation, appli
 
 Status: approved by project owner
 
-All future frontend work uses SNES 16-bit pixel art, retro RPG adventure styling, original ORA branding/assets, classic RPG gamification, lightweight pixel-sprite animation, and a modern mobile-first accessible PWA. The mandatory token palette is Classic Red `#E52521`, Sky Blue `#049CD8`, Grass Green `#43B047`, Coin Gold `#FBD000`, Brick Orange `#E87D2B`, Earth Brown `#8B4513`, Warm Cream `#FFF4D6`, and Pixel Black `#202020`. The source of truth is `design-system/ora_next-g/MASTER.md`; changing this identity requires explicit owner approval.
+All future frontend work uses SNES 16-bit pixel art, retro RPG adventure styling, original ORA branding/assets, classic RPG gamification, lightweight pixel-sprite animation, and a modern mobile-first accessible PWA. Sprint 10 reaffirmed the exact legacy Flutter token palette in `design-system/ora_next-g/MASTER.md`; the earlier bright token list is superseded. Changing this identity requires explicit owner approval.
 
 ## D-0012 — Sprint 2 local database foundation
 
@@ -89,3 +89,17 @@ Use synchronous SQLAlchemy 2.x with psycopg and Alembic against PostgreSQL. Deve
 Status: approved by project owner on 2026-12-22.
 
 The revised Login, Home, Quest, Run, Guild, and Profile prototype is the Sprint 3B visual reference. Preserve the original ORA green `#0E2118`, raised navigation `#163828`, original OTO Runners Adventure logo, Awan, icons, typography, layout, and gold accents. Red is reserved for danger and errors. Original assets remain private until redistribution is approved.
+
+## D-0014 — Sprint 10 legacy visual and gameplay parity
+
+Status: accepted by Sprint 10 implementation scope on 2026-12-23
+
+The legacy Flutter ORA theme and screen structure remain authoritative. The
+participant application uses the exact legacy forest/cream/gold token set and
+authorized local pixel assets; the previous bright prototype palette is not a
+source of truth. Quest type aliases and progression calculations must map to
+verified legacy behavior, and guild-distance progress is calculated from
+accepted activities of current active guild members. Admin master data is
+inspectable through a server-side permission-checked read-only endpoint.
+Physical device GPS/background behavior, public asset redistribution, and
+owner visual UAT remain explicit acceptance gates rather than assumptions.

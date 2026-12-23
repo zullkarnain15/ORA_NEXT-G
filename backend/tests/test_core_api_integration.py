@@ -13,8 +13,12 @@ from app.models import (
     AdminCredential,
     AdminRole,
     AttendanceRewardRule,
+    Division,
     Event,
+    Guild,
     Participant,
+    ParticipantCredential,
+    ParticipantMembership,
     Quest,
     StravaAthleteMapping,
 )
@@ -43,10 +47,14 @@ def client(engine):
     return TestClient(app)
 
 
-def login(client: TestClient) -> None:
+def login(
+    client: TestClient,
+    nik: str = "SYNTHETIC-PARTICIPANT-001",
+    pin: str = "1234",
+) -> None:
     response = client.post(
         "/api/v1/auth/login",
-        json={"nik": "SYNTHETIC-PARTICIPANT-001", "pin": "1234"},
+        json={"nik": nik, "pin": pin},
     )
     assert response.status_code == 200, response.text
 
@@ -84,7 +92,32 @@ def test_quest_claim_and_attendance_cannot_pay_twice(client, engine):
     now = datetime.now(UTC)
     suffix = uuid4().hex
     with session_factory(engine)() as session:
-        participant = session.query(Participant).filter_by(nik="SYNTHETIC-PARTICIPANT-001").one()
+        source = session.query(Participant).filter_by(nik="SYNTHETIC-PARTICIPANT-001").one()
+        membership = (
+            session.query(ParticipantMembership)
+            .filter_by(participant_id=source.id, current=True)
+            .one()
+        )
+        participant_nik = f"SYNTHETIC-GUILD-{suffix}"
+        participant = Participant(nik=participant_nik, nickname="GUILDTEST", status="active")
+        session.add(participant)
+        session.flush()
+        session.add(
+            ParticipantCredential(
+                participant_id=participant.id,
+                credential_hash=hash_pin("1234"),
+                algorithm="scrypt",
+            )
+        )
+        session.add(
+            ParticipantMembership(
+                participant_id=participant.id,
+                division_id=membership.division_id,
+                guild_id=membership.guild_id,
+                valid_from=now,
+                current=True,
+            )
+        )
         quest = Quest(
             legacy_id=f"API-QUEST-{suffix}",
             name="API Synthetic Quest",
@@ -93,8 +126,8 @@ def test_quest_claim_and_attendance_cannot_pay_twice(client, engine):
             unit="km",
             reward_xp=17,
             period_type="daily",
-            starts_at=now - timedelta(hours=1),
-            ends_at=now + timedelta(hours=1),
+                starts_at=now - timedelta(minutes=10),
+                ends_at=now + timedelta(minutes=10),
             active=True,
         )
         activity = Activity(
@@ -142,6 +175,76 @@ def test_quest_claim_and_attendance_cannot_pay_twice(client, engine):
     ]
     assert attendance[0].json()["data"]["status"] == "SUCCESS"
     assert attendance[1].json()["data"]["status"] == "ALREADY_CHECKED_IN"
+
+
+def test_guild_distance_quest_aggregates_active_guild_members(client, engine):
+    now = datetime.now(UTC)
+    suffix = uuid4().hex
+    participant_nik = f"SYNTHETIC-GUILD-{suffix}"
+    with session_factory(engine)() as session:
+        division = Division(code=f"SGD-{suffix[:8]}", name="Guild Test Division")
+        guild = Guild(
+            legacy_id=f"SYNTHETIC-GUILD-{suffix}",
+            name=f"Guild Test {suffix[:8]}",
+            display_name="Guild Test",
+            status="active",
+        )
+        session.add_all([division, guild])
+        session.flush()
+        participant = Participant(nik=participant_nik, nickname="GUILDTEST", status="active")
+        session.add(participant)
+        session.flush()
+        session.add(
+            ParticipantCredential(
+                participant_id=participant.id,
+                credential_hash=hash_pin("1234"),
+                algorithm="scrypt",
+            )
+        )
+        session.add(
+            ParticipantMembership(
+                participant_id=participant.id,
+                division_id=division.id,
+                guild_id=guild.id,
+                valid_from=now,
+                current=True,
+            )
+        )
+        quest = Quest(
+            legacy_id=f"API-GUILD-QUEST-{suffix}",
+            name="Synthetic Guild Distance Quest",
+            quest_type="GUILD_DISTANCE",
+            target_value=Decimal("3.000"),
+            unit="km",
+            reward_xp=20,
+            period_type="daily",
+            starts_at=now - timedelta(minutes=10),
+            ends_at=now + timedelta(minutes=10),
+            active=True,
+        )
+        activity = Activity(
+            participant_id=participant.id,
+            source_system="synthetic-test",
+            source_activity_id=f"API-GUILD-ACT-{suffix}",
+            idempotency_key=f"API-GUILD-IDEM-{suffix}",
+            started_at=now - timedelta(minutes=5),
+            ended_at=now - timedelta(minutes=2),
+            duration_seconds=1200,
+            distance_km=Decimal("3.000"),
+            status="accepted",
+        )
+        session.add_all([quest, activity])
+        session.commit()
+        quest_id = str(quest.id)
+
+    login(client, participant_nik)
+    response = client.get("/api/v1/quests")
+    assert response.status_code == 200, response.text
+    result = next(item for item in response.json()["data"]["quests"] if item["id"] == quest_id)
+    assert result["progress"] == 3.0
+    assert result["completed"] is True
+    assert result["claimable"] is False
+    assert result["claim_blocked_reason"] == "GUILD_REWARD_NOT_READY"
 
 
 def test_strava_ingestion_maps_activity_and_replays_idempotently(client, engine, monkeypatch):

@@ -15,6 +15,7 @@ from .models import (
     ActivityGPSPoint,
     AttendanceRecord,
     AttendanceRewardRule,
+    Configuration,
     Division,
     Event,
     Guild,
@@ -125,6 +126,49 @@ def activity_xp(
     return int(
         (Decimal(str(distance_km)) * xp_per_km).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
     )
+
+
+def _config_decimal(session: Session, key: str, default: Decimal) -> Decimal:
+    row = session.scalar(
+        select(Configuration)
+        .where(Configuration.config_key == key, Configuration.active.is_(True))
+        .order_by(Configuration.version.desc())
+    )
+    if row is None:
+        return default
+    try:
+        value = Decimal(row.config_value)
+    except Exception:
+        return default
+    return value if value >= 0 else default
+
+
+def _normalize_quest_type(value: str) -> str:
+    aliases = {
+        "DISTANCE_KM": "DISTANCE",
+        "TOTAL_DISTANCE": "DISTANCE",
+        "DISTANCE_TOTAL": "DISTANCE",
+        "RUNS": "RUN_COUNT",
+        "RUNCOUNT": "RUN_COUNT",
+        "COUNT": "RUN_COUNT",
+        "ACTIVITIES": "RUN_COUNT",
+        "ACTIVITY_COUNT": "RUN_COUNT",
+        "ACTIVE_DAYS": "RUN_DAYS",
+        "LONGEST_RUN": "SINGLE_RUN",
+        "DURATION_SEC": "DURATION",
+        "DURATION_SECONDS": "DURATION",
+        "TOTAL_DURATION": "DURATION",
+        "TIME": "DURATION",
+        "EXP": "XP",
+        "TOTAL_XP": "XP",
+        "EXPERIENCE": "XP",
+        "EXPERIENCE_POINTS": "XP",
+        "RUN_STREAK": "STREAK",
+        "DAILY_STREAK": "STREAK",
+        "CONSECUTIVE_DAYS": "STREAK",
+    }
+    normalized = str(value or "").strip().upper().replace("-", "_").replace(" ", "_")
+    return aliases.get(normalized, normalized)
 
 
 def local_date(value: datetime) -> date:
@@ -398,7 +442,11 @@ def submit_activity(session: Session, participant: Participant, payload: dict) -
     session.flush()
     for point in payload.get("gps_points", []) or []:
         session.add(ActivityGPSPoint(activity_id=activity.id, **point))
-    xp = activity_xp(distance, "COMPLETED")
+    xp = activity_xp(
+        distance,
+        "COMPLETED",
+        _config_decimal(session, "gameplay.xp_per_km", DEFAULT_XP_PER_KM),
+    )
     _grant_xp(
         session,
         participant,
@@ -526,14 +574,17 @@ def _quest_progress(session: Session, participant: Participant, quest: Quest) ->
         if record.event_id in event_map
         and in_quest_period(event_map[record.event_id].starts_at, quest)
     ]
-    kind = quest.quest_type.upper()
+    kind = _normalize_quest_type(quest.quest_type)
     if kind in {"DISTANCE", "TOTAL_DISTANCE"}:
         progress = sum((item.distance_km for item in activities), Decimal("0"))
     elif kind in {"RUN_COUNT", "ACTIVITIES", "COUNT"}:
         progress = Decimal(len(activities))
     elif kind == "TOTAL_RUNS":
+        minimum_distance = _config_decimal(
+            session, "gameplay.min_distance_km", MIN_DISTANCE_VALID_RUN_KM
+        )
         progress = Decimal(
-            sum(item.distance_km >= MIN_DISTANCE_VALID_RUN_KM for item in activities)
+            sum(item.distance_km >= minimum_distance for item in activities)
         )
     elif kind == "RUN_DAYS":
         progress = Decimal(
@@ -544,7 +595,10 @@ def _quest_progress(session: Session, participant: Participant, quest: Quest) ->
     elif kind == "DURATION":
         progress = Decimal(sum(item.duration_seconds for item in activities))
     elif kind == "XP":
-        progress = Decimal(sum(activity_xp(item.distance_km, "COMPLETED") for item in activities))
+        xp_per_km = _config_decimal(session, "gameplay.xp_per_km", DEFAULT_XP_PER_KM)
+        progress = Decimal(
+            sum(activity_xp(item.distance_km, "COMPLETED", xp_per_km) for item in activities)
+        )
     elif kind == "STREAK":
         dates = sorted({local_date(item.ended_at or item.started_at) for item in activities})
         longest = current = 0
@@ -568,7 +622,37 @@ def _quest_progress(session: Session, participant: Participant, quest: Quest) ->
                 )
             )
     elif kind == "GUILD_DISTANCE":
-        progress = Decimal("0")
+        membership = session.scalars(
+            select(ParticipantMembership)
+            .where(
+                ParticipantMembership.participant_id == participant.id,
+                ParticipantMembership.current.is_(True),
+            )
+            .order_by(ParticipantMembership.valid_from.desc())
+        ).first()
+        if not membership:
+            progress = Decimal("0")
+        else:
+            member_ids = select(ParticipantMembership.participant_id).join(
+                Participant, Participant.id == ParticipantMembership.participant_id
+            ).where(
+                ParticipantMembership.guild_id == membership.guild_id,
+                ParticipantMembership.current.is_(True),
+                func.lower(Participant.status) == "active",
+            )
+            guild_activity_filters = [
+                Activity.participant_id.in_(member_ids),
+                Activity.status == "accepted",
+            ]
+            if quest.starts_at:
+                guild_activity_filters.append(Activity.started_at >= quest.starts_at)
+            if quest.ends_at:
+                guild_activity_filters.append(Activity.started_at <= quest.ends_at)
+            progress = session.scalar(
+                select(func.coalesce(func.sum(Activity.distance_km), 0)).where(
+                    *guild_activity_filters
+                )
+            ) or Decimal("0")
     else:
         raise DomainError("QUEST_TYPE_UNSUPPORTED", "Quest type is not supported.")
     progress = Decimal(progress).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
@@ -598,7 +682,17 @@ def _quest_progress(session: Session, participant: Participant, quest: Quest) ->
         "claimed": claim is not None,
         "claim_id": str(claim.id) if claim else None,
         "claimable": completed and claim is None and kind != "GUILD_DISTANCE",
-        "claim_blocked_reason": "GUILD_REWARD_NOT_READY" if kind == "GUILD_DISTANCE" else None,
+        "claim_blocked_reason": (
+            "NO_GUILD"
+            if kind == "GUILD_DISTANCE"
+            and not session.scalar(
+                select(ParticipantMembership).where(
+                    ParticipantMembership.participant_id == participant.id,
+                    ParticipantMembership.current.is_(True),
+                )
+            )
+            else "GUILD_REWARD_NOT_READY" if kind == "GUILD_DISTANCE" else None
+        ),
     }
 
 

@@ -18,6 +18,7 @@ type Tab =
   | 'activities'
   | 'quests'
   | 'events'
+  | 'master-data'
   | 'audit';
 
 function messageOf(error: unknown) {
@@ -110,6 +111,9 @@ function AdminConsole({
   const [events, setEvents] = useState<
     Awaited<ReturnType<typeof api.adminEvents>>['data']['items']
   >([]);
+  const [masterData, setMasterData] = useState<
+    Awaited<ReturnType<typeof api.adminMasterData>>['data'] | null
+  >(null);
   const [audit, setAudit] = useState<
     Array<{
       id: string;
@@ -144,17 +148,27 @@ function AdminConsole({
   const load = useCallback(async () => {
     setError('');
     try {
-      const [dash, people, maps, guildRows, rows, questRows, eventRows, logs] =
-        await Promise.all([
-          api.adminDashboard(),
-          api.adminParticipants(query),
-          api.adminMappings(),
-          api.adminGuilds(),
-          api.adminActivities(),
-          api.adminQuests(),
-          api.adminEvents(),
-          api.adminAudit(),
-        ]);
+      const [
+        dash,
+        people,
+        maps,
+        guildRows,
+        rows,
+        questRows,
+        eventRows,
+        masterRows,
+        logs,
+      ] = await Promise.all([
+        api.adminDashboard(),
+        api.adminParticipants(query),
+        api.adminMappings(),
+        api.adminGuilds(),
+        api.adminActivities(),
+        api.adminQuests(),
+        api.adminEvents(),
+        api.adminMasterData(),
+        api.adminAudit(),
+      ]);
       setDashboard(dash.data);
       setParticipants(people.data.items);
       setGuilds(guildRows.data.items);
@@ -162,6 +176,7 @@ function AdminConsole({
       setActivities(rows.data.items);
       setQuests(questRows.data.items);
       setEvents(eventRows.data.items);
+      setMasterData(masterRows.data);
       setAudit(logs.data.items);
     } catch (reason) {
       setError(messageOf(reason));
@@ -276,6 +291,7 @@ function AdminConsole({
     ['activities', 'ACTIVITIES'],
     ['quests', 'QUESTS'],
     ['events', 'EVENTS / QR'],
+    ['master-data', 'MASTER DATA'],
     ['audit', 'AUDIT'],
   ];
   return (
@@ -624,6 +640,45 @@ function AdminConsole({
                 </div>
               ))}
             </Panel>
+          )}
+          {tab === 'master-data' && (
+            <>
+              <Panel title="LEVEL MASTER" icon="level.png">
+                {masterData?.levels.map((item) => (
+                  <div className="admin-row" key={item.level}>
+                    <strong>
+                      LV {item.level} · {item.name}
+                    </strong>
+                    <span>{item.required_total_xp} XP required</span>
+                  </div>
+                ))}
+              </Panel>
+              <Panel title="APPLICATION CONFIGURATION" icon="lock.png">
+                {masterData?.configurations.map((item) => (
+                  <div
+                    className="admin-row"
+                    key={`${item.key}-${item.version}`}
+                  >
+                    <strong>{item.key}</strong>
+                    <span>{item.value}</span>
+                    <span>
+                      v{item.version} · {item.data_type}
+                    </span>
+                  </div>
+                ))}
+              </Panel>
+              <Panel title="ATTENDANCE REWARD RULES" icon="adventure.png">
+                {masterData?.attendance_rewards.map((item) => (
+                  <div className="admin-row" key={item.id}>
+                    <strong>{item.reward_type}</strong>
+                    <span>
+                      {item.event_name || 'GLOBAL'} · milestone {item.milestone}
+                    </span>
+                    <span>{item.xp_delta} XP</span>
+                  </div>
+                ))}
+              </Panel>
+            </>
           )}
           {tab === 'audit' && (
             <Panel title="AUDIT HISTORY" icon="trophy.png">

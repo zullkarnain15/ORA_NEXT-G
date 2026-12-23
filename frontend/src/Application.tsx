@@ -7,7 +7,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react';
-import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { api } from './api';
 import { applyUpdate } from './pwa';
 import { queueActivity, syncQueued } from './offlineQueue';
@@ -143,6 +143,16 @@ function OfflineNotice() {
 
 function Home({ session }: { session: Session }) {
   const { participant, stats } = session;
+  const [latest, setLatest] = useState<ActivityData | null>(null);
+  const [quests, setQuests] = useState<QuestData[]>([]);
+  useEffect(() => {
+    void Promise.all([api.activities(1), api.quests()]).then(
+      ([activities, questResult]) => {
+        setLatest(activities.data.activities[0] || null);
+        setQuests(questResult.data.quests);
+      },
+    );
+  }, []);
   const progress = stats.next_level_xp
     ? Math.min(100, (stats.total_xp / stats.next_level_xp) * 100)
     : 100;
@@ -183,6 +193,34 @@ function Home({ session }: { session: Session }) {
           value={`${Math.round(stats.total_duration_seconds / 60)} MIN`}
         />
       </div>
+      <Panel
+        title="ADVENTURE STAMP"
+        icon="location.png"
+        className="feature-card"
+      >
+        <p>SCAN EVENT QR · CLAIM YOUR XP</p>
+        <Link className="pixel-button" to="/run">
+          OPEN ATTENDANCE
+        </Link>
+      </Panel>
+      <Panel title="LATEST ADVENTURE" icon="adventure.png">
+        {latest ? (
+          <div className="activity-row">
+            <strong>{latest.distance_km.toFixed(2)} KM</strong>
+            <span>{Math.round(latest.duration_seconds / 60)} MIN</span>
+          </div>
+        ) : (
+          <Status kind="empty">NO ADVENTURE YET</Status>
+        )}
+      </Panel>
+      <Panel title="QUEST BOARD" icon="quest.png">
+        <p>
+          {quests.length} active mission{quests.length === 1 ? '' : 's'}.
+        </p>
+        <Link className="pixel-button secondary" to="/quest">
+          VIEW QUESTS
+        </Link>
+      </Panel>
       <OfflineNotice />
     </>
   );
@@ -190,6 +228,7 @@ function Home({ session }: { session: Session }) {
 
 function QuestPage() {
   const [quests, setQuests] = useState<QuestData[]>([]);
+  const [period, setPeriod] = useState('ALL');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
@@ -225,36 +264,54 @@ function QuestPage() {
       </header>
       {error && <Status kind="error">{error}</Status>}
       {message && <Status kind="empty">{message}</Status>}
+      <div className="tab-row" role="tablist" aria-label="Quest periods">
+        {['ALL', 'DAILY', 'WEEKLY', 'MONTHLY'].map((value) => (
+          <button
+            key={value}
+            type="button"
+            className={period === value ? 'active' : ''}
+            aria-selected={period === value}
+            onClick={() => setPeriod(value)}
+          >
+            {value}
+          </button>
+        ))}
+      </div>
       {quests.length === 0 && !error && (
         <Status kind="loading">Loading quests...</Status>
       )}
-      {quests.map((quest) => (
-        <Panel key={quest.id} title={quest.name} icon="quest.png">
-          <p>
-            {quest.progress} / {quest.target_value} {quest.unit} · reward{' '}
-            {quest.reward_xp} XP
-          </p>
-          <Progress
-            value={quest.progress_percent}
-            label={`${quest.name} progress`}
-          />
-          {quest.claimed ? (
-            <Status kind="empty">Claimed for this period.</Status>
-          ) : quest.claimable ? (
-            <PixelButton
-              onClick={() => void claim(quest.id)}
-              disabled={busy === quest.id}
-            >
-              CLAIM REWARD
-            </PixelButton>
-          ) : (
-            <Status kind="empty">
-              {quest.claim_blocked_reason ||
-                (quest.completed ? 'Completed.' : 'In progress.')}
-            </Status>
-          )}
-        </Panel>
-      ))}
+      {quests
+        .filter(
+          (quest) =>
+            period === 'ALL' || quest.period_type.toUpperCase() === period,
+        )
+        .map((quest) => (
+          <Panel key={quest.id} title={quest.name} icon="quest.png">
+            <p>
+              {quest.progress} / {quest.target_value} {quest.unit} · reward{' '}
+              {quest.reward_xp} XP
+            </p>
+            <Progress
+              value={quest.progress_percent}
+              label={`${quest.name} progress`}
+            />
+            {quest.claimed ? (
+              <Status kind="empty">Claimed for this period.</Status>
+            ) : quest.claimable ? (
+              <PixelButton
+                onClick={() => void claim(quest.id)}
+                disabled={busy === quest.id}
+              >
+                CLAIM REWARD
+              </PixelButton>
+            ) : (
+              <Status kind="empty">
+                {quest.claim_blocked_reason ||
+                  (quest.completed ? 'Completed.' : 'In progress.')}
+              </Status>
+            )}
+          </Panel>
+        ))}
     </>
   );
 }
@@ -338,6 +395,10 @@ function RunPage() {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [queued, setQueued] = useState(0);
+  const [runState, setRunState] = useState<
+    'idle' | 'running' | 'paused' | 'finished'
+  >('idle');
+  const [runSeconds, setRunSeconds] = useState(0);
   const load = async () => {
     try {
       setActivities((await api.activities()).data.activities);
@@ -351,6 +412,14 @@ function RunPage() {
       .then((result) => setQueued(result.remaining))
       .catch(() => undefined);
   }, []);
+  useEffect(() => {
+    if (runState !== 'running') return undefined;
+    const timer = window.setInterval(
+      () => setRunSeconds((value) => value + 1),
+      1000,
+    );
+    return () => window.clearInterval(timer);
+  }, [runState]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
@@ -418,6 +487,47 @@ function RunPage() {
         <h1>RUN ADVENTURE</h1>
         <p>MANUAL AND OFFLINE ACTIVITY LOG</p>
       </header>
+      <Panel title="LIVE RUN" icon="run.png">
+        <div className="live-run-metric">
+          {String(Math.floor(runSeconds / 60)).padStart(2, '0')}:
+          {String(runSeconds % 60).padStart(2, '0')}
+        </div>
+        <p className="form-hint">
+          Browser GPS support varies. Keep ORA open; use the manual form below
+          when GPS is unavailable.
+        </p>
+        <div className="action-row">
+          {runState === 'idle' || runState === 'finished' ? (
+            <PixelButton
+              onClick={() => {
+                setRunSeconds(0);
+                setRunState('running');
+              }}
+            >
+              START ADVENTURE
+            </PixelButton>
+          ) : runState === 'running' ? (
+            <PixelButton secondary onClick={() => setRunState('paused')}>
+              PAUSE
+            </PixelButton>
+          ) : (
+            <PixelButton onClick={() => setRunState('running')}>
+              RESUME
+            </PixelButton>
+          )}
+          {(runState === 'running' || runState === 'paused') && (
+            <PixelButton
+              secondary
+              onClick={() => {
+                setRunState('finished');
+                setDuration(String(Math.max(runSeconds, 1)));
+              }}
+            >
+              FINISH
+            </PixelButton>
+          )}
+        </div>
+      </Panel>
       <Panel title="LOG ACTIVITY" icon="run.png">
         {error && <Status kind="error">{error}</Status>}
         {message && <Status kind="empty">{message}</Status>}
@@ -492,14 +602,15 @@ function GuildPage() {
   const [guild, setGuild] = useState<GuildData | null>(null);
   const [board, setBoard] = useState<LeaderboardData | null>(null);
   const [error, setError] = useState('');
+  const [scope, setScope] = useState<'GLOBAL' | 'GUILD'>('GLOBAL');
   useEffect(() => {
-    void Promise.all([api.guild(), api.leaderboard()])
+    void Promise.all([api.guild(), api.leaderboard(scope)])
       .then(([guildResult, boardResult]) => {
         setGuild(guildResult.data);
         setBoard(boardResult.data);
       })
       .catch((reason) => setError(messageOf(reason)));
-  }, []);
+  }, [scope]);
   return (
     <>
       <header>
@@ -507,6 +618,19 @@ function GuildPage() {
         <p>YOUR ADVENTURE COMMUNITY</p>
       </header>
       {error && <Status kind="error">{error}</Status>}
+      <div className="tab-row" role="tablist" aria-label="Leaderboard scope">
+        {(['GLOBAL', 'GUILD'] as const).map((value) => (
+          <button
+            key={value}
+            type="button"
+            className={scope === value ? 'active' : ''}
+            aria-selected={scope === value}
+            onClick={() => setScope(value)}
+          >
+            {value} RANKING
+          </button>
+        ))}
+      </div>
       {guild?.guild && (
         <Panel title={guild.guild.name} icon="guild.png">
           <div className="stat-grid">
@@ -532,6 +656,21 @@ function GuildPage() {
         ))}
         {board && <p>Your rank: {board.current_user_rank ?? '—'}</p>}
       </Panel>
+      {guild?.members.length ? (
+        <Panel title="GUILD MEMBERS" icon="guild.png">
+          {guild.members.map((member) => (
+            <div
+              className="activity-row"
+              key={`${member.nickname}-${member.current_level}`}
+            >
+              <strong>{member.nickname}</strong>
+              <span>
+                {member.total_xp} XP · LV {member.current_level}
+              </span>
+            </div>
+          ))}
+        </Panel>
+      ) : null}
     </>
   );
 }
@@ -549,6 +688,12 @@ function ProfilePage({
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [activities, setActivities] = useState<ActivityData[]>([]);
+  useEffect(() => {
+    void api
+      .activities(20)
+      .then((result) => setActivities(result.data.activities));
+  }, []);
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
@@ -593,6 +738,32 @@ function ProfilePage({
         <PixelButton secondary onClick={onLogout}>
           LOG OUT
         </PixelButton>
+      </Panel>
+      <Panel title="RPG STATS" icon="trophy.png">
+        <div className="stat-grid">
+          <Stat label="LEVEL" value={`${session.stats.current_level}`} />
+          <Stat label="TOTAL XP" value={`${session.stats.total_xp} XP`} />
+          <Stat
+            label="DISTANCE"
+            value={`${session.stats.total_distance_km.toFixed(1)} KM`}
+          />
+          <Stat
+            label="ADVENTURES"
+            value={`${session.stats.total_activities}`}
+          />
+        </div>
+      </Panel>
+      <Panel title="ADVENTURE LOG" icon="adventure.png">
+        {activities.length === 0 ? (
+          <Status kind="empty">NO ADVENTURE YET</Status>
+        ) : (
+          activities.slice(0, 5).map((activity) => (
+            <div className="activity-row" key={activity.id}>
+              <strong>{activity.distance_km.toFixed(2)} KM</strong>
+              <span>{new Date(activity.started_at).toLocaleDateString()}</span>
+            </div>
+          ))
+        )}
       </Panel>
     </>
   );

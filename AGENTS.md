@@ -12,14 +12,14 @@
 
 ## Mandatory ORA_NEXT-G brand identity
 
-The project owner approved this identity on 2026-12-22. It is the permanent visual direction for all future frontend work unless the owner explicitly approves a change:
+The project owner approved this identity on 2026-12-22 and superseded the prior bright palette during Sprint 10 on 2026-12-23. It is the permanent visual direction for all future frontend work unless the owner explicitly approves a change:
 
 - Art style: SNES 16-bit pixel art.
 - Theme: retro RPG adventure with classic RPG gamification.
 - Branding: original ORA identity and existing ORA visual assets.
 - Animation: lightweight pixel-sprite animation where appropriate.
 - Platform: modern mobile-first PWA; preserve responsive and accessible interaction.
-- Palette tokens: Classic Red `#E52521`, Sky Blue `#049CD8`, Grass Green `#43B047`, Coin Gold `#FBD000`, Brick Orange `#E87D2B`, Earth Brown `#8B4513`, Warm Cream `#FFF4D6`, and Pixel Black `#202020`.
+- Palette tokens are extracted from the legacy Flutter theme (`D:\ORA-Development\ora_flutter\lib\core\theme\ora_theme.dart`): Forest `#0E2118`, Forest Deep `#09150F`, Forest Light `#163828`, Panel `#13281D`, Panel Alt `#1A3325`, Cream `#F4E7C5`, Cream Muted `#CDBF9A`, Gold `#E0A83A`, Orange `#D86F32`, Moss `#6F8F4E`, Outline `#6B5B32`, Success `#8CC36B`, Teal `#49B8A6`, and Rank Blue `#4D9DE0`.
 
 Centralize these colors in reusable design tokens. Preserve the original ORA logo, application icons, guild emblems, mascots, badges, layouts, and visual characteristics wherever their source assets are available. Do not use proprietary Nintendo characters, sprites, artwork, or unrelated corporate SaaS styling.
 

@@ -61,14 +61,16 @@ export function Logo() {
 export function Panel({
   title,
   icon,
+  className = '',
   children,
 }: {
   title: string;
   icon?: string;
+  className?: string;
   children: ReactNode;
 }) {
   return (
-    <section className="pixel-panel">
+    <section className={`pixel-panel ${className}`.trim()}>
       <h2>
         {icon && <Asset name={icon} alt="" size={26} />}
         {title}

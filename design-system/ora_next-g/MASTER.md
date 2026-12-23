@@ -1,7 +1,7 @@
 # ORA_NEXT-G Design System Master
 
 Status: owner-approved permanent brand identity
-Approved: 2026-12-22
+Approved: 2026-12-22; legacy palette reaffirmed by owner in Sprint 10 on 2026-12-23
 
 This file is the source of truth for all future ORA_NEXT-G frontend work. Page-specific design files may refine layout or interaction, but may not replace this identity without explicit owner approval.
 
@@ -22,31 +22,41 @@ Use these tokens centrally in CSS/theme configuration. Components must consume s
 
 | Token | Hex | Intended role |
 |---|---|---|
-| `--ora-forest` | `#0E2118` | Approved primary ORA green |
-| `--ora-forest-raised` | `#163828` | Selected raised navigation state |
-| `--ora-classic-red` | `#E52521` | Danger and error only |
-| `--ora-sky-blue` | `#049CD8` | Information, sky, links, navigation accents |
-| `--ora-grass-green` | `#43B047` | Approved retro palette token |
-| `--ora-coin-gold` | `#FBD000` | XP, rewards, achievements, primary highlight |
-| `--ora-brick-orange` | `#E87D2B` | Secondary action, warm emphasis, active affordance |
-| `--ora-earth-brown` | `#8B4513` | Ground, dividers, legacy/earth surfaces |
-| `--ora-warm-cream` | `#FFF4D6` | Main readable surface, paper/parchment panels |
-| `--ora-pixel-black` | `#202020` | Text, outlines, deep background, pixel borders |
+| `--ora-forest` | `#0E2118` | Primary ORA green |
+| `--ora-forest-deep` | `#09150F` | Scaffold/background |
+| `--ora-forest-light` | `#163828` | Raised navigation state |
+| `--ora-panel` | `#13281D` | Cards and surfaces |
+| `--ora-panel-alt` | `#1A3325` | Inputs and selected surfaces |
+| `--ora-cream` | `#F4E7C5` | Primary readable text |
+| `--ora-cream-muted` | `#CDBF9A` | Secondary text |
+| `--ora-gold` | `#E0A83A` | XP, rewards, and primary highlight |
+| `--ora-orange` | `#D86F32` | Error/warning/secondary emphasis |
+| `--ora-moss` | `#6F8F4E` | Nature accent |
+| `--ora-outline` | `#6B5B32` | Borders and dividers |
+| `--ora-success` | `#8CC36B` | Success state |
+| `--ora-teal` | `#49B8A6` | Claimed/completed state |
+| `--ora-rank-blue` | `#4D9DE0` | Ranking/admin accent |
 
 Recommended semantic aliases:
 
 ```css
 :root {
   --ora-forest: #0E2118;
-  --ora-forest-raised: #163828;
+  --ora-forest-deep: #09150F;
+  --ora-forest-light: #163828;
+  --ora-panel: #13281D;
+  --ora-panel-alt: #1A3325;
+  --ora-cream: #F4E7C5;
+  --ora-cream-muted: #CDBF9A;
+  --ora-gold: #E0A83A;
+  --ora-orange: #D86F32;
+  --ora-outline: #6B5B32;
   --color-primary: var(--ora-forest);
-  --color-info: var(--ora-sky-blue);
-  --color-success: var(--ora-grass-green);
-  --color-reward: var(--ora-coin-gold);
-  --color-secondary: var(--ora-brick-orange);
-  --color-earth: var(--ora-earth-brown);
-  --color-surface: var(--ora-warm-cream);
-  --color-ink: var(--ora-pixel-black);
+  --color-success: var(--ora-success);
+  --color-reward: var(--ora-gold);
+  --color-secondary: var(--ora-orange);
+  --color-surface: var(--ora-panel);
+  --color-ink: var(--ora-forest-deep);
 }
 ```
 
