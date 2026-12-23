@@ -25,7 +25,9 @@ from .models import (
     ParticipantCredential,
     ParticipantMembership,
     ParticipantSession,
+    StravaAthlete,
     StravaAthleteMapping,
+    StravaPendingActivity,
     XPBalance,
     XPLedger,
 )
@@ -524,17 +526,6 @@ def update_guild(session: Session, principal: dict, guild_id: str, payload: dict
         if status not in {"active", "inactive"}:
             raise DomainError("INVALID_GUILD_STATUS", "Unsupported guild status.")
         guild.status = status
-    if payload.get("division_name"):
-        membership = session.scalar(
-            select(ParticipantMembership).where(
-                ParticipantMembership.guild_id == guild.id,
-                ParticipantMembership.current.is_(True),
-            )
-        )
-        if membership:
-            division = session.get(Division, membership.division_id)
-            if division:
-                division.name = str(payload["division_name"]).strip()
     _audit(session, principal, "guild.update", "guild", str(guild.id), "SUCCESS")
     session.commit()
     return next(item for item in list_guilds(session) if item["id"] == str(guild.id))
@@ -671,13 +662,20 @@ def update_participant(
                 ParticipantMembership.current.is_(True),
             )
         )
-        division = (
-            session.get(Division, membership.division_id)
-            if membership
-            else session.scalar(
-                select(Division).where(Division.active.is_(True)).order_by(Division.code)
-            )
+        division = session.scalar(
+            select(Division)
+            .join(ParticipantMembership, ParticipantMembership.division_id == Division.id)
+            .where(ParticipantMembership.guild_id == guild.id)
+            .order_by(ParticipantMembership.valid_from.desc())
         )
+        if not division:
+            division = Division(
+                code=f"GUILD-{guild.id.hex[:12].upper()}",
+                name=guild.display_name or guild.name,
+                active=True,
+            )
+            session.add(division)
+            session.flush()
         if not division:
             raise DomainError(
                 "DIVISION_REQUIRED", "A division is required for guild assignment.", 409
@@ -746,13 +744,13 @@ def participant_template_xlsx() -> bytes:
     """Build the small import workbook without adding an Excel dependency."""
     sheets = {
         "Participants": [
-            ["nik", "nickname", "pin", "status", "guild_id", "division_id"],
-            ["", "", "", "active", "", ""],
+            ["nik", "nickname", "pin", "status", "guild_id"],
+            ["", "", "", "active", ""],
         ],
         "Examples": [
-            ["nik", "nickname", "pin", "status", "guild_id", "division_id"],
-            ["SYNTHETIC-001", "RUNNER1", "1234", "active", "", ""],
-            ["SYNTHETIC-002", "RUNNER2", "5678", "inactive", "", ""],
+            ["nik", "nickname", "pin", "status", "guild_id"],
+            ["SYNTHETIC-001", "RUNNER1", "1234", "active", ""],
+            ["SYNTHETIC-002", "RUNNER2", "5678", "inactive", ""],
         ],
         "Instructions": [
             ["Field", "Instructions"],
@@ -760,7 +758,7 @@ def participant_template_xlsx() -> bytes:
             ["nickname", "Required; 1-8 letters or numbers."],
             ["pin", "Required for new participants; 4-128 characters."],
             ["status", "Optional: active, inactive, or suspended."],
-            ["guild_id/division_id", "Optional; use IDs from Admin Center master data."],
+            ["guild_id", "Optional; use the Guild ID from Guild Management."],
         ],
     }
 
@@ -907,7 +905,10 @@ def preview_import(session: Session, filename: str, content: str) -> dict:
             "nickname": nickname,
             "pin": pin,
             "status": row.get("status", "active").lower(),
+            "guild_id": row.get("guild_id", ""),
         }
+        if normalized["guild_id"] and not session.get(Guild, normalized["guild_id"]):
+            reasons.append("GUILD_NOT_FOUND")
         if reasons:
             errors.append({"row": index, "reasons": reasons, "values": normalized})
         else:
@@ -941,6 +942,32 @@ def commit_import(session: Session, principal: dict, preview: dict) -> dict:
                 created_at=utc_now(),
             )
         )
+        if row.get("guild_id"):
+            guild = session.get(Guild, row["guild_id"])
+            if guild:
+                division = session.scalar(
+                    select(Division)
+                    .join(ParticipantMembership, ParticipantMembership.division_id == Division.id)
+                    .where(ParticipantMembership.guild_id == guild.id)
+                    .order_by(ParticipantMembership.valid_from.desc())
+                )
+                if not division:
+                    division = Division(
+                        code=f"GUILD-{guild.id.hex[:12].upper()}",
+                        name=guild.display_name or guild.name,
+                        active=True,
+                    )
+                    session.add(division)
+                    session.flush()
+                session.add(
+                    ParticipantMembership(
+                        participant_id=participant.id,
+                        division_id=division.id,
+                        guild_id=guild.id,
+                        valid_from=utc_now(),
+                        current=True,
+                    )
+                )
         created.append(participant.public_id)
         _audit(
             session,
@@ -978,22 +1005,144 @@ def list_mappings(session: Session, include_nik: bool = False) -> list[dict]:
     ]
 
 
+def list_strava_athletes(
+    session: Session, query: str = "", status: str = "ALL", limit: int = 50, offset: int = 0
+) -> dict:
+    mappings = {
+        row.athlete_id: row
+        for row in session.scalars(
+            select(StravaAthleteMapping).where(StravaAthleteMapping.active.is_(True))
+        ).all()
+    }
+    rows = session.scalars(select(StravaAthlete).order_by(StravaAthlete.athlete_id)).all()
+    needle = query.strip().lower()
+    normalized_status = status.strip().upper()
+    items = []
+    for row in rows:
+        mapping = mappings.get(row.athlete_id)
+        participant = session.get(Participant, mapping.participant_id) if mapping else None
+        summary = participant_summary(session, participant, True) if participant else None
+        searchable = " ".join(
+            [
+                row.athlete_id,
+                row.athlete_name or "",
+                summary.get("nik", "") if summary else "",
+                summary.get("nickname", "") if summary else "",
+            ]
+        ).lower()
+        mapped = bool(mapping and participant)
+        if needle and needle not in searchable:
+            continue
+        if normalized_status == "MAPPED" and not mapped:
+            continue
+        if normalized_status == "UNMAPPED" and mapped:
+            continue
+        items.append(
+            {
+                "athlete_id": row.athlete_id,
+                "athlete_name": row.athlete_name,
+                "participant": summary,
+                "discovered_activity_count": row.discovered_activity_count,
+                "last_seen_at": row.last_seen_at.isoformat() if row.last_seen_at else None,
+                "mapping_id": str(mapping.id) if mapping else None,
+                "mapped": mapped,
+            }
+        )
+    return {
+        "items": items[offset : offset + min(max(limit, 1), 100)],
+        "total": len(items),
+        "mapped_count": sum(1 for item in items if item["mapped"]),
+        "unmapped_count": sum(1 for item in items if not item["mapped"]),
+    }
+
+
+def list_strava_activity_history(
+    session: Session, query: str = "", status: str = "ALL", limit: int = 50, offset: int = 0
+) -> dict:
+    rows = session.scalars(
+        select(Activity)
+        .where(Activity.source_system == "strava_sync")
+        .order_by(Activity.started_at.desc())
+    ).all()
+    items = []
+    for row in rows:
+        participant = session.get(Participant, row.participant_id)
+        item = {
+            "id": str(row.id),
+            "athlete_id": row.source_athlete_id,
+            "activity_id": row.source_activity_id,
+            "athlete_name": None,
+            "participant_nik": participant.nik if participant else None,
+            "participant_nickname": participant.nickname if participant else None,
+            "started_at": row.started_at.isoformat(),
+            "distance_km": float(row.distance_km),
+            "duration_seconds": row.duration_seconds,
+            "status": "SYNCED" if row.status == "accepted" else row.status.upper(),
+            "processed_at": row.updated_at.isoformat() if row.updated_at else None,
+            "failure_reason": None,
+        }
+        athlete = session.scalar(
+            select(StravaAthlete).where(StravaAthlete.athlete_id == row.source_athlete_id)
+        )
+        item["athlete_name"] = athlete.athlete_name if athlete else None
+        items.append(item)
+    pending = session.scalars(
+        select(StravaPendingActivity)
+        .where(StravaPendingActivity.status.in_(["PENDING_MAPPING", "FAILED", "DUPLICATE"]))
+        .order_by(StravaPendingActivity.created_at.desc())
+    ).all()
+    for row in pending:
+        raw = row.payload
+        items.append(
+            {
+                "id": str(row.id),
+                "athlete_id": row.athlete_id,
+                "activity_id": row.activity_id,
+                "athlete_name": raw.get("athlete") if isinstance(raw, dict) else None,
+                "participant_nik": None,
+                "participant_nickname": None,
+                "started_at": raw.get("start_date_utc") if isinstance(raw, dict) else None,
+                "distance_km": raw.get("distance_km") if isinstance(raw, dict) else None,
+                "duration_seconds": raw.get("duration_seconds") if isinstance(raw, dict) else None,
+                "status": row.status,
+                "processed_at": row.processed_at.isoformat() if row.processed_at else None,
+                "failure_reason": row.failure_reason,
+            }
+        )
+    needle = query.strip().lower()
+    normalized_status = status.strip().upper()
+    filtered = [
+        item
+        for item in items
+        if (not needle or needle in " ".join(str(value or "") for value in item.values()).lower())
+        and (normalized_status == "ALL" or item["status"] == normalized_status)
+    ]
+    return {"items": filtered[offset : offset + min(max(limit, 1), 100)], "total": len(filtered)}
+
+
 def map_athlete(
     session: Session,
     principal: dict,
     athlete_id: str,
-    participant_public_id: str,
+    participant_public_id: str | None,
+    participant_nik: str | None,
     idempotency_key: str,
     confirmed: bool,
 ) -> dict:
-    if not confirmed or not idempotency_key.strip() or not athlete_id.isdigit():
+    if not confirmed or not idempotency_key.strip() or not athlete_id.strip():
         raise DomainError(
             "MAPPING_CONFIRMATION_REQUIRED",
             "Numeric athlete ID, confirmation, and idempotency key are required.",
         )
-    participant = session.scalar(
-        select(Participant).where(Participant.public_id == participant_public_id)
-    )
+    participant = None
+    if participant_public_id:
+        participant = session.scalar(
+            select(Participant).where(Participant.public_id == participant_public_id)
+        )
+    if not participant and participant_nik:
+        participant = session.scalar(
+            select(Participant).where(Participant.nik == participant_nik.strip())
+        )
     if not participant:
         raise DomainError("PARTICIPANT_NOT_FOUND", "Participant not found.", 404)
     existing = session.scalar(
@@ -1035,4 +1184,7 @@ def map_athlete(
         {"participant_id": str(participant.public_id)},
     )
     session.commit()
-    return {"status": "MAPPED", "mapping_id": str(mapping.id)}
+    from .integrations import reconcile_pending_activities
+
+    reconciliation = reconcile_pending_activities(session, athlete_id)
+    return {"status": "MAPPED", "mapping_id": str(mapping.id), **reconciliation}

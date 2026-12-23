@@ -11,7 +11,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .config import Settings
-from .models import Activity, Participant, StravaAthleteMapping, StravaIngestionRequest
+from .models import (
+    Activity,
+    Participant,
+    StravaAthlete,
+    StravaAthleteMapping,
+    StravaIngestionRequest,
+    StravaPendingActivity,
+)
 from .services import DomainError, submit_activity, utc_now
 
 SOURCE_SYSTEM = "ORA_StravaSync"
@@ -99,6 +106,25 @@ def ingest_activities(session: Session, payload: dict, settings: Settings) -> di
         session.add(existing)
         session.flush()
 
+    for raw_athlete in payload.get("athletes", []) or []:
+        athlete_id = str(raw_athlete.get("athlete_id", "")).strip()
+        if not athlete_id:
+            continue
+        athlete = session.scalar(
+            select(StravaAthlete).where(StravaAthlete.athlete_id == athlete_id)
+        )
+        if not athlete:
+            athlete = StravaAthlete(athlete_id=athlete_id)
+            session.add(athlete)
+        name = str(raw_athlete.get("athlete_name") or "").strip()
+        if name:
+            athlete.athlete_name = name
+        athlete.last_seen_at = utc_now()
+    # Materialize directory rows before resolving activity athletes.  This keeps
+    # one durable row per athlete when a batch contains both metadata and activity
+    # records for the same athlete, including on sessions with autoflush disabled.
+    session.flush()
+
     statuses: list[dict] = []
     inserted = 0
     for raw in activities:
@@ -113,6 +139,14 @@ def ingest_activities(session: Session, payload: dict, settings: Settings) -> di
         except (TypeError, ValueError, ArithmeticError) as exc:
             statuses.append({"activityId": activity_id, "status": "INVALID", "reason": str(exc)})
             continue
+        athlete = session.scalar(
+            select(StravaAthlete).where(StravaAthlete.athlete_id == item["athlete_id"])
+        )
+        if not athlete:
+            athlete = StravaAthlete(athlete_id=item["athlete_id"])
+            session.add(athlete)
+            session.flush()
+        athlete.last_seen_at = utc_now()
         mapping = session.scalar(
             select(StravaAthleteMapping).where(
                 StravaAthleteMapping.athlete_id == item["athlete_id"],
@@ -120,6 +154,21 @@ def ingest_activities(session: Session, payload: dict, settings: Settings) -> di
             )
         )
         if not mapping:
+            pending = session.scalar(
+                select(StravaPendingActivity).where(
+                    StravaPendingActivity.activity_id == item["activity_id"]
+                )
+            )
+            if not pending:
+                pending = StravaPendingActivity(
+                    activity_id=item["activity_id"],
+                    athlete_id=item["athlete_id"],
+                    payload=raw,
+                )
+                session.add(pending)
+                athlete.discovered_activity_count += 1
+            pending.status = "PENDING_MAPPING"
+            pending.failure_reason = "ATHLETE_UNMAPPED"
             statuses.append(
                 {"activityId": activity_id, "status": "UNMAPPED", "reason": "ATHLETE_UNMAPPED"}
             )
@@ -153,6 +202,7 @@ def ingest_activities(session: Session, payload: dict, settings: Settings) -> di
                     "activity_id": item["activity_id"],
                     "idempotency_key": f"strava:{item['activity_id']}",
                     "source_system": INTERNAL_SOURCE,
+                    "athlete_id": item["athlete_id"],
                     "started_at": item["started_at"],
                     "ended_at": item["ended_at"],
                     "duration_seconds": item["duration_seconds"],
@@ -165,6 +215,17 @@ def ingest_activities(session: Session, payload: dict, settings: Settings) -> di
             session.rollback()
             continue
         inserted += 1 if result["status"] == "SAVED" else 0
+        pending = session.scalar(
+            select(StravaPendingActivity).where(
+                StravaPendingActivity.activity_id == item["activity_id"]
+            )
+        )
+        if pending:
+            pending.status = "SYNCED" if result["status"] == "SAVED" else "DUPLICATE"
+            pending.failure_reason = None
+            pending.processed_at = utc_now()
+        if result["status"] == "SAVED":
+            athlete.discovered_activity_count += 1
         statuses.append(
             {
                 "activityId": activity_id,
@@ -197,3 +258,57 @@ def ingest_activities(session: Session, payload: dict, settings: Settings) -> di
             return replay.response_json
         raise
     return response
+
+
+def reconcile_pending_activities(session: Session, athlete_id: str) -> dict[str, int]:
+    mapping = session.scalar(
+        select(StravaAthleteMapping).where(
+            StravaAthleteMapping.athlete_id == athlete_id,
+            StravaAthleteMapping.active.is_(True),
+        )
+    )
+    if not mapping:
+        return {"processed": 0, "failed": 0}
+    participant = session.get(Participant, mapping.participant_id)
+    if not participant or participant.status.lower() != "active":
+        return {"processed": 0, "failed": 0}
+    pending_rows = session.scalars(
+        select(StravaPendingActivity).where(
+            StravaPendingActivity.athlete_id == athlete_id,
+            StravaPendingActivity.status == "PENDING_MAPPING",
+        )
+    ).all()
+    processed = failed = 0
+    for row in pending_rows:
+        try:
+            item = _parse_activity(row.payload)
+            result = submit_activity(
+                session,
+                participant,
+                {
+                    "activity_id": item["activity_id"],
+                    "athlete_id": athlete_id,
+                    "idempotency_key": f"strava:{item['activity_id']}",
+                    "source_system": INTERNAL_SOURCE,
+                    "started_at": item["started_at"],
+                    "ended_at": item["ended_at"],
+                    "duration_seconds": item["duration_seconds"],
+                    "distance_km": item["distance_km"],
+                    "source_url": item["source_url"],
+                },
+            )
+            row.status = "SYNCED" if result["status"] == "SAVED" else "DUPLICATE"
+            row.failure_reason = None
+            row.processed_at = utc_now()
+            processed += 1
+        except (DomainError, ValueError, TypeError, ArithmeticError) as exc:
+            session.rollback()
+            row = session.get(StravaPendingActivity, row.id)
+            if row:
+                row.status = "FAILED"
+                row.failure_reason = str(exc)[:500]
+                row.processed_at = utc_now()
+                session.commit()
+            failed += 1
+    session.commit()
+    return {"processed": processed, "failed": failed}

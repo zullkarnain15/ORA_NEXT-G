@@ -285,7 +285,6 @@ export const api = {
     display_name?: string;
     description?: string;
     sort_order?: number;
-    division_name?: string;
   }) =>
     request<{ id: string; name: string; division_id: string }>(
       '/admin/guilds',
@@ -326,7 +325,6 @@ export const api = {
       description?: string;
       sort_order?: number;
       status?: string;
-      division_name?: string;
     },
   ) =>
     request<unknown>(`/admin/guilds/${encodeURIComponent(id)}`, {
@@ -372,7 +370,8 @@ export const api = {
     ),
   adminMapAthlete: (payload: {
     athlete_id: string;
-    participant_id: string;
+    participant_id?: string;
+    participant_nik?: string;
     idempotency_key: string;
     confirmed: boolean;
   }) =>
@@ -403,6 +402,48 @@ export const api = {
         headers: { 'Content-Type': 'application/json' },
       },
     ),
+  adminStravaAthletes: (query = '', status = '', limit = 50, offset = 0) =>
+    request<{
+      items: Array<{
+        athlete_id: string;
+        athlete_name: string | null;
+        participant: AdminParticipant | null;
+        discovered_activity_count: number;
+        last_seen_at: string | null;
+        mapping_id: string | null;
+        mapped: boolean;
+      }>;
+      total: number;
+      mapped_count: number;
+      unmapped_count: number;
+    }>(
+      `/admin/strava/athletes?q=${encodeURIComponent(query)}&status=${encodeURIComponent(status || 'ALL')}&limit=${limit}&offset=${offset}`,
+    ),
+  adminStravaActivityHistory: (
+    query = '',
+    status = '',
+    limit = 50,
+    offset = 0,
+  ) =>
+    request<{
+      items: Array<{
+        id: string;
+        athlete_id: string | null;
+        activity_id: string;
+        athlete_name: string | null;
+        participant_nik: string | null;
+        participant_nickname: string | null;
+        started_at: string | null;
+        distance_km: number | null;
+        duration_seconds: number | null;
+        status: string;
+        processed_at: string | null;
+        failure_reason: string | null;
+      }>;
+      total: number;
+    }>(
+      `/admin/strava/activity-history?q=${encodeURIComponent(query)}&status=${encodeURIComponent(status || 'ALL')}&limit=${limit}&offset=${offset}`,
+    ),
   adminUpdateActivity: (id: string, status: string, reason: string) =>
     request<ActivityData>(`/admin/activities/${encodeURIComponent(id)}`, {
       method: 'PATCH',
@@ -419,6 +460,10 @@ export const api = {
         nickname: string | null;
         checked_in_at: string;
         validation_status: string;
+        base_xp: number;
+        streak_count: number;
+        streak_bonus_xp: number;
+        total_awarded_xp: number;
       }>;
     }>('/admin/attendance'),
   adminDivisions: () =>
@@ -452,7 +497,7 @@ export const api = {
         headers: { 'Content-Type': 'application/json' },
       },
     ),
-  adminQuests: () =>
+  adminQuests: (query = '', period = 'ALL', active = 'ALL', archived = 'ALL') =>
     request<{
       items: Array<{
         id: string;
@@ -465,8 +510,11 @@ export const api = {
         starts_at: string | null;
         ends_at: string | null;
         active: boolean;
+        archived: boolean;
       }>;
-    }>('/admin/quests'),
+    }>(
+      `/admin/quests?q=${encodeURIComponent(query)}&period=${period}&active=${active}&archived=${archived}`,
+    ),
   adminCreateQuest: (payload: {
     name: string;
     quest_type: string;
@@ -494,6 +542,7 @@ export const api = {
       starts_at?: string;
       ends_at?: string;
       active?: boolean;
+      archived?: boolean;
     },
   ) =>
     request<{ id: string; active: boolean }>(
@@ -509,6 +558,11 @@ export const api = {
       `/admin/quests/${encodeURIComponent(id)}/duplicate`,
       { method: 'POST' },
     ),
+  adminDeleteQuest: (id: string) =>
+    request<{ deleted: boolean; archived: boolean }>(
+      `/admin/quests/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+    ),
   adminEvents: () =>
     request<{
       items: Array<{
@@ -518,6 +572,7 @@ export const api = {
         ends_at: string;
         status: string;
         count_for_streak: boolean;
+        base_reward_xp: number;
       }>;
     }>('/admin/events'),
   adminCreateEvent: (payload: {
@@ -525,6 +580,7 @@ export const api = {
     starts_at: string;
     ends_at: string;
     count_for_streak: boolean;
+    base_reward_xp: number;
   }) =>
     request<{ id: string; qr_token: string; qr_image: string }>(
       '/admin/events',
@@ -543,6 +599,7 @@ export const api = {
       count_for_streak?: boolean;
       status?: string;
       regenerate_qr?: boolean;
+      base_reward_xp?: number;
     },
   ) =>
     request<{ id: string; qr_image: string | null }>(

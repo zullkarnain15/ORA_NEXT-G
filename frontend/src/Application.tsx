@@ -226,7 +226,7 @@ function Home({ session }: { session: Session }) {
   );
 }
 
-function QuestPage() {
+function QuestPage({ onSession }: { onSession: (session: Session) => void }) {
   const [quests, setQuests] = useState<QuestData[]>([]);
   const [period, setPeriod] = useState('ALL');
   const [message, setMessage] = useState('');
@@ -249,6 +249,7 @@ function QuestPage() {
     try {
       const result = await api.claimQuest(id);
       setMessage(`${result.data.status}: ${result.data.xp_awarded} XP`);
+      onSession((await api.me()).data);
       await load();
     } catch (reason) {
       setError(messageOf(reason));
@@ -905,7 +906,7 @@ export default function Application() {
           element={
             session ? (
               <Screen slug="quest">
-                <QuestPage />
+                <QuestPage onSession={setSession} />
               </Screen>
             ) : (
               <Navigate to="/login" replace />

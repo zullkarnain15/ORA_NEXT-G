@@ -101,6 +101,7 @@ def test_login_profile_and_activity_are_real_and_idempotent(client, engine):
 
 def test_quest_claim_and_attendance_cannot_pay_twice(client, engine):
     login(client)
+    before_xp = client.get("/api/v1/auth/me").json()["data"]["stats"]["total_xp"]
     now = datetime.now(UTC)
     suffix = uuid4().hex
     with session_factory(engine)() as session:
@@ -157,10 +158,14 @@ def test_quest_claim_and_attendance_cannot_pay_twice(client, engine):
     claims = [client.post(f"/api/v1/quests/{quest_id}/claim") for _ in range(2)]
     assert claims[0].json()["data"]["status"] == "CLAIMED"
     assert claims[1].json()["data"]["status"] == "ALREADY_CLAIMED"
+    after_quest_xp = client.get("/api/v1/auth/me").json()["data"]["stats"]["total_xp"]
+    assert after_quest_xp == before_xp + 17
     attendance = [
         client.post("/api/v1/attendance/check-in", json={"qr_token": qr}) for _ in range(2)
     ]
     assert attendance[0].json()["data"]["status"] == "SUCCESS"
+    assert attendance[0].json()["data"]["base_xp"] == 11
+    assert attendance[0].json()["data"]["xp_awarded"] == 11
     assert attendance[1].json()["data"]["status"] == "ALREADY_CHECKED_IN"
 
 
@@ -288,6 +293,86 @@ def test_strava_ingestion_maps_activity_and_replays_idempotently(client, engine,
             .count()
             == 1
         )
+
+
+def test_strava_directory_pending_mapping_reconciles_by_nik(client, engine, monkeypatch):
+    from app import routes
+
+    monkeypatch.setattr(routes.settings, "strava_ingestion_enabled", True)
+    monkeypatch.setattr(routes.settings, "strava_ingestion_token", "synthetic-strava-token")
+    suffix = uuid4().hex
+    athlete_id = f"directory-athlete-{suffix}"
+    participant_nik = f"SYNTHETIC-STRAVA-DIRECTORY-{suffix}"
+    with session_factory(engine)() as session:
+        seed_admin_catalog(session)
+        role = session.query(AdminRole).filter_by(code="SUPER_ADMIN").one()
+        session.add(Participant(nik=participant_nik, nickname="STRAVA DIRECTORY", status="active"))
+        session.add(
+            AdminCredential(
+                username=f"directory-owner-{suffix}",
+                credential_hash=hash_pin("directory-owner-password"),
+                role_id=role.id,
+                active=True,
+            )
+        )
+        session.commit()
+
+    payload = {
+        "source_system": "ORA_StravaSync",
+        "idempotency_key": f"directory-batch-{suffix}",
+        "athletes": [{"athlete_id": athlete_id, "athlete_name": "Synthetic Athlete"}],
+        "activities": [
+            {
+                "activity_id": f"directory-activity-{suffix}",
+                "athlete_id": athlete_id,
+                "start_date_utc": "2026-12-23T06:00:00Z",
+                "duration_seconds": 1800,
+                "distance_km": 5,
+            }
+        ],
+    }
+    ingest = client.post(
+        "/api/v1/integrations/strava/activities",
+        json=payload,
+        headers={"Authorization": "Bearer synthetic-strava-token"},
+    )
+    assert ingest.status_code == 200
+    assert ingest.json()["data"]["statuses"][0]["status"] == "UNMAPPED"
+
+    owner = TestClient(app)
+    logged_in = owner.post(
+        "/api/v1/admin/auth/login",
+        json={
+            "username": f"directory-owner-{suffix}",
+            "password": "directory-owner-password",
+        },
+    )
+    assert logged_in.status_code == 200
+    directory = owner.get("/api/v1/admin/strava/athletes")
+    assert directory.status_code == 200
+    row = next(
+        item for item in directory.json()["data"]["items"] if item["athlete_id"] == athlete_id
+    )
+    assert row["mapped"] is False
+    mapped = owner.post(
+        "/api/v1/admin/strava/mappings",
+        json={
+            "athlete_id": athlete_id,
+            "participant_nik": participant_nik,
+            "idempotency_key": f"directory-map-{suffix}",
+            "confirmed": True,
+        },
+    )
+    assert mapped.status_code == 200, mapped.text
+    assert mapped.json()["data"]["processed"] == 1
+    history = owner.get("/api/v1/admin/strava/activity-history")
+    assert history.status_code == 200
+    synced = next(
+        item
+        for item in history.json()["data"]["items"]
+        if item["activity_id"] == f"directory-activity-{suffix}"
+    )
+    assert synced["status"] == "SYNCED"
 
 
 def test_admin_roles_enforce_write_permissions(client, engine):

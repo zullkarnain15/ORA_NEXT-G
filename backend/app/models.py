@@ -184,6 +184,7 @@ class Quest(TimestampMixin, Base):
     starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
 
 
@@ -250,6 +251,7 @@ class Activity(Base):
     )
     source_system: Mapped[str] = mapped_column(String(48), nullable=False)
     source_activity_id: Mapped[str | None] = mapped_column(String(160))
+    source_athlete_id: Mapped[str | None] = mapped_column(String(80))
     idempotency_key: Mapped[str] = mapped_column(String(160), nullable=False)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -531,6 +533,30 @@ class StravaAthleteMapping(TimestampMixin, Base):
     )
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     mapped_by: Mapped[str] = mapped_column(String(120), nullable=False)
+
+
+class StravaAthlete(TimestampMixin, Base):
+    __tablename__ = "strava_athletes"
+    __table_args__ = (UniqueConstraint("athlete_id", name="uq_strava_athlete_directory_id"),)
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    athlete_id: Mapped[str] = mapped_column(String(80), nullable=False)
+    athlete_name: Mapped[str | None] = mapped_column(String(160))
+    discovered_activity_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class StravaPendingActivity(TimestampMixin, Base):
+    __tablename__ = "strava_pending_activities"
+    __table_args__ = (UniqueConstraint("activity_id", name="uq_strava_pending_activity_id"),)
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    activity_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    athlete_id: Mapped[str] = mapped_column(String(80), nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="PENDING_MAPPING", nullable=False)
+    failure_reason: Mapped[str | None] = mapped_column(String(500))
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class StravaIngestionRequest(Base):

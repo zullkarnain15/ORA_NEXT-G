@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api } from './api';
-import { Panel, PixelButton, Status } from './ui/Pixel';
+import { Panel, PixelButton, PixelDialog, Status } from './ui/Pixel';
 import type {
   AdminDashboardData,
-  AdminMappingData,
   AdminParticipant,
   AdminSessionData,
   ActivityData,
@@ -290,7 +289,22 @@ function AdminConsole({
   const [guilds, setGuilds] = useState<
     Awaited<ReturnType<typeof api.adminGuilds>>['data']['items']
   >([]);
-  const [mappings, setMappings] = useState<AdminMappingData[]>([]);
+  const [athletes, setAthletes] = useState<
+    Awaited<ReturnType<typeof api.adminStravaAthletes>>['data']['items']
+  >([]);
+  const [stravaHistory, setStravaHistory] = useState<
+    Awaited<ReturnType<typeof api.adminStravaActivityHistory>>['data']['items']
+  >([]);
+  const [stravaSubtab, setStravaSubtab] = useState<'athletes' | 'history'>(
+    'athletes',
+  );
+  const [mappingOpen, setMappingOpen] = useState(false);
+  const [mappingAthlete, setMappingAthlete] = useState<
+    | Awaited<
+        ReturnType<typeof api.adminStravaAthletes>
+      >['data']['items'][number]
+    | null
+  >(null);
   const [activities, setActivities] = useState<ActivityData[]>([]);
   const [quests, setQuests] = useState<
     Awaited<ReturnType<typeof api.adminQuests>>['data']['items']
@@ -315,9 +329,6 @@ function AdminConsole({
   >([]);
   const [attendance, setAttendance] = useState<
     Awaited<ReturnType<typeof api.adminAttendance>>['data']['items']
-  >([]);
-  const [divisions, setDivisions] = useState<
-    Awaited<ReturnType<typeof api.adminDivisions>>['data']['items']
   >([]);
   const [navOpen, setNavOpen] = useState(false);
   const [error, setError] = useState('');
@@ -351,11 +362,16 @@ function AdminConsole({
   const [questPeriod, setQuestPeriod] = useState('daily');
   const [questStartDate, setQuestStartDate] = useState('');
   const [questEndDate, setQuestEndDate] = useState('');
+  const [questQuery, setQuestQuery] = useState('');
+  const [questPeriodFilter, setQuestPeriodFilter] = useState('ALL');
+  const [questActiveFilter, setQuestActiveFilter] = useState('ALL');
+  const [questArchivedFilter, setQuestArchivedFilter] = useState('UNARCHIVED');
   const [eventName, setEventName] = useState('');
   const [eventStartDate, setEventStartDate] = useState('');
   const [eventStartTime, setEventStartTime] = useState('');
   const [eventEndDate, setEventEndDate] = useState('');
   const [eventEndTime, setEventEndTime] = useState('');
+  const [eventRewardXp, setEventRewardXp] = useState('0');
   const [eventQr, setEventQr] = useState<{
     name: string;
     image: string;
@@ -366,12 +382,11 @@ function AdminConsole({
   const [editingEventStartTime, setEditingEventStartTime] = useState('');
   const [editingEventEndDate, setEditingEventEndDate] = useState('');
   const [editingEventEndTime, setEditingEventEndTime] = useState('');
+  const [editingEventRewardXp, setEditingEventRewardXp] = useState('0');
   const [newNik, setNewNik] = useState('');
   const [newNickname, setNewNickname] = useState('');
   const [newPin, setNewPin] = useState('');
   const [newGuild, setNewGuild] = useState('');
-  const [newDivisionCode, setNewDivisionCode] = useState('');
-  const [newDivisionName, setNewDivisionName] = useState('');
   const [newAdminUsername, setNewAdminUsername] = useState('');
   const [newAdminPassword, setNewAdminPassword] = useState('');
   const [newAdminRole, setNewAdminRole] = useState('ADMIN');
@@ -400,7 +415,8 @@ function AdminConsole({
       const [
         dash,
         people,
-        maps,
+        athleteRows,
+        historyRows,
         guildRows,
         rows,
         questRows,
@@ -409,14 +425,19 @@ function AdminConsole({
         logs,
         users,
         attendanceRows,
-        divisionRows,
       ] = await Promise.all([
         api.adminDashboard(reportStartDate, reportEndDate),
         api.adminParticipants(query, statusFilter),
-        api.adminMappings(),
+        api.adminStravaAthletes(),
+        api.adminStravaActivityHistory(),
         api.adminGuilds(),
         api.adminActivities(reportStartDate, reportEndDate),
-        api.adminQuests(),
+        api.adminQuests(
+          questQuery,
+          questPeriodFilter,
+          questActiveFilter,
+          questArchivedFilter,
+        ),
         api.adminEvents(),
         api.adminMasterData(),
         api.adminAudit(),
@@ -424,12 +445,12 @@ function AdminConsole({
           ? api.adminUsers()
           : Promise.resolve({ data: { items: [] as never[] } }),
         api.adminAttendance(),
-        api.adminDivisions(),
       ]);
       setDashboard(dash.data);
       setParticipants(people.data.items);
       setGuilds(guildRows.data.items);
-      setMappings(maps.data.items);
+      setAthletes(athleteRows.data.items);
+      setStravaHistory(historyRows.data.items);
       setActivities(rows.data.items);
       setQuests(questRows.data.items);
       setEvents(eventRows.data.items);
@@ -437,11 +458,20 @@ function AdminConsole({
       setAudit(logs.data.items);
       setAdminUsers(users.data.items);
       setAttendance(attendanceRows.data.items);
-      setDivisions(divisionRows.data.items);
     } catch (reason) {
       setError(messageOf(reason));
     }
-  }, [canManageAdmins, query, reportEndDate, reportStartDate, statusFilter]);
+  }, [
+    canManageAdmins,
+    query,
+    questActiveFilter,
+    questArchivedFilter,
+    questPeriodFilter,
+    questQuery,
+    reportEndDate,
+    reportStartDate,
+    statusFilter,
+  ]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -466,12 +496,14 @@ function AdminConsole({
     try {
       await api.adminMapAthlete({
         athlete_id: athleteId,
-        participant_id: participantId,
+        participant_nik: participantId,
         idempotency_key: `admin-map-${crypto.randomUUID()}`,
         confirmed: true,
       });
       setAthleteId('');
       setParticipantId('');
+      setMappingAthlete(null);
+      setMappingOpen(false);
       await load();
     } catch (reason) {
       setError(messageOf(reason));
@@ -518,20 +550,6 @@ function AdminConsole({
       });
       setNewAdminUsername('');
       setNewAdminPassword('');
-      await load();
-    } catch (reason) {
-      setError(messageOf(reason));
-    }
-  }
-  async function createDivision(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    try {
-      await api.adminCreateDivision({
-        code: newDivisionCode,
-        name: newDivisionName,
-      });
-      setNewDivisionCode('');
-      setNewDivisionName('');
       await load();
     } catch (reason) {
       setError(messageOf(reason));
@@ -682,12 +700,14 @@ function AdminConsole({
         starts_at: start,
         ends_at: end,
         count_for_streak: true,
+        base_reward_xp: Number(eventRewardXp),
       });
       setEventName('');
       setEventStartDate('');
       setEventStartTime('');
       setEventEndDate('');
       setEventEndTime('');
+      setEventRewardXp('0');
       setEventQr({ name: eventName, image: result.data.qr_image });
       setError('Event created. QR preview is ready.');
       await load();
@@ -717,9 +737,9 @@ function AdminConsole({
       setError(messageOf(reason));
     }
   }
-  async function toggleMapping(mapping: AdminMappingData) {
+  async function toggleDirectoryMapping(mappingId: string, active: boolean) {
     try {
-      await api.adminUpdateMapping(mapping.id, { active: !mapping.active });
+      await api.adminUpdateMapping(mappingId, { active: !active });
       await load();
     } catch (reason) {
       setError(messageOf(reason));
@@ -780,6 +800,15 @@ function AdminConsole({
       setError(messageOf(reason));
     }
   }
+  async function deleteQuest(quest: (typeof quests)[number]) {
+    if (!window.confirm(`Delete or archive ${quest.name}?`)) return;
+    try {
+      await api.adminDeleteQuest(quest.id);
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
+  }
   function beginEditEvent(item: (typeof events)[number]) {
     const start = jakartaParts(item.starts_at);
     const end = jakartaParts(item.ends_at);
@@ -789,6 +818,7 @@ function AdminConsole({
     setEditingEventStartTime(start.time);
     setEditingEventEndDate(end.date);
     setEditingEventEndTime(end.time);
+    setEditingEventRewardXp(String(item.base_reward_xp));
   }
   async function saveEventEdit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -804,6 +834,7 @@ function AdminConsole({
         name: editingEventName,
         starts_at: start,
         ends_at: end,
+        base_reward_xp: Number(editingEventRewardXp),
       });
       setEditingEventId(null);
       await load();
@@ -842,7 +873,7 @@ function AdminConsole({
     ['participants', 'PARTICIPANTS'],
     ['guilds', 'GUILD MANAGEMENT'],
     ['import', 'BULK IMPORT'],
-    ['mapping', 'STRAVA MAP'],
+    ['mapping', 'STRAVA INTEGRATION'],
     ['activities', 'ACTIVITIES'],
     ['quests', 'QUESTS'],
     ['events', 'EVENTS / QR'],
@@ -977,21 +1008,6 @@ function AdminConsole({
                         CREATE PARTICIPANT
                       </button>
                     </form>
-                    <form
-                      className="admin-inline-form"
-                      onSubmit={(event) => void createGuild(event)}
-                    >
-                      <label htmlFor="create-guild">NEW GUILD</label>
-                      <input
-                        id="create-guild"
-                        value={newGuild}
-                        onChange={(event) => setNewGuild(event.target.value)}
-                        required
-                      />
-                      <button className="admin-button" type="submit">
-                        CREATE GUILD + DIVISION
-                      </button>
-                    </form>
                   </>
                 )}
                 <form
@@ -1023,15 +1039,36 @@ function AdminConsole({
                     SEARCH
                   </button>
                 </form>
-                <div className="admin-list">
+                <div
+                  className="admin-table admin-participant-table"
+                  role="table"
+                  aria-label="Participants"
+                >
+                  <div className="admin-table-head" role="row">
+                    <span role="columnheader">NIK</span>
+                    <span role="columnheader">NICKNAME</span>
+                    <span role="columnheader">GUILD</span>
+                    <span role="columnheader">LEVEL</span>
+                    <span role="columnheader">XP</span>
+                    <span role="columnheader">KM</span>
+                    <span role="columnheader">STATUS</span>
+                  </div>
                   {participants.map((person) => (
-                    <div className="admin-row" key={person.id}>
-                      <strong>{person.nickname || 'UNNAMED'}</strong>
-                      <span>
-                        {person.nik_masked} · {person.guild || 'NO GUILD'} · LV{' '}
-                        {person.current_level}
+                    <div
+                      className="admin-row admin-data-row"
+                      key={person.id}
+                      role="row"
+                    >
+                      <strong role="cell">
+                        {person.nik || person.nik_masked}
+                      </strong>
+                      <span role="cell">{person.nickname || 'UNNAMED'}</span>
+                      <span role="cell">{person.guild || 'NO GUILD'}</span>
+                      <span role="cell">{person.current_level}</span>
+                      <span role="cell">{person.total_xp}</span>
+                      <span role="cell">
+                        {person.total_distance_km.toFixed(1)}
                       </span>
-                      {person.nik && <span>NIK: {person.nik}</span>}
                       {canWrite ? (
                         <select
                           className={`admin-status-select ${person.status.toLowerCase()}`}
@@ -1054,6 +1091,7 @@ function AdminConsole({
                       ) : (
                         <span
                           className={`admin-status ${person.status.toLowerCase()}`}
+                          role="cell"
                         >
                           {person.status}
                         </span>
@@ -1078,7 +1116,7 @@ function AdminConsole({
                       required
                     />
                     <button className="admin-button" type="submit">
-                      ADD GUILD + DIVISION
+                      ADD GUILD
                     </button>
                   </form>
                 )}
@@ -1111,61 +1149,6 @@ function AdminConsole({
                           DELETE
                         </button>
                       </>
-                    )}
-                  </div>
-                ))}
-                {canWrite && (
-                  <form
-                    className="admin-inline-form"
-                    onSubmit={(event) => void createDivision(event)}
-                  >
-                    <label htmlFor="division-code">DIVISION CODE</label>
-                    <input
-                      id="division-code"
-                      value={newDivisionCode}
-                      onChange={(event) =>
-                        setNewDivisionCode(event.target.value)
-                      }
-                      required
-                    />
-                    <label htmlFor="division-name">DIVISION NAME</label>
-                    <input
-                      id="division-name"
-                      value={newDivisionName}
-                      onChange={(event) =>
-                        setNewDivisionName(event.target.value)
-                      }
-                      required
-                    />
-                    <button className="admin-button" type="submit">
-                      ADD DIVISION
-                    </button>
-                  </form>
-                )}
-                {divisions.map((division) => (
-                  <div className="admin-row" key={division.id}>
-                    <strong>{division.code}</strong>
-                    <span>{division.name}</span>
-                    <span
-                      className={`admin-status ${division.active ? 'active' : 'inactive'}`}
-                    >
-                      {division.active ? 'active' : 'inactive'}
-                    </span>
-                    {canWrite && (
-                      <button
-                        className="admin-button"
-                        type="button"
-                        onClick={() =>
-                          void api
-                            .adminUpdateDivision(division.id, {
-                              active: !division.active,
-                            })
-                            .then(() => load())
-                            .catch((reason) => setError(messageOf(reason)))
-                        }
-                      >
-                        {division.active ? 'DEACTIVATE' : 'REACTIVATE'}
-                      </button>
                     )}
                   </div>
                 ))}
@@ -1217,60 +1200,184 @@ function AdminConsole({
               </Panel>
             )}
             {tab === 'mapping' && (
-              <Panel title="STRAVA ATHLETE MAPPING" icon="guild.png">
-                <Status kind="empty">
-                  {canMap
-                    ? 'Mapping writes require explicit server-side permission.'
-                    : 'Viewer mode: read-only mapping queue.'}
-                </Status>
-                {canMap && (
-                  <form
-                    className="admin-inline-form"
-                    onSubmit={(event) => void saveMapping(event)}
+              <Panel title="STRAVA INTEGRATION" icon="guild.png">
+                <div
+                  className="admin-subtabs"
+                  role="tablist"
+                  aria-label="Strava views"
+                >
+                  <button
+                    type="button"
+                    className={stravaSubtab === 'athletes' ? 'selected' : ''}
+                    onClick={() => setStravaSubtab('athletes')}
                   >
-                    <label htmlFor="athlete-id">ATHLETE ID</label>
-                    <input
-                      id="athlete-id"
-                      value={athleteId}
-                      onChange={(event) => setAthleteId(event.target.value)}
-                      required
-                    />
-                    <label htmlFor="participant-id">
-                      PARTICIPANT PUBLIC ID
-                    </label>
-                    <input
-                      id="participant-id"
-                      value={participantId}
-                      onChange={(event) => setParticipantId(event.target.value)}
-                      required
-                    />
-                    <button className="admin-button" type="submit">
-                      SAVE MAP
-                    </button>
-                  </form>
-                )}
-                {mappings.map((mapping) => (
-                  <div className="admin-row" key={mapping.id}>
-                    <strong>{mapping.athlete_id}</strong>
-                    <span>
-                      {mapping.participant.nickname ||
-                        mapping.participant.nik_masked}
-                    </span>
-                    <span>{mapping.mapped_by}</span>
-                    {mapping.participant.nik && (
-                      <span>NIK: {mapping.participant.nik}</span>
-                    )}
-                    {canMap && (
-                      <button
-                        className="admin-button"
-                        type="button"
-                        onClick={() => void toggleMapping(mapping)}
+                    ATHLETES
+                  </button>
+                  <button
+                    type="button"
+                    className={stravaSubtab === 'history' ? 'selected' : ''}
+                    onClick={() => setStravaSubtab('history')}
+                  >
+                    ACTIVITY HISTORY
+                  </button>
+                </div>
+                {stravaSubtab === 'athletes' ? (
+                  <>
+                    <div className="admin-kpis">
+                      <Kpi label="TOTAL ATHLETES" value={athletes.length} />
+                      <Kpi
+                        label="MAPPED"
+                        value={athletes.filter((item) => item.mapped).length}
+                      />
+                      <Kpi
+                        label="UNMAPPED"
+                        value={athletes.filter((item) => !item.mapped).length}
+                      />
+                    </div>
+                    <div
+                      className="admin-table admin-strava-table"
+                      role="table"
+                      aria-label="Strava athletes"
+                    >
+                      <div className="admin-table-head" role="row">
+                        <span role="columnheader">ATHLETE</span>
+                        <span role="columnheader">ATHLETE ID</span>
+                        <span role="columnheader">PARTICIPANT</span>
+                        <span role="columnheader">GUILD</span>
+                        <span role="columnheader">ACTIVITIES</span>
+                        <span role="columnheader">STATUS</span>
+                        <span role="columnheader">ACTION</span>
+                      </div>
+                      {athletes.map((athlete) => (
+                        <div
+                          className="admin-row admin-data-row"
+                          role="row"
+                          key={athlete.athlete_id}
+                        >
+                          <strong role="cell">
+                            {athlete.athlete_name || 'Unknown athlete'}
+                          </strong>
+                          <span role="cell">{athlete.athlete_id}</span>
+                          <span role="cell">
+                            {athlete.participant?.nickname ||
+                              athlete.participant?.nik_masked ||
+                              '—'}
+                          </span>
+                          <span role="cell">
+                            {athlete.participant?.guild || '—'}
+                          </span>
+                          <span role="cell">
+                            {athlete.discovered_activity_count}
+                          </span>
+                          <span
+                            role="cell"
+                            className={`admin-status ${athlete.mapped ? 'active' : 'inactive'}`}
+                          >
+                            {athlete.mapped ? 'MAPPED' : 'UNMAPPED'}
+                          </span>
+                          {canMap &&
+                            (athlete.mapped && athlete.mapping_id ? (
+                              <button
+                                className="admin-button danger"
+                                type="button"
+                                onClick={() =>
+                                  void toggleDirectoryMapping(
+                                    athlete.mapping_id!,
+                                    true,
+                                  )
+                                }
+                              >
+                                UNMAP
+                              </button>
+                            ) : (
+                              <button
+                                className="admin-button"
+                                type="button"
+                                onClick={() => {
+                                  setMappingAthlete(athlete);
+                                  setAthleteId(athlete.athlete_id);
+                                  setParticipantId('');
+                                  setMappingOpen(true);
+                                }}
+                              >
+                                MAPPING
+                              </button>
+                            ))}
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <div
+                    className="admin-table admin-strava-table"
+                    role="table"
+                    aria-label="Strava activity history"
+                  >
+                    <div className="admin-table-head" role="row">
+                      <span role="columnheader">ATHLETE ID</span>
+                      <span role="columnheader">ACTIVITY</span>
+                      <span role="columnheader">PARTICIPANT</span>
+                      <span role="columnheader">DATE</span>
+                      <span role="columnheader">KM</span>
+                      <span role="columnheader">STATUS</span>
+                    </div>
+                    {stravaHistory.map((item) => (
+                      <div
+                        className="admin-row admin-data-row"
+                        role="row"
+                        key={item.id}
                       >
-                        {mapping.active ? 'DISABLE' : 'REACTIVATE'}
-                      </button>
-                    )}
+                        <span role="cell">{item.athlete_id || '—'}</span>
+                        <strong role="cell">{item.activity_id}</strong>
+                        <span role="cell">
+                          {item.participant_nickname ||
+                            item.participant_nik ||
+                            'PENDING MAPPING'}
+                        </span>
+                        <span role="cell">
+                          {item.started_at
+                            ? new Date(item.started_at).toLocaleString('id-ID')
+                            : '—'}
+                        </span>
+                        <span role="cell">{item.distance_km ?? '—'}</span>
+                        <span role="cell" className="admin-status">
+                          {item.status}
+                        </span>
+                      </div>
+                    ))}
                   </div>
-                ))}
+                )}
+                {mappingOpen && mappingAthlete && (
+                  <PixelDialog
+                    title="MAP STRAVA ATHLETE"
+                    onClose={() => setMappingOpen(false)}
+                  >
+                    <p>
+                      <strong>
+                        {mappingAthlete.athlete_name || 'Unknown athlete'}
+                      </strong>
+                      <br />
+                      Athlete ID: {mappingAthlete.athlete_id}
+                    </p>
+                    <form
+                      className="admin-form-grid"
+                      onSubmit={(event) => void saveMapping(event)}
+                    >
+                      <label htmlFor="participant-nik">PARTICIPANT NIK</label>
+                      <input
+                        id="participant-nik"
+                        value={participantId}
+                        onChange={(event) =>
+                          setParticipantId(event.target.value)
+                        }
+                        required
+                      />
+                      <button className="admin-button" type="submit">
+                        SAVE MAPPING
+                      </button>
+                    </form>
+                  </PixelDialog>
+                )}
               </Panel>
             )}
             {tab === 'activities' && (
@@ -1440,6 +1547,61 @@ function AdminConsole({
             )}
             {tab === 'quests' && (
               <Panel title="QUEST AND REWARD CONFIGURATION" icon="quest.png">
+                <form
+                  className="admin-filter-grid"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void load();
+                  }}
+                >
+                  <label htmlFor="quest-search">SEARCH</label>
+                  <input
+                    id="quest-search"
+                    value={questQuery}
+                    onChange={(event) => setQuestQuery(event.target.value)}
+                    placeholder="Quest name"
+                  />
+                  <label htmlFor="quest-period-filter">PERIOD</label>
+                  <select
+                    id="quest-period-filter"
+                    value={questPeriodFilter}
+                    onChange={(event) =>
+                      setQuestPeriodFilter(event.target.value)
+                    }
+                  >
+                    <option value="ALL">ALL</option>
+                    <option value="daily">DAILY</option>
+                    <option value="weekly">WEEKLY</option>
+                    <option value="monthly">MONTHLY</option>
+                  </select>
+                  <label htmlFor="quest-active-filter">STATUS</label>
+                  <select
+                    id="quest-active-filter"
+                    value={questActiveFilter}
+                    onChange={(event) =>
+                      setQuestActiveFilter(event.target.value)
+                    }
+                  >
+                    <option value="ALL">ALL</option>
+                    <option value="ACTIVE">ACTIVE</option>
+                    <option value="INACTIVE">INACTIVE</option>
+                  </select>
+                  <label htmlFor="quest-archive-filter">ARCHIVE</label>
+                  <select
+                    id="quest-archive-filter"
+                    value={questArchivedFilter}
+                    onChange={(event) =>
+                      setQuestArchivedFilter(event.target.value)
+                    }
+                  >
+                    <option value="UNARCHIVED">CURRENT</option>
+                    <option value="ALL">ALL</option>
+                    <option value="ARCHIVED">ARCHIVED</option>
+                  </select>
+                  <button className="admin-button" type="submit">
+                    FILTER
+                  </button>
+                </form>
                 {session.permissions.includes('quests.write') && (
                   <form
                     className="admin-inline-form"
@@ -1563,6 +1725,13 @@ function AdminConsole({
                         >
                           DUPLICATE
                         </button>
+                        <button
+                          className="admin-button danger"
+                          type="button"
+                          onClick={() => void deleteQuest(quest)}
+                        >
+                          {quest.archived ? 'DELETE' : 'ARCHIVE / DELETE'}
+                        </button>
                       </>
                     )}
                   </div>
@@ -1574,6 +1743,11 @@ function AdminConsole({
                     <span>{record.nickname || record.participant_id}</span>
                     <span>
                       {new Date(record.checked_in_at).toLocaleString()}
+                    </span>
+                    <span>
+                      BASE {record.base_xp} XP · STREAK {record.streak_count} ·
+                      BONUS {record.streak_bonus_xp} XP · TOTAL{' '}
+                      {record.total_awarded_xp} XP
                     </span>
                     <span>{record.validation_status}</span>
                   </div>
@@ -1626,6 +1800,15 @@ function AdminConsole({
                       onDateChange={setEventEndDate}
                       onTimeChange={setEventEndTime}
                     />
+                    <label htmlFor="event-reward-xp">BASE REWARD XP</label>
+                    <input
+                      id="event-reward-xp"
+                      type="number"
+                      min="0"
+                      value={eventRewardXp}
+                      onChange={(event) => setEventRewardXp(event.target.value)}
+                      required
+                    />
                     <button className="admin-button" type="submit">
                       CREATE EVENT + QR
                     </button>
@@ -1665,6 +1848,19 @@ function AdminConsole({
                           onDateChange={setEditingEventEndDate}
                           onTimeChange={setEditingEventEndTime}
                         />
+                        <label htmlFor={`edit-event-reward-${item.id}`}>
+                          BASE REWARD XP
+                        </label>
+                        <input
+                          id={`edit-event-reward-${item.id}`}
+                          type="number"
+                          min="0"
+                          value={editingEventRewardXp}
+                          onChange={(event) =>
+                            setEditingEventRewardXp(event.target.value)
+                          }
+                          required
+                        />
                         <button className="admin-button" type="submit">
                           SAVE EVENT
                         </button>
@@ -1683,6 +1879,7 @@ function AdminConsole({
                           {new Date(item.starts_at).toLocaleString('id-ID')}
                         </span>
                         <span>{item.status}</span>
+                        <span>{item.base_reward_xp} XP BASE</span>
                         {session.permissions.includes('events.write') && (
                           <>
                             <button

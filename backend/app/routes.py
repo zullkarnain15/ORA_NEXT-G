@@ -6,7 +6,7 @@ from base64 import b64encode
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, Query, Request, Response
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from .admin_services import (
@@ -24,6 +24,8 @@ from .admin_services import (
     list_guilds,
     list_mappings,
     list_participants,
+    list_strava_activity_history,
+    list_strava_athletes,
     map_athlete,
     participant_summary,
     participant_template_xlsx,
@@ -50,6 +52,7 @@ from .models import (
     Participant,
     ParticipantMembership,
     Quest,
+    RewardTransaction,
 )
 from .schemas import (
     ActivityRequest,
@@ -731,6 +734,32 @@ def admin_get_mappings(request: Request, session: Session = Depends(get_db_sessi
     return success(request, {"items": list_mappings(session, principal["role"] != "VIEWER")})
 
 
+@router.get("/admin/strava/athletes")
+def admin_get_strava_athletes(
+    request: Request,
+    q: str = "",
+    status: str = "ALL",
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    session: Session = Depends(get_db_session),
+):
+    require_permission(session, admin_token_from_request(request), "mapping.read")
+    return success(request, list_strava_athletes(session, q, status, limit, offset))
+
+
+@router.get("/admin/strava/activity-history")
+def admin_get_strava_activity_history(
+    request: Request,
+    q: str = "",
+    status: str = "ALL",
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    session: Session = Depends(get_db_session),
+):
+    require_permission(session, admin_token_from_request(request), "mapping.read")
+    return success(request, list_strava_activity_history(session, q, status, limit, offset))
+
+
 @router.get("/admin/guilds")
 def admin_get_guilds(request: Request, session: Session = Depends(get_db_session)):
     require_permission(session, admin_token_from_request(request), "participants.read")
@@ -743,9 +772,11 @@ def admin_create_guild(
 ):
     principal = require_permission(session, admin_token_from_request(request), "participants.write")
     name = payload.name.strip()
-    division_name = payload.division_name.strip()
-    if not name or not division_name:
-        raise DomainError("INVALID_GUILD", "Guild and division names are required.")
+    if not name:
+        raise DomainError("INVALID_GUILD", "Guild name is required.")
+    existing = session.scalar(select(Guild).where(func.lower(Guild.name) == name.lower()))
+    if existing:
+        return success(request, {"id": str(existing.id), "name": existing.name})
     guild = Guild(
         name=name,
         display_name=payload.display_name or name,
@@ -753,10 +784,14 @@ def admin_create_guild(
         sort_order=payload.sort_order,
         status="active",
     )
+    session.add(guild)
+    session.flush()
     division = Division(
-        code=f"UAT-{name.upper().replace(' ', '-')[:32]}", name=division_name, active=True
+        code=f"GUILD-{guild.id.hex[:12].upper()}",
+        name=payload.display_name or name,
+        active=True,
     )
-    session.add_all([guild, division])
+    session.add(division)
     session.flush()
     from .admin_services import _audit
 
@@ -843,6 +878,7 @@ def admin_map_athlete(
             principal,
             payload.athlete_id,
             payload.participant_id,
+            payload.participant_nik,
             payload.idempotency_key,
             payload.confirmed,
         ),
@@ -1044,6 +1080,22 @@ def admin_get_attendance(
                     "nickname": participant.nickname,
                     "checked_in_at": record.checked_in_at.isoformat(),
                     "validation_status": record.validation_status,
+                    "base_xp": (reward.metadata_json or {}).get("base_xp", 0)
+                    if (
+                        reward := session.scalar(
+                            select(RewardTransaction).where(
+                                RewardTransaction.business_key == f"reward:attendance:{event.id}"
+                            )
+                        )
+                    )
+                    else 0,
+                    "streak_count": (reward.metadata_json or {}).get("streak_count", 0)
+                    if reward
+                    else 0,
+                    "streak_bonus_xp": (reward.metadata_json or {}).get("streak_bonus_xp", 0)
+                    if reward
+                    else 0,
+                    "total_awarded_xp": reward.xp_delta if reward else 0,
                 }
                 for record, event, participant in rows
             ]
@@ -1112,9 +1164,29 @@ def admin_update_division(
 
 
 @router.get("/admin/quests")
-def admin_get_quests(request: Request, session: Session = Depends(get_db_session)):
+def admin_get_quests(
+    request: Request,
+    q: str = "",
+    period: str = "ALL",
+    active: str = "ALL",
+    archived: str = "ALL",
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    session: Session = Depends(get_db_session),
+):
     require_permission(session, admin_token_from_request(request), "participants.read")
-    rows = session.scalars(select(Quest).order_by(Quest.created_at.desc())).all()
+    filters = []
+    if q.strip():
+        filters.append(Quest.name.ilike(f"%{q.strip()}%"))
+    if period.upper() != "ALL":
+        filters.append(Quest.period_type == period.lower())
+    if active.upper() in {"ACTIVE", "INACTIVE"}:
+        filters.append(Quest.active.is_(active.upper() == "ACTIVE"))
+    if archived.upper() in {"ARCHIVED", "UNARCHIVED"}:
+        filters.append(Quest.archived.is_(archived.upper() == "ARCHIVED"))
+    rows = session.scalars(
+        select(Quest).where(*filters).order_by(Quest.created_at.desc()).offset(offset).limit(limit)
+    ).all()
     return success(
         request,
         {
@@ -1130,6 +1202,7 @@ def admin_get_quests(request: Request, session: Session = Depends(get_db_session
                     "starts_at": row.starts_at.isoformat() if row.starts_at else None,
                     "ends_at": row.ends_at.isoformat() if row.ends_at else None,
                     "active": row.active,
+                    "archived": row.archived,
                 }
                 for row in rows
             ]
@@ -1152,6 +1225,7 @@ def admin_create_quest(
         starts_at=parse_datetime(payload.starts_at) if payload.starts_at else None,
         ends_at=parse_datetime(payload.ends_at) if payload.ends_at else None,
         active=payload.active,
+        archived=False,
     )
     session.add(quest)
     session.flush()
@@ -1192,11 +1266,40 @@ def admin_update_quest(
         raise DomainError("INVALID_QUEST_RANGE", "Quest end must be on or after its start.")
     if "active" in values:
         quest.active = bool(values["active"])
+    if "archived" in values:
+        quest.archived = bool(values["archived"])
+        if quest.archived:
+            quest.active = False
     from .admin_services import _audit
 
     _audit(session, principal, "quest.update", "quest", str(quest.id), "SUCCESS")
     session.commit()
     return success(request, {"id": str(quest.id), "active": quest.active})
+
+
+@router.delete("/admin/quests/{quest_id}")
+def admin_delete_quest(request: Request, quest_id: str, session: Session = Depends(get_db_session)):
+    principal = require_permission(session, admin_token_from_request(request), "quests.write")
+    quest = session.get(Quest, quest_id)
+    if not quest:
+        raise DomainError("QUEST_NOT_FOUND", "Quest not found.", 404)
+    from .models import QuestClaim
+
+    has_history = session.scalar(
+        select(QuestClaim.id).where(QuestClaim.quest_id == quest.id).limit(1)
+    )
+    if has_history:
+        quest.archived = True
+        quest.active = False
+        result = {"deleted": False, "archived": True}
+    else:
+        session.delete(quest)
+        result = {"deleted": True, "archived": False}
+    from .admin_services import _audit
+
+    _audit(session, principal, "quest.delete", "quest", quest_id, "SUCCESS")
+    session.commit()
+    return success(request, result)
 
 
 @router.post("/admin/quests/{quest_id}/duplicate")
@@ -1243,6 +1346,15 @@ def admin_get_events(request: Request, session: Session = Depends(get_db_session
                     "ends_at": row.ends_at.isoformat(),
                     "status": row.status,
                     "count_for_streak": row.count_for_streak,
+                    "base_reward_xp": session.scalar(
+                        select(AttendanceRewardRule.xp_delta).where(
+                            AttendanceRewardRule.event_id == row.id,
+                            AttendanceRewardRule.reward_type == "BASE",
+                            AttendanceRewardRule.milestone == 1,
+                            AttendanceRewardRule.status == "active",
+                        )
+                    )
+                    or 0,
                 }
                 for row in rows
             ]
@@ -1271,6 +1383,17 @@ def admin_create_event(
     )
     session.add(event)
     session.flush()
+    if payload.base_reward_xp < 0:
+        raise DomainError("INVALID_EVENT_REWARD", "Base reward XP must be non-negative.")
+    session.add(
+        AttendanceRewardRule(
+            event_id=event.id,
+            reward_type="BASE",
+            milestone=1,
+            xp_delta=payload.base_reward_xp,
+            status="active",
+        )
+    )
     from .admin_services import _audit
 
     _audit(session, principal, "event.create", "event", str(event.id), "SUCCESS")
@@ -1302,6 +1425,29 @@ def admin_update_event(
         raise DomainError("INVALID_EVENT_RANGE", "Event end must be on or after its start.")
     if payload.count_for_streak is not None:
         event.count_for_streak = payload.count_for_streak
+    if payload.base_reward_xp is not None:
+        if payload.base_reward_xp < 0:
+            raise DomainError("INVALID_EVENT_REWARD", "Base reward XP must be non-negative.")
+        reward = session.scalar(
+            select(AttendanceRewardRule).where(
+                AttendanceRewardRule.event_id == event.id,
+                AttendanceRewardRule.reward_type == "BASE",
+                AttendanceRewardRule.milestone == 1,
+                AttendanceRewardRule.status == "active",
+            )
+        )
+        if reward:
+            reward.xp_delta = payload.base_reward_xp
+        else:
+            session.add(
+                AttendanceRewardRule(
+                    event_id=event.id,
+                    reward_type="BASE",
+                    milestone=1,
+                    xp_delta=payload.base_reward_xp,
+                    status="active",
+                )
+            )
     if payload.status is not None:
         if payload.status.lower() not in {"scheduled", "active", "completed"}:
             raise DomainError("INVALID_EVENT_STATUS", "Unsupported event status.")

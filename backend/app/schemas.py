@@ -75,10 +75,16 @@ class StravaActivityRequest(BaseModel):
     payload_version: str = "1"
 
 
+class StravaAthleteRequest(BaseModel):
+    athlete_id: str
+    athlete_name: str | None = None
+
+
 class StravaIngestionRequest(BaseModel):
     source_system: str
     idempotency_key: str
     activities: list[StravaActivityRequest] = Field(default_factory=list)
+    athletes: list[StravaAthleteRequest] = Field(default_factory=list)
 
 
 class AdminLoginRequest(BaseModel):
@@ -120,7 +126,7 @@ class AdminGuildRequest(BaseModel):
     display_name: str | None = None
     description: str | None = None
     sort_order: int = 0
-    division_name: str = "UAT Synthetic Division"
+    division_name: str | None = None
 
 
 class AdminGuildUpdateRequest(BaseModel):
@@ -129,7 +135,6 @@ class AdminGuildUpdateRequest(BaseModel):
     description: str | None = None
     sort_order: int | None = None
     status: str | None = None
-    division_name: str | None = None
 
 
 class AdminLevelRequest(BaseModel):
@@ -168,7 +173,8 @@ class AdminImportRequest(BaseModel):
 
 class AdminMappingRequest(BaseModel):
     athlete_id: str
-    participant_id: str
+    participant_id: str | None = None
+    participant_nik: str | None = None
     idempotency_key: str
     confirmed: bool = False
 
@@ -195,6 +201,7 @@ class AdminQuestUpdateRequest(BaseModel):
     starts_at: str | None = None
     ends_at: str | None = None
     active: bool | None = None
+    archived: bool | None = None
 
 
 class AdminDivisionRequest(BaseModel):
@@ -236,6 +243,7 @@ class AdminEventRequest(BaseModel):
     ends_at: str
     count_for_streak: bool = True
     status: str = "scheduled"
+    base_reward_xp: int = 0
 
 
 class AdminEventUpdateRequest(BaseModel):
@@ -245,3 +253,4 @@ class AdminEventUpdateRequest(BaseModel):
     count_for_streak: bool | None = None
     status: str | None = None
     regenerate_qr: bool = False
+    base_reward_xp: int | None = None

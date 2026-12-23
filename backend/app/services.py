@@ -428,6 +428,7 @@ def submit_activity(session: Session, participant: Participant, payload: dict) -
         participant_id=participant.id,
         source_system=source_system,
         source_activity_id=activity_id,
+        source_athlete_id=payload.get("athlete_id"),
         idempotency_key=idempotency_key,
         started_at=started_at,
         ended_at=ended_at,
@@ -492,6 +493,7 @@ def activity_payload(activity: Activity) -> dict:
     return {
         "id": str(activity.id),
         "activity_id": activity.source_activity_id,
+        "athlete_id": activity.source_athlete_id,
         "source_system": activity.source_system,
         "started_at": activity.started_at.isoformat(),
         "ended_at": activity.ended_at.isoformat() if activity.ended_at else None,
@@ -700,7 +702,9 @@ def _quest_progress(session: Session, participant: Participant, quest: Quest) ->
 
 def quest_progress(session: Session, participant: Participant) -> list[dict]:
     now = utc_now()
-    quests = session.scalars(select(Quest).where(Quest.active.is_(True))).all()
+    quests = session.scalars(
+        select(Quest).where(Quest.active.is_(True), Quest.archived.is_(False))
+    ).all()
     return [
         _quest_progress(session, participant, quest)
         for quest in quests
@@ -808,21 +812,44 @@ def check_in(session: Session, participant: Participant, qr_token: str) -> dict:
             or_(AttendanceRewardRule.event_id.is_(None), AttendanceRewardRule.event_id == event.id),
         )
     ).all()
-    base_rules = [
-        rule for rule in rules if rule.reward_type.upper() == "BASE" and rule.milestone == 1
+    event_base_rules = [
+        rule
+        for rule in rules
+        if rule.event_id == event.id and rule.reward_type.upper() == "BASE" and rule.milestone == 1
+    ]
+    base_rules = event_base_rules or [
+        rule
+        for rule in rules
+        if rule.event_id is None and rule.reward_type.upper() == "BASE" and rule.milestone == 1
     ]
     if len(base_rules) != 1:
         raise DomainError(
             "CONFIG_ERROR", "Exactly one active base attendance reward is required.", 500
         )
     base_xp = base_rules[0].xp_delta
-    bonus = next(
+    event_bonus = next(
         (
             rule.xp_delta
             for rule in rules
-            if rule.reward_type.upper() == "STREAK" and rule.milestone == streak
+            if rule.event_id == event.id
+            and rule.reward_type.upper() == "STREAK"
+            and rule.milestone == streak
         ),
-        0,
+        None,
+    )
+    bonus = (
+        event_bonus
+        if event_bonus is not None
+        else next(
+            (
+                rule.xp_delta
+                for rule in rules
+                if rule.event_id is None
+                and rule.reward_type.upper() == "STREAK"
+                and rule.milestone == streak
+            ),
+            0,
+        )
     )
     total = base_xp + bonus
     record = AttendanceRecord(
