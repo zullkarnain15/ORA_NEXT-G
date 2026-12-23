@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { rm, readFile } from 'node:fs/promises';
+import { readdir, rm, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 
@@ -13,11 +13,16 @@ export default defineConfig({
       name: 'ora-service-worker',
       apply: 'build',
       async generateBundle(_options, bundle) {
+        const includeLocalAssets = process.env.ORA_INCLUDE_LOCAL_ASSETS === 'true';
+        const localAssets = includeLocalAssets
+          ? (await readdir(resolve('public/local-ora-assets'))).map(
+              (name) => `/local-ora-assets/${name}`,
+            )
+          : ['/icons/ora-placeholder-192.png', '/icons/ora-placeholder-512.png'];
         const shell = [
           '/index.html',
           '/manifest.webmanifest',
-          '/icons/ora-placeholder-192.png',
-          '/icons/ora-placeholder-512.png',
+          ...localAssets,
           ...Object.keys(bundle)
             .filter((name) => /\.(js|css)$/.test(name))
             .map((name) => `/${name}`),
@@ -43,10 +48,12 @@ export default defineConfig({
       name: 'exclude-local-ora-assets',
       apply: 'build',
       async closeBundle() {
-        await rm(resolve('dist/local-ora-assets'), {
-          recursive: true,
-          force: true,
-        });
+        if (process.env.ORA_INCLUDE_LOCAL_ASSETS !== 'true') {
+          await rm(resolve('dist/local-ora-assets'), {
+            recursive: true,
+            force: true,
+          });
+        }
       },
     },
   ],

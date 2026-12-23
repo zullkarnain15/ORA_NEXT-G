@@ -9,13 +9,13 @@
   "theme_color": "#0E2118",
   "icons": [
     {
-      "src": "/icons/ora-placeholder-192.png",
+      "src": "/local-ora-assets/app.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/ora-placeholder-512.png",
+      "src": "/local-ora-assets/app.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
