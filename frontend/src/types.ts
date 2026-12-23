@@ -112,3 +112,43 @@ export class ApiError extends Error {
     this.status = status;
   }
 }
+
+export type AdminRole = 'SUPER_ADMIN' | 'ADMIN' | 'VIEWER';
+
+export interface AdminSessionData {
+  actor: string;
+  role: AdminRole;
+  permissions: string[];
+  expires_in_seconds?: number;
+}
+
+export interface AdminParticipant {
+  participant_id: string;
+  id: string;
+  nik_masked: string;
+  nickname: string | null;
+  status: string;
+  guild: string | null;
+  guild_id: string | null;
+  division: string | null;
+  current_level: number;
+  total_xp: number;
+  total_distance_km: number;
+  total_activities: number;
+}
+
+export interface AdminDashboardData {
+  active_participants: number;
+  total_activities: number;
+  total_distance_km: number;
+  guild_count: number;
+  generated_at: string;
+}
+
+export interface AdminMappingData {
+  id: string;
+  athlete_id: string;
+  participant: AdminParticipant;
+  active: boolean;
+  mapped_by: string;
+}

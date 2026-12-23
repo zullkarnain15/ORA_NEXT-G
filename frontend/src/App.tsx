@@ -16,6 +16,7 @@ import {
 
 import { api } from './api';
 import Application from './Application';
+import AdminApplication from './AdminApplication';
 import type { HealthData, ReadinessData, VersionData } from './types';
 
 const Prototype = import.meta.env.DEV
@@ -40,6 +41,8 @@ function App() {
     );
   if (import.meta.env.DEV && window.location.pathname === '/dev/status')
     return <FoundationApp />;
+  if (window.location.pathname.startsWith('/admin'))
+    return <AdminApplication />;
   return <Application />;
 }
 

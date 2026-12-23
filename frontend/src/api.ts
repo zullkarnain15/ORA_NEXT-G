@@ -1,5 +1,9 @@
 import type {
   ActivityData,
+  AdminDashboardData,
+  AdminMappingData,
+  AdminParticipant,
+  AdminSessionData,
   ApiResponse,
   GuildData,
   HealthData,
@@ -111,4 +115,122 @@ export const api = {
       body: JSON.stringify({ qr_token: qrToken }),
       headers: { 'Content-Type': 'application/json' },
     }),
+  adminLogin: (username: string, password: string) =>
+    request<AdminSessionData>('/admin/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminLogout: () =>
+    request<{ logged_out: boolean }>('/admin/auth/logout', { method: 'POST' }),
+  adminMe: () => request<AdminSessionData>('/admin/auth/me'),
+  adminDashboard: () => request<AdminDashboardData>('/admin/dashboard'),
+  adminParticipants: (query = '') =>
+    request<{ items: AdminParticipant[]; count: number }>(
+      `/admin/participants?q=${encodeURIComponent(query)}`,
+    ),
+  adminUpdateParticipant: (
+    id: string,
+    payload: { nickname?: string; status?: string; guild_id?: string },
+  ) =>
+    request<{ participant: AdminParticipant }>(
+      `/admin/participants/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+        headers: { 'Content-Type': 'application/json' },
+      },
+    ),
+  adminPreviewImport: (filename: string, content: string) =>
+    request<{
+      valid_rows: Array<Record<string, string>>;
+      valid_count: number;
+      errors: Array<Record<string, unknown>>;
+      error_count: number;
+    }>('/admin/participants/import/preview', {
+      method: 'POST',
+      body: JSON.stringify({ filename, content }),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminCommitImport: (filename: string, content: string) =>
+    request<{ created_count: number; errors: Array<Record<string, unknown>> }>(
+      '/admin/participants/import/commit',
+      {
+        method: 'POST',
+        body: JSON.stringify({ filename, content }),
+        headers: { 'Content-Type': 'application/json' },
+      },
+    ),
+  adminMappings: () =>
+    request<{ items: AdminMappingData[] }>('/admin/strava/mappings'),
+  adminMapAthlete: (payload: {
+    athlete_id: string;
+    participant_id: string;
+    idempotency_key: string;
+    confirmed: boolean;
+  }) =>
+    request<{ status: string; mapping_id?: string }>('/admin/strava/mappings', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminActivities: () =>
+    request<{ items: ActivityData[] }>('/admin/activities'),
+  adminQuests: () =>
+    request<{
+      items: Array<{
+        id: string;
+        name: string;
+        quest_type: string;
+        target_value: number;
+        unit: string;
+        reward_xp: number;
+        active: boolean;
+      }>;
+    }>('/admin/quests'),
+  adminCreateQuest: (payload: {
+    name: string;
+    quest_type: string;
+    target_value: number;
+    unit: string;
+    reward_xp: number;
+    period_type: string;
+  }) =>
+    request<{ id: string }>('/admin/quests', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminEvents: () =>
+    request<{
+      items: Array<{
+        id: string;
+        name: string;
+        starts_at: string;
+        ends_at: string;
+        status: string;
+        count_for_streak: boolean;
+      }>;
+    }>('/admin/events'),
+  adminCreateEvent: (payload: {
+    name: string;
+    starts_at: string;
+    ends_at: string;
+    count_for_streak: boolean;
+  }) =>
+    request<{ id: string; qr_token: string }>('/admin/events', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminAudit: () =>
+    request<{
+      items: Array<{
+        id: string;
+        action: string;
+        entity_type: string;
+        result: string;
+        occurred_at: string;
+      }>;
+    }>('/admin/audit'),
 };

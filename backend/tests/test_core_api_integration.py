@@ -4,11 +4,21 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
+from app.admin_services import seed_admin_catalog
 from app.database import get_engine, session_factory
 from app.fixtures import seed_synthetic_data
 from app.main import app
-from app.models import Activity, AttendanceRewardRule, Event, Participant, Quest
-from app.security import hash_qr_token
+from app.models import (
+    Activity,
+    AdminCredential,
+    AdminRole,
+    AttendanceRewardRule,
+    Event,
+    Participant,
+    Quest,
+    StravaAthleteMapping,
+)
+from app.security import hash_pin, hash_qr_token
 from fastapi.testclient import TestClient
 
 pytestmark = pytest.mark.integration
@@ -132,3 +142,106 @@ def test_quest_claim_and_attendance_cannot_pay_twice(client, engine):
     ]
     assert attendance[0].json()["data"]["status"] == "SUCCESS"
     assert attendance[1].json()["data"]["status"] == "ALREADY_CHECKED_IN"
+
+
+def test_strava_ingestion_maps_activity_and_replays_idempotently(client, engine, monkeypatch):
+    from app import routes
+
+    monkeypatch.setattr(routes.settings, "strava_ingestion_enabled", True)
+    monkeypatch.setattr(routes.settings, "strava_ingestion_token", "synthetic-strava-token")
+    suffix = uuid4().hex
+    with session_factory(engine)() as session:
+        participant = session.query(Participant).filter_by(nik="SYNTHETIC-PARTICIPANT-001").one()
+        mapping = (
+            session.query(StravaAthleteMapping)
+            .filter_by(participant_id=participant.id)
+            .one_or_none()
+        )
+        if mapping:
+            mapping.athlete_id = f"synthetic-athlete-{suffix}"
+            mapping.mapped_by = "synthetic-test"
+            mapping.active = True
+        else:
+            session.add(
+                StravaAthleteMapping(
+                    athlete_id=f"synthetic-athlete-{suffix}",
+                    participant_id=participant.id,
+                    mapped_by="synthetic-test",
+                )
+            )
+        session.commit()
+
+    payload = {
+        "source_system": "ORA_StravaSync",
+        "idempotency_key": f"strava-batch-{suffix}",
+        "activities": [
+            {
+                "activity_id": f"strava-activity-{suffix}",
+                "athlete_id": f"synthetic-athlete-{suffix}",
+                "start_date_utc": "2026-12-23T06:00:00Z",
+                "duration_seconds": 1800,
+                "distance_km": 5.25,
+            }
+        ],
+    }
+    headers = {"Authorization": "Bearer synthetic-strava-token"}
+    first = client.post("/api/v1/integrations/strava/activities", json=payload, headers=headers)
+    second = client.post("/api/v1/integrations/strava/activities", json=payload, headers=headers)
+    assert first.status_code == 200, first.text
+    assert first.json()["data"]["statuses"][0]["status"] == "NEW"
+    assert second.status_code == 200
+    assert second.json()["data"] == first.json()["data"]
+    with session_factory(engine)() as session:
+        assert (
+            session.query(Activity)
+            .filter_by(source_system="strava_sync", source_activity_id=f"strava-activity-{suffix}")
+            .count()
+            == 1
+        )
+
+
+def test_admin_roles_enforce_write_permissions(client, engine):
+    suffix = uuid4().hex
+    with session_factory(engine)() as session:
+        seed_admin_catalog(session)
+        admin_role = session.query(AdminRole).filter_by(code="ADMIN").one()
+        viewer_role = session.query(AdminRole).filter_by(code="VIEWER").one()
+        session.add_all(
+            [
+                AdminCredential(
+                    username=f"admin-{suffix}",
+                    credential_hash=hash_pin("admin-password"),
+                    role_id=admin_role.id,
+                    active=True,
+                ),
+                AdminCredential(
+                    username=f"viewer-{suffix}",
+                    credential_hash=hash_pin("viewer-password"),
+                    role_id=viewer_role.id,
+                    active=True,
+                ),
+            ]
+        )
+        participant = session.query(Participant).filter_by(nik="SYNTHETIC-PARTICIPANT-001").one()
+        participant_id = str(participant.public_id)
+        session.commit()
+
+    admin = TestClient(app)
+    logged_in = admin.post(
+        "/api/v1/admin/auth/login",
+        json={"username": f"admin-{suffix}", "password": "admin-password"},
+    )
+    assert logged_in.status_code == 200, logged_in.text
+    assert admin.get("/api/v1/admin/dashboard").status_code == 200
+
+    viewer = TestClient(app)
+    viewer_login = viewer.post(
+        "/api/v1/admin/auth/login",
+        json={"username": f"viewer-{suffix}", "password": "viewer-password"},
+    )
+    assert viewer_login.status_code == 200, viewer_login.text
+    denied = viewer.patch(
+        f"/api/v1/admin/participants/{participant_id}",
+        json={"status": "inactive"},
+    )
+    assert denied.status_code == 403

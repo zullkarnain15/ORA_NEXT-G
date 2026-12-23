@@ -502,6 +502,51 @@ class AdminSession(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class AdminCredential(TimestampMixin, Base):
+    __tablename__ = "admin_credentials"
+    __table_args__ = (UniqueConstraint("username", name="uq_admin_credentials_username"),)
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    username: Mapped[str] = mapped_column(String(120), nullable=False)
+    credential_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    role_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("admin_roles.id", ondelete="RESTRICT"), nullable=False
+    )
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
+class StravaAthleteMapping(TimestampMixin, Base):
+    __tablename__ = "strava_athlete_mappings"
+    __table_args__ = (
+        UniqueConstraint("athlete_id", name="uq_strava_mapping_athlete"),
+        UniqueConstraint("participant_id", name="uq_strava_mapping_participant"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    athlete_id: Mapped[str] = mapped_column(String(80), nullable=False)
+    participant_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("participants.id", ondelete="RESTRICT"), nullable=False
+    )
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    mapped_by: Mapped[str] = mapped_column(String(120), nullable=False)
+
+
+class StravaIngestionRequest(Base):
+    __tablename__ = "strava_ingestion_requests"
+    __table_args__ = (UniqueConstraint("idempotency_key", name="uq_strava_ingestion_idempotency"),)
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    source_system: Mapped[str] = mapped_column(String(48), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(200), nullable=False)
+    request_hash: Mapped[str] = mapped_column(String(128), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    response_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class AuditEvent(Base):
     __tablename__ = "audit_events"
 

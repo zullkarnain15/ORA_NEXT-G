@@ -33,6 +33,18 @@ class Settings(BaseSettings):
     auth_rate_limit_window_seconds: int = Field(
         default=60, validation_alias="ORA_AUTH_RATE_LIMIT_WINDOW_SECONDS", ge=10, le=3600
     )
+    strava_ingestion_enabled: bool = Field(
+        default=False, validation_alias="ORA_STRAVA_INGESTION_ENABLED"
+    )
+    strava_ingestion_token: str | None = Field(
+        default=None, validation_alias="ORA_STRAVA_INGESTION_TOKEN"
+    )
+    strava_ingestion_max_batch: int = Field(
+        default=100, validation_alias="ORA_STRAVA_INGESTION_MAX_BATCH", ge=1, le=500
+    )
+    admin_session_ttl_seconds: int = Field(
+        default=28800, validation_alias="ORA_ADMIN_SESSION_TTL_SECONDS", ge=300, le=86400
+    )
 
     model_config = SettingsConfigDict(
         env_file=(".env", ".env.local"),

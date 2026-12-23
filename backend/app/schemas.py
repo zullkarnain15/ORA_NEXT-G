@@ -56,3 +56,66 @@ class ActivityRequest(BaseModel):
 
 class AttendanceRequest(BaseModel):
     qr_token: str
+
+
+class StravaActivityRequest(BaseModel):
+    activity_id: str
+    athlete_id: str
+    athlete: str | None = None
+    activity_type: str | None = None
+    start_date_utc: str
+    activity_date_local: str | None = None
+    timezone_name: str = "Asia/Jakarta"
+    duration_seconds: int
+    elapsed_time_seconds: int | None = None
+    distance_km: float
+    pace_seconds_per_km: float | None = None
+    elevation_gain_meters: float | None = None
+    source_url: str | None = None
+    payload_version: str = "1"
+
+
+class StravaIngestionRequest(BaseModel):
+    source_system: str
+    idempotency_key: str
+    activities: list[StravaActivityRequest] = Field(default_factory=list)
+
+
+class AdminLoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class AdminParticipantUpdate(BaseModel):
+    nickname: str | None = None
+    status: str | None = None
+    guild_id: str | None = None
+
+
+class AdminImportRequest(BaseModel):
+    filename: str
+    content: str
+
+
+class AdminMappingRequest(BaseModel):
+    athlete_id: str
+    participant_id: str
+    idempotency_key: str
+    confirmed: bool = False
+
+
+class AdminQuestRequest(BaseModel):
+    name: str
+    quest_type: str
+    target_value: float
+    unit: str
+    reward_xp: int
+    period_type: str = "daily"
+    active: bool = True
+
+
+class AdminEventRequest(BaseModel):
+    name: str
+    starts_at: str
+    ends_at: str
+    count_for_streak: bool = True

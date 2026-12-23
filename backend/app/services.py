@@ -347,13 +347,10 @@ def submit_activity(session: Session, participant: Participant, payload: dict) -
     if not activity_id or not idempotency_key:
         raise DomainError("MISSING_ACTIVITY_ID", "activity_id dan idempotency_key wajib diisi.")
     source_system = str(payload.get("source_system", "manual")).strip().lower()
-    if source_system == "strava_sync":
+    if source_system not in {"manual", "gps", "offline", "strava_sync"}:
         raise DomainError(
-            "STRAVA_SYNC_NOT_ACTIVE", "STRAVA_SYNC delivery is not active in Sprint 4–7.", 409
-        )
-    if source_system not in {"manual", "gps", "offline"}:
-        raise DomainError(
-            "UNSUPPORTED_ACTIVITY_SOURCE", "Supported sources are manual, gps, and offline."
+            "UNSUPPORTED_ACTIVITY_SOURCE",
+            "Supported sources are manual, gps, offline, and strava_sync.",
         )
     started_at = payload.get("started_at")
     ended_at = payload.get("ended_at")
@@ -740,16 +737,26 @@ def check_in(session: Session, participant: Participant, qr_token: str) -> dict:
     )
     session.add(record)
     session.flush()
-    session.add(
-        StreakFact(
-            participant_id=participant.id,
-            streak_type="attendance",
-            date_key=local_date(event.starts_at),
-            count=streak,
-            source_entity="event",
-            source_id=str(event.id),
+    streak_fact = session.scalar(
+        select(StreakFact).where(
+            StreakFact.participant_id == participant.id,
+            StreakFact.streak_type == "attendance",
+            StreakFact.date_key == local_date(event.starts_at),
         )
     )
+    if streak_fact:
+        streak_fact.count = max(streak_fact.count, streak)
+    else:
+        session.add(
+            StreakFact(
+                participant_id=participant.id,
+                streak_type="attendance",
+                date_key=local_date(event.starts_at),
+                count=streak,
+                source_entity="event",
+                source_id=str(event.id),
+            )
+        )
     _grant_xp(
         session,
         participant,

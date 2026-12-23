@@ -1,3 +1,5 @@
+/* global HTMLVideoElement, MediaStream */
+
 import {
   useEffect,
   useRef,
@@ -8,6 +10,7 @@ import {
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { api } from './api';
 import { applyUpdate } from './pwa';
+import { queueActivity, syncQueued } from './offlineQueue';
 import {
   AppShell,
   Asset,
@@ -109,9 +112,11 @@ function Login({ onLogin }: { onLogin: (session: Session) => void }) {
                 {busy ? 'CHECKING...' : 'ENTER ORA'}
               </button>
             </form>
-            <p className="form-hint">
-              Local synthetic account: SYNTHETIC-PARTICIPANT-001 / 1234
-            </p>
+            {import.meta.env.DEV && (
+              <p className="form-hint">
+                Local synthetic account: SYNTHETIC-PARTICIPANT-001 / 1234
+              </p>
+            )}
           </Panel>
         </div>
       </main>
@@ -255,6 +260,76 @@ function QuestPage() {
   );
 }
 
+function QrScanner({ onDetected }: { onDetected: (value: string) => void }) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [message, setMessage] = useState('');
+  useEffect(
+    () => () => streamRef.current?.getTracks().forEach((track) => track.stop()),
+    [],
+  );
+  async function start() {
+    const Detector = (
+      window as typeof window & {
+        BarcodeDetector?: new () => {
+          detect(
+            source: HTMLVideoElement,
+          ): Promise<Array<{ rawValue: string }>>;
+        };
+      }
+    ).BarcodeDetector;
+    if (!Detector || !navigator.mediaDevices?.getUserMedia) {
+      setMessage('Camera QR tidak didukung browser ini. Gunakan token manual.');
+      return;
+    }
+    try {
+      streamRef.current = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment' },
+        audio: false,
+      });
+      if (!videoRef.current) return;
+      videoRef.current.srcObject = streamRef.current;
+      await videoRef.current.play();
+      setScanning(true);
+      const detector = new Detector();
+      let active = true;
+      const scan = async () => {
+        if (!active || !videoRef.current) return;
+        const results = await detector.detect(videoRef.current);
+        if (results[0]?.rawValue) {
+          active = false;
+          onDetected(results[0].rawValue);
+          setScanning(false);
+          streamRef.current?.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        window.setTimeout(() => void scan(), 250);
+      };
+      void scan();
+    } catch {
+      setMessage(
+        'Camera access ditolak atau tidak tersedia. Gunakan token manual.',
+      );
+    }
+  }
+  return (
+    <div className="qr-scanner">
+      <PixelButton onClick={() => void start()} disabled={scanning}>
+        {scanning ? 'SCANNING...' : 'SCAN QR CAMERA'}
+      </PixelButton>
+      {message && <Status kind="empty">{message}</Status>}
+      <video
+        ref={videoRef}
+        className={scanning ? 'qr-video' : 'qr-video hidden'}
+        muted
+        playsInline
+        aria-label="QR event camera preview"
+      />
+    </div>
+  );
+}
+
 function RunPage() {
   const [activities, setActivities] = useState<ActivityData[]>([]);
   const [distance, setDistance] = useState('');
@@ -263,6 +338,7 @@ function RunPage() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [queued, setQueued] = useState(0);
   const load = async () => {
     try {
       setActivities((await api.activities()).data.activities);
@@ -272,6 +348,9 @@ function RunPage() {
   };
   useEffect(() => {
     void load();
+    void syncQueued()
+      .then((result) => setQueued(result.remaining))
+      .catch(() => undefined);
   }, []);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -286,22 +365,31 @@ function RunPage() {
     setBusy(true);
     const now = new Date();
     const started = new Date(now.getTime() - seconds * 1000);
+    const payload = {
+      activity_id: `manual-${Date.now()}`,
+      idempotency_key: `manual-${crypto.randomUUID()}`,
+      source_system: 'manual',
+      started_at: started.toISOString(),
+      ended_at: now.toISOString(),
+      duration_seconds: seconds,
+      distance_km: km,
+    };
     try {
-      const result = await api.submitActivity({
-        activity_id: `manual-${Date.now()}`,
-        idempotency_key: `manual-${crypto.randomUUID()}`,
-        source_system: 'manual',
-        started_at: started.toISOString(),
-        ended_at: now.toISOString(),
-        duration_seconds: seconds,
-        distance_km: km,
-      });
+      const result = await api.submitActivity(payload);
       setMessage(`${result.data.status}: ${result.data.xp_awarded} XP`);
       setDistance('');
       setDuration('');
       await load();
     } catch (reason) {
-      setError(messageOf(reason));
+      if (!navigator.onLine) {
+        await queueActivity(payload);
+        setQueued((value) => value + 1);
+        setMessage('Offline activity queued securely on this device.');
+        setDistance('');
+        setDuration('');
+      } else {
+        setError(messageOf(reason));
+      }
     } finally {
       setBusy(false);
     }
@@ -376,7 +464,13 @@ function RunPage() {
           ))
         )}
       </Panel>
+      {queued > 0 && (
+        <Status kind="offline">
+          {queued} activity waiting for connection.
+        </Status>
+      )}
       <Panel title="EVENT CHECK-IN" icon="location.png">
+        <QrScanner onDetected={setQrToken} />
         <form onSubmit={(event) => void checkIn(event)}>
           <label htmlFor="qr-token">EVENT QR TOKEN</label>
           <input
