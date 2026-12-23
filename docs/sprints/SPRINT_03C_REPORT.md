@@ -117,8 +117,9 @@ window; timer/configuration and live HTTPS were verified instead.
 - Local frontend production build: PASS.
 - Deployment shell scripts: `bash -n` PASS.
 - Existing implementation CI: [GitHub Actions run 51022888822](https://github.com/zullkarnain15/ORA_NEXT-G/actions/runs/51022888822) SUCCESS.
+- Sprint 3C push CI: [GitHub Actions run 51216435186](https://github.com/zullkarnain15/ORA_NEXT-G/actions/runs/51216435186) SUCCESS across frontend, backend, integration, and security.
 - This report and sanitized deployment assets are committed and pushed in the
-  Sprint 3C commit; the new push CI result is recorded below after it runs.
+  Sprint 3C commit.
 
 ## Remaining risks
 
