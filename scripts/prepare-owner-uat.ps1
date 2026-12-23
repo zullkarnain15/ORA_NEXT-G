@@ -65,6 +65,19 @@ $participantPin = Read-SecretText 'Synthetic participant PIN (UAT only)'
 $participantNickname = Read-Host 'Synthetic participant nickname (1-8 alphanumeric)'
 
 try {
+  $masterScript = @'
+set -eu
+set -a
+. /etc/ora-next-g/backend.env
+set +a
+cd /srv/ora-next-g/current/backend
+export PYTHONPATH=/srv/ora-next-g/current/backend
+runuser -u ora-next-g --preserve-environment -- /srv/ora-next-g/venv/bin/python /srv/ora-next-g/current/backend/scripts/bootstrap_uat_master_data.py >/dev/null
+'@
+  $masterScriptB64 = ConvertTo-Utf8Base64 $masterScript
+  & ssh -o BatchMode=yes $SshAlias "echo $masterScriptB64 | base64 --decode | sudo -n bash" *> $null
+  if ($LASTEXITCODE -ne 0) { throw 'UAT master data initialization failed.' }
+
   $ownerSession = New-Object Microsoft.PowerShell.Commands.WebRequestSession
   $bootstrapNeeded = $true
   try {
@@ -116,43 +129,51 @@ unset username password username_b64 password_b64
   $null = Invoke-Api 'GET' '/api/v1/admin/dashboard' $ownerSession
 
   $suffix = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds().ToString()
-  $guild = Invoke-Api 'POST' '/api/v1/admin/guilds' $ownerSession @{
-    name = "UAT Guild $suffix"
-    display_name = "UAT Guild $suffix"
-    division_name = "UAT Division $suffix"
-  }
-  $participant = Invoke-Api 'POST' '/api/v1/admin/participants' $ownerSession @{
-    nik = $participantNik
-    nickname = $participantNickname
-    pin = $participantPin
-  }
-  $participantId = $participant.data.participant.id
-  $null = Invoke-Api 'PATCH' "/api/v1/admin/participants/$participantId" $ownerSession @{ guild_id = $guild.data.id }
-
-  $null = Invoke-Api 'POST' '/api/v1/admin/quests' $ownerSession @{
-    name = "UAT Distance Quest $suffix"
-    quest_type = 'distance'
-    target_value = 1
-    unit = 'km'
-    reward_xp = 10
-    period_type = 'daily'
-    active = $true
-  }
-  $now = [DateTimeOffset]::Now
-  $event = Invoke-Api 'POST' '/api/v1/admin/events' $ownerSession @{
-    name = "UAT Attendance $suffix"
-    starts_at = $now.AddMinutes(-5).ToString('o')
-    ends_at = $now.AddHours(1).ToString('o')
-    count_for_streak = $true
-    status = 'active'
-  }
+  $guildCatalog = Invoke-Api 'GET' '/api/v1/admin/guilds' $ownerSession
+  $guild = @($guildCatalog.data.items | Where-Object { $_.name -eq 'UAT Guild' }) | Select-Object -First 1
+  if ($null -eq $guild) { throw 'UAT guild master data is missing.' }
 
   $participantSession = New-Object Microsoft.PowerShell.Commands.WebRequestSession
-  $participantLogin = Invoke-Api 'POST' '/api/v1/auth/login' $participantSession @{
-    nik = $participantNik
-    pin = $participantPin
+  $participantLogin = $null
+  try {
+    $participantLogin = Invoke-Api 'POST' '/api/v1/auth/login' $participantSession @{
+      nik = $participantNik
+      pin = $participantPin
+    }
+  } catch { $participantLogin = $null }
+
+  $participant = $null
+  $participantId = $null
+  $existingParticipant = $null
+  if ($null -ne $participantLogin) {
+    $participantId = $participantLogin.data.participant.id
+    $matches = Invoke-Api 'GET' "/api/v1/admin/participants?q=$([uri]::EscapeDataString($participantNik))" $ownerSession
+    $existingParticipant = @($matches.data.items) | Select-Object -First 1
+  } else {
+    $matches = Invoke-Api 'GET' "/api/v1/admin/participants?q=$([uri]::EscapeDataString($participantNik))" $ownerSession
+    $existingParticipant = @($matches.data.items) | Select-Object -First 1
+    if ($null -ne $existingParticipant) {
+      throw 'A partial UAT participant already exists, but the supplied PIN did not authenticate it. Use the original PIN or a new synthetic NIK.'
+    }
+    $participant = Invoke-Api 'POST' '/api/v1/admin/participants' $ownerSession @{
+      nik = $participantNik
+      nickname = $participantNickname
+      pin = $participantPin
+    }
+    $participantId = $participant.data.participant.participant_id
+    $participantSession = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+    $participantLogin = Invoke-Api 'POST' '/api/v1/auth/login' $participantSession @{
+      nik = $participantNik
+      pin = $participantPin
+    }
   }
+
+  if ($null -eq $existingParticipant -or $existingParticipant.guild_id -ne $guild.id) {
+    $null = Invoke-Api 'PATCH' "/api/v1/admin/participants/$participantId" $ownerSession @{ guild_id = $guild.id }
+  }
+
   if ($participantLogin.data.participant.id -ne $participantId) { throw 'Participant login returned the wrong account.' }
+  $now = [DateTimeOffset]::Now
   $started = $now.AddMinutes(-30).ToString('o')
   $ended = $now.AddMinutes(-5).ToString('o')
   $activity = Invoke-Api 'POST' '/api/v1/activities' $participantSession @{
@@ -169,12 +190,17 @@ unset username password username_b64 password_b64
   if ($me.data.stats.total_xp -le 0) { throw 'XP balance verification failed.' }
   $quests = Invoke-Api 'GET' '/api/v1/quests' $participantSession
   $claimable = @($quests.data.quests | Where-Object { $_.claimable }) | Select-Object -First 1
-  if ($null -eq $claimable) { throw 'Quest progress/claim verification failed.' }
-  $claim = Invoke-Api 'POST' "/api/v1/quests/$($claimable.id)/claim" $participantSession
+  if ($null -eq $claimable) {
+    $claimedQuest = @($quests.data.quests | Where-Object { $_.claimed }) | Select-Object -First 1
+    if ($null -eq $claimedQuest) { throw 'Quest progress/claim verification failed.' }
+    $claim = @{ data = @{ status = 'ALREADY_CLAIMED'; xp_awarded = 0 } }
+  } else {
+    $claim = Invoke-Api 'POST' "/api/v1/quests/$($claimable.id)/claim" $participantSession
+  }
   if ($claim.data.status -notin @('CLAIMED', 'ALREADY_CLAIMED')) { throw 'Quest reward verification failed.' }
   $guildView = Invoke-Api 'GET' '/api/v1/guild' $participantSession
   if ($guildView.data.guild.name -ne $guild.data.name) { throw 'Guild verification failed.' }
-  $attendance = Invoke-Api 'POST' '/api/v1/attendance/check-in' $participantSession @{ qr_token = $event.data.qr_token }
+  $attendance = Invoke-Api 'POST' '/api/v1/attendance/check-in' $participantSession @{ qr_token = 'ORA-UAT-ATTENDANCE-QR-001' }
   if ($attendance.data.status -notin @('SUCCESS', 'ALREADY_CHECKED_IN')) { throw 'Attendance verification failed.' }
 
   $bulkNik = "UAT-BULK-$suffix"
@@ -205,8 +231,10 @@ finally {
   $remoteFile = $null
   $remoteTemp = $null
   $remoteNonce = $null
+  $masterScript = $null
+  $masterScriptB64 = $null
   $ownerUsername = $null
   $ownerPassword = $null
   $participantPin = $null
-  Remove-Variable remoteEnv, ownerUsername, ownerPassword, participantPin -ErrorAction SilentlyContinue
+  Remove-Variable remoteEnv, remoteScript, remoteScriptB64, masterScript, masterScriptB64, ownerUsername, ownerPassword, participantPin -ErrorAction SilentlyContinue
 }
