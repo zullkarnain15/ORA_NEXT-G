@@ -1,0 +1,905 @@
+from __future__ import annotations
+
+from collections import defaultdict
+from datetime import UTC, date, datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal
+from threading import Lock
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from .models import (
+    Activity,
+    ActivityGPSPoint,
+    AttendanceRecord,
+    AttendanceRewardRule,
+    Division,
+    Event,
+    Guild,
+    Level,
+    Participant,
+    ParticipantCredential,
+    ParticipantMembership,
+    Quest,
+    QuestClaim,
+    RewardTransaction,
+    StreakFact,
+    XPBalance,
+    XPLedger,
+)
+from .security import hash_qr_token, hash_session_token, new_session_token, verify_pin
+
+JAKARTA = ZoneInfo("Asia/Jakarta")
+DEFAULT_XP_PER_KM = Decimal("10")
+MIN_DISTANCE_VALID_RUN_KM = Decimal("1.0")
+
+
+class DomainError(Exception):
+    def __init__(self, code: str, message: str, status_code: int = 400, fields=None):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.status_code = status_code
+        self.fields = fields
+
+
+class LoginRateLimiter:
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._attempts: dict[str, list[datetime]] = defaultdict(list)
+
+    def allowed(self, key: str, now: datetime, limit: int, window_seconds: int) -> bool:
+        cutoff = now - timedelta(seconds=window_seconds)
+        with self._lock:
+            values = [value for value in self._attempts[key] if value > cutoff]
+            self._attempts[key] = values
+            if len(values) >= limit:
+                return False
+            values.append(now)
+            return True
+
+    def clear(self, key: str) -> None:
+        with self._lock:
+            self._attempts.pop(key, None)
+
+
+login_rate_limiter = LoginRateLimiter()
+
+
+def utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def normalize_nik(value: str) -> str:
+    nik = value.strip()
+    if not nik or len(nik) > 64 or any(char.isspace() for char in nik):
+        raise DomainError("INVALID_CREDENTIALS", "NIK atau PIN tidak valid.")
+    return nik
+
+
+def normalize_nickname(value: str) -> str:
+    nickname = value.strip().upper()
+    if not nickname or len(nickname) > 8 or not nickname.isalnum():
+        raise DomainError("INVALID_NICKNAME", "Nickname hanya boleh berisi maksimal 8 huruf/angka.")
+    return nickname
+
+
+def _active_level(session: Session, total_xp: int) -> Level:
+    levels = session.scalars(
+        select(Level).where(Level.active.is_(True)).order_by(Level.required_total_xp)
+    ).all()
+    if not levels:
+        raise DomainError("LEVEL_CONFIG_EMPTY", "Level configuration is empty.", 500)
+    current = levels[0]
+    for level in levels:
+        if level.required_total_xp <= total_xp:
+            current = level
+    return current
+
+
+def level_payload(session: Session, total_xp: int) -> dict:
+    levels = session.scalars(
+        select(Level).where(Level.active.is_(True)).order_by(Level.required_total_xp)
+    ).all()
+    if not levels:
+        raise DomainError("LEVEL_CONFIG_EMPTY", "Level configuration is empty.", 500)
+    current = levels[0]
+    for level in levels:
+        if level.required_total_xp <= total_xp:
+            current = level
+    next_level = next((level for level in levels if level.required_total_xp > total_xp), None)
+    return {
+        "current_level": current.level,
+        "current_level_name": current.name,
+        "next_level_xp": next_level.required_total_xp if next_level else None,
+    }
+
+
+def activity_xp(
+    distance_km: Decimal | float, status: str, xp_per_km: Decimal = DEFAULT_XP_PER_KM
+) -> int:
+    if status.upper() != "COMPLETED" or distance_km <= 0 or xp_per_km < 0:
+        return 0
+    return int(
+        (Decimal(str(distance_km)) * xp_per_km).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    )
+
+
+def local_date(value: datetime) -> date:
+    return value.astimezone(JAKARTA).date()
+
+
+def period_key(quest: Quest, now: datetime | None = None) -> str:
+    if quest.starts_at and quest.ends_at:
+        starts = quest.starts_at.date().isoformat()
+        ends = quest.ends_at.date().isoformat()
+        return f"{quest.period_type}:{starts}:{ends}"
+    current = (now or utc_now()).astimezone(JAKARTA)
+    period = quest.period_type.lower()
+    if period == "weekly":
+        iso = current.isocalendar()
+        return f"weekly:{iso.year}-W{iso.week:02d}"
+    if period == "monthly":
+        return f"monthly:{current.year:04d}-{current.month:02d}"
+    return f"daily:{current.date().isoformat()}"
+
+
+def in_quest_period(value: datetime, quest: Quest) -> bool:
+    return (quest.starts_at is None or value >= quest.starts_at) and (
+        quest.ends_at is None or value <= quest.ends_at
+    )
+
+
+def participant_context(session: Session, participant: Participant) -> dict:
+    membership = session.scalars(
+        select(ParticipantMembership)
+        .where(
+            ParticipantMembership.participant_id == participant.id,
+            ParticipantMembership.current.is_(True),
+        )
+        .order_by(ParticipantMembership.valid_from.desc())
+    ).first()
+    guild = session.get(Guild, membership.guild_id) if membership else None
+    division = session.get(Division, membership.division_id) if membership else None
+    return {
+        "id": str(participant.public_id),
+        "nik": participant.nik,
+        "nickname": participant.nickname,
+        "status": participant.status.upper(),
+        "division": division.name if division else None,
+        "guild": guild.display_name or guild.name if guild else None,
+    }
+
+
+def stats_payload(session: Session, participant: Participant) -> dict:
+    balance = session.get(XPBalance, participant.id)
+    total_xp = balance.total_xp if balance else 0
+    activity_count, distance, duration = session.execute(
+        select(
+            func.count(Activity.id),
+            func.coalesce(func.sum(Activity.distance_km), 0),
+            func.coalesce(func.sum(Activity.duration_seconds), 0),
+        ).where(Activity.participant_id == participant.id, Activity.status == "accepted")
+    ).one()
+    level = level_payload(session, total_xp)
+    return {
+        "total_xp": total_xp,
+        "current_level": level["current_level"],
+        "current_level_name": level["current_level_name"],
+        "next_level_xp": level["next_level_xp"],
+        "total_activities": int(activity_count or 0),
+        "total_distance_km": float(distance or 0),
+        "total_duration_seconds": int(duration or 0),
+    }
+
+
+def login(
+    session: Session,
+    nik_value: str,
+    pin: str,
+    client_key: str,
+    now: datetime,
+    limit: int,
+    window: int,
+    ttl_seconds: int = 30 * 24 * 60 * 60,
+) -> tuple[Participant, str]:
+    nik = normalize_nik(nik_value)
+    if not pin.isdigit() or len(pin) != 4:
+        raise DomainError("INVALID_CREDENTIALS", "NIK atau PIN tidak valid.", 401)
+    if not login_rate_limiter.allowed(client_key, now, limit, window):
+        raise DomainError("RATE_LIMITED", "Terlalu banyak percobaan login. Coba lagi nanti.", 429)
+    participant = session.scalar(select(Participant).where(Participant.nik == nik))
+    credential = (
+        session.scalar(
+            select(ParticipantCredential).where(
+                ParticipantCredential.participant_id == participant.id
+            )
+        )
+        if participant
+        else None
+    )
+    if not participant or not credential or not verify_pin(pin, credential.credential_hash):
+        raise DomainError("INVALID_CREDENTIALS", "NIK atau PIN tidak valid.", 401)
+    if participant.status.lower() != "active":
+        raise DomainError("ACCOUNT_INACTIVE", "Akun ORA tidak aktif.", 403)
+    login_rate_limiter.clear(client_key)
+    token = new_session_token()
+    from .models import ParticipantSession
+
+    session.add(
+        ParticipantSession(
+            participant_id=participant.id,
+            token_hash=hash_session_token(token),
+            issued_at=now,
+            expires_at=now + timedelta(seconds=ttl_seconds),
+        )
+    )
+    session.commit()
+    return participant, token
+
+
+def current_participant(session: Session, token: str | None) -> Participant:
+    if not token:
+        raise DomainError("UNAUTHORIZED", "Session token wajib diisi.", 401)
+    from .models import ParticipantSession
+
+    record = session.scalar(
+        select(ParticipantSession).where(ParticipantSession.token_hash == hash_session_token(token))
+    )
+    if not record or record.revoked_at or record.expires_at <= utc_now():
+        raise DomainError("SESSION_EXPIRED", "Sesi telah berakhir. Silakan login kembali.", 401)
+    participant = session.get(Participant, record.participant_id)
+    if not participant or participant.status.lower() != "active":
+        raise DomainError("ACCOUNT_INACTIVE", "Akun ORA tidak aktif.", 403)
+    return participant
+
+
+def logout(session: Session, token: str | None) -> None:
+    if token:
+        from .models import ParticipantSession
+
+        record = session.scalar(
+            select(ParticipantSession).where(
+                ParticipantSession.token_hash == hash_session_token(token)
+            )
+        )
+        if record and not record.revoked_at:
+            record.revoked_at = utc_now()
+            session.commit()
+
+
+def update_nickname(session: Session, participant: Participant, raw: str) -> Participant:
+    nickname = normalize_nickname(raw)
+    existing = session.scalar(
+        select(Participant).where(
+            func.lower(Participant.nickname) == nickname.lower(), Participant.id != participant.id
+        )
+    )
+    if existing:
+        raise DomainError("NICKNAME_TAKEN", "Nickname sudah digunakan participant lain.", 409)
+    participant.nickname = nickname
+    session.commit()
+    return participant
+
+
+def _ensure_balance(session: Session, participant_id) -> XPBalance:
+    balance = session.scalar(
+        select(XPBalance).where(XPBalance.participant_id == participant_id).with_for_update()
+    )
+    if balance is None:
+        balance = XPBalance(participant_id=participant_id, total_xp=0, current_level=1)
+        session.add(balance)
+        session.flush()
+    return balance
+
+
+def _grant_xp(
+    session: Session,
+    participant: Participant,
+    xp: int,
+    source_entity: str,
+    source_id: str,
+    business_key: str,
+    reward_type: str,
+    occurred_at: datetime,
+    metadata: dict | None = None,
+) -> None:
+    if xp < 0:
+        raise DomainError("INVALID_REWARD", "XP reward cannot be negative.", 500)
+    session.add(
+        XPLedger(
+            participant_id=participant.id,
+            entry_type=reward_type,
+            source_entity=source_entity,
+            source_id=source_id,
+            business_key=business_key,
+            xp_delta=xp,
+            rule_version="legacy-parity-v1",
+            occurred_at=occurred_at,
+            created_by="ora-next-g",
+            metadata_json=metadata,
+        )
+    )
+    session.add(
+        RewardTransaction(
+            participant_id=participant.id,
+            business_key=f"reward:{business_key}",
+            source_entity=source_entity,
+            source_id=source_id,
+            reward_type=reward_type,
+            xp_delta=xp,
+            occurred_at=occurred_at,
+            created_by="ora-next-g",
+            metadata_json=metadata,
+        )
+    )
+    balance = _ensure_balance(session, participant.id)
+    balance.total_xp += xp
+    balance.current_level = _active_level(session, balance.total_xp).level
+    balance.recalculated_at = utc_now()
+
+
+def submit_activity(session: Session, participant: Participant, payload: dict) -> dict:
+    activity_id = str(payload.get("activity_id", "")).strip()
+    idempotency_key = str(payload.get("idempotency_key", "")).strip()
+    if not activity_id or not idempotency_key:
+        raise DomainError("MISSING_ACTIVITY_ID", "activity_id dan idempotency_key wajib diisi.")
+    source_system = str(payload.get("source_system", "manual")).strip().lower()
+    if source_system == "strava_sync":
+        raise DomainError(
+            "STRAVA_SYNC_NOT_ACTIVE", "STRAVA_SYNC delivery is not active in Sprint 4–7.", 409
+        )
+    if source_system not in {"manual", "gps", "offline"}:
+        raise DomainError(
+            "UNSUPPORTED_ACTIVITY_SOURCE", "Supported sources are manual, gps, and offline."
+        )
+    started_at = payload.get("started_at")
+    ended_at = payload.get("ended_at")
+    if (
+        not isinstance(started_at, datetime)
+        or not isinstance(ended_at, datetime)
+        or ended_at < started_at
+    ):
+        raise DomainError("INVALID_ACTIVITY_TIME", "Activity start/end time is invalid.")
+    duration = int(payload.get("duration_seconds", 0))
+    distance = Decimal(str(payload.get("distance_km", 0)))
+    if duration <= 0 or distance <= 0:
+        raise DomainError(
+            "INVALID_ACTIVITY_MEASURE", "Duration and distance must be greater than zero."
+        )
+    existing = session.scalar(
+        select(Activity).where(
+            or_(
+                Activity.idempotency_key == idempotency_key,
+                and_(
+                    Activity.participant_id == participant.id,
+                    Activity.source_system == source_system,
+                    Activity.source_activity_id == activity_id,
+                ),
+            )
+        )
+    )
+    if existing:
+        return {"status": "DUPLICATE", "activity_id": str(existing.id), "xp_awarded": 0}
+    activity = Activity(
+        participant_id=participant.id,
+        source_system=source_system,
+        source_activity_id=activity_id,
+        idempotency_key=idempotency_key,
+        started_at=started_at,
+        ended_at=ended_at,
+        duration_seconds=duration,
+        distance_km=distance,
+        avg_pace_seconds_per_km=(Decimal(duration) / distance if distance else None),
+        status="accepted",
+        device_time=payload.get("device_time"),
+        source_url=payload.get("source_url"),
+    )
+    session.add(activity)
+    session.flush()
+    for point in payload.get("gps_points", []) or []:
+        session.add(ActivityGPSPoint(activity_id=activity.id, **point))
+    xp = activity_xp(distance, "COMPLETED")
+    _grant_xp(
+        session,
+        participant,
+        xp,
+        "activity",
+        str(activity.id),
+        f"activity:{activity.id}",
+        "activity",
+        ended_at,
+    )
+    streak_day = local_date(ended_at)
+    if not session.scalar(
+        select(StreakFact).where(
+            StreakFact.participant_id == participant.id,
+            StreakFact.streak_type == "activity",
+            StreakFact.date_key == streak_day,
+        )
+    ):
+        session.add(
+            StreakFact(
+                participant_id=participant.id,
+                streak_type="activity",
+                date_key=streak_day,
+                count=1,
+                source_entity="activity",
+                source_id=str(activity.id),
+            )
+        )
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        existing = session.scalar(
+            select(Activity).where(Activity.idempotency_key == idempotency_key)
+        )
+        if existing:
+            return {"status": "DUPLICATE", "activity_id": str(existing.id), "xp_awarded": 0}
+        raise
+    return {"status": "SAVED", "activity_id": str(activity.id), "xp_awarded": xp}
+
+
+def activity_payload(activity: Activity) -> dict:
+    return {
+        "id": str(activity.id),
+        "activity_id": activity.source_activity_id,
+        "source_system": activity.source_system,
+        "started_at": activity.started_at.isoformat(),
+        "ended_at": activity.ended_at.isoformat() if activity.ended_at else None,
+        "duration_seconds": activity.duration_seconds,
+        "distance_km": float(activity.distance_km),
+        "avg_pace_seconds_per_km": float(activity.avg_pace_seconds_per_km)
+        if activity.avg_pace_seconds_per_km
+        else None,
+        "status": activity.status,
+        "source_url": activity.source_url,
+    }
+
+
+def activity_history(session: Session, participant: Participant, limit: int, offset: int) -> dict:
+    limit = min(max(limit, 1), 100)
+    offset = max(offset, 0)
+    query = (
+        select(Activity)
+        .where(Activity.participant_id == participant.id)
+        .order_by(Activity.started_at.desc())
+    )
+    rows = session.scalars(query.offset(offset).limit(limit)).all()
+    total = (
+        session.scalar(
+            select(func.count(Activity.id)).where(Activity.participant_id == participant.id)
+        )
+        or 0
+    )
+    return {
+        "activities": [activity_payload(row) for row in rows],
+        "total": int(total),
+        "limit": limit,
+        "offset": offset,
+    }
+
+
+def _participant_activities(session: Session, participant_id) -> list[Activity]:
+    return session.scalars(
+        select(Activity).where(
+            Activity.participant_id == participant_id, Activity.status == "accepted"
+        )
+    ).all()
+
+
+def _attendance_records(session: Session, participant_id) -> list[AttendanceRecord]:
+    return session.scalars(
+        select(AttendanceRecord).where(
+            AttendanceRecord.participant_id == participant_id,
+            AttendanceRecord.validation_status == "valid",
+        )
+    ).all()
+
+
+def _attendance_streak(records: list[AttendanceRecord], events: dict) -> int:
+    current = longest = 0
+    for record in sorted(records, key=lambda item: events[item.event_id].starts_at):
+        if not events[record.event_id].count_for_streak:
+            continue
+        current += 1
+        longest = max(longest, current)
+    return longest
+
+
+def _quest_progress(session: Session, participant: Participant, quest: Quest) -> dict:
+    activities = [
+        item
+        for item in _participant_activities(session, participant.id)
+        if in_quest_period(item.ended_at or item.started_at, quest)
+    ]
+    records = _attendance_records(session, participant.id)
+    event_map = {
+        event.id: event
+        for event in session.scalars(
+            select(Event).where(Event.id.in_([record.event_id for record in records]))
+        ).all()
+    }
+    records = [
+        record
+        for record in records
+        if record.event_id in event_map
+        and in_quest_period(event_map[record.event_id].starts_at, quest)
+    ]
+    kind = quest.quest_type.upper()
+    if kind in {"DISTANCE", "TOTAL_DISTANCE"}:
+        progress = sum((item.distance_km for item in activities), Decimal("0"))
+    elif kind in {"RUN_COUNT", "ACTIVITIES", "COUNT"}:
+        progress = Decimal(len(activities))
+    elif kind == "TOTAL_RUNS":
+        progress = Decimal(
+            sum(item.distance_km >= MIN_DISTANCE_VALID_RUN_KM for item in activities)
+        )
+    elif kind == "RUN_DAYS":
+        progress = Decimal(
+            len({local_date(item.ended_at or item.started_at) for item in activities})
+        )
+    elif kind == "SINGLE_RUN":
+        progress = max((item.distance_km for item in activities), default=Decimal("0"))
+    elif kind == "DURATION":
+        progress = Decimal(sum(item.duration_seconds for item in activities))
+    elif kind == "XP":
+        progress = Decimal(sum(activity_xp(item.distance_km, "COMPLETED") for item in activities))
+    elif kind == "STREAK":
+        dates = sorted({local_date(item.ended_at or item.started_at) for item in activities})
+        longest = current = 0
+        previous = None
+        for day in dates:
+            current = current + 1 if previous and day == previous + timedelta(days=1) else 1
+            longest = max(longest, current)
+            previous = day
+        progress = Decimal(longest)
+    elif kind == "ATTENDANCE":
+        if quest.unit.upper() == "STREAK":
+            progress = Decimal(_attendance_streak(records, event_map))
+        else:
+            progress = Decimal(
+                len(
+                    {
+                        str(record.event_id)
+                        for record in records
+                        if event_map[record.event_id].count_for_streak
+                    }
+                )
+            )
+    elif kind == "GUILD_DISTANCE":
+        progress = Decimal("0")
+    else:
+        raise DomainError("QUEST_TYPE_UNSUPPORTED", "Quest type is not supported.")
+    progress = Decimal(progress).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+    target = Decimal(str(quest.target_value))
+    completed = target > 0 and progress >= target
+    claim_key = period_key(quest)
+    claim = session.scalar(
+        select(QuestClaim).where(
+            QuestClaim.participant_id == participant.id,
+            QuestClaim.quest_id == quest.id,
+            QuestClaim.period_key == claim_key,
+        )
+    )
+    return {
+        "id": str(quest.id),
+        "name": quest.name,
+        "quest_type": quest.quest_type,
+        "target_value": float(target),
+        "unit": quest.unit,
+        "reward_xp": quest.reward_xp,
+        "period_type": quest.period_type,
+        "starts_at": quest.starts_at.isoformat() if quest.starts_at else None,
+        "ends_at": quest.ends_at.isoformat() if quest.ends_at else None,
+        "progress": float(progress),
+        "progress_percent": min(100, float(progress / target * 100)) if target > 0 else 0,
+        "completed": completed,
+        "claimed": claim is not None,
+        "claim_id": str(claim.id) if claim else None,
+        "claimable": completed and claim is None and kind != "GUILD_DISTANCE",
+        "claim_blocked_reason": "GUILD_REWARD_NOT_READY" if kind == "GUILD_DISTANCE" else None,
+    }
+
+
+def quest_progress(session: Session, participant: Participant) -> list[dict]:
+    now = utc_now()
+    quests = session.scalars(select(Quest).where(Quest.active.is_(True))).all()
+    return [
+        _quest_progress(session, participant, quest)
+        for quest in quests
+        if (quest.starts_at is None or quest.starts_at <= now)
+        and (quest.ends_at is None or quest.ends_at >= now)
+    ]
+
+
+def claim_quest(session: Session, participant: Participant, quest_id: str) -> dict:
+    quest = session.get(Quest, quest_id)
+    if not quest or not quest.active:
+        raise DomainError("QUEST_NOT_ACTIVE", "Quest tidak ditemukan atau sudah tidak aktif.")
+    progress = _quest_progress(session, participant, quest)
+    if progress["claimed"]:
+        return {"status": "ALREADY_CLAIMED", "claim_id": progress["claim_id"], "xp_awarded": 0}
+    if not progress["completed"] or not progress["claimable"]:
+        raise DomainError("QUEST_NOT_COMPLETED", "Quest belum selesai.")
+    key = period_key(quest)
+    claim = QuestClaim(
+        participant_id=participant.id,
+        quest_id=quest.id,
+        period_key=key,
+        reward_xp=quest.reward_xp,
+        status="claimed",
+    )
+    session.add(claim)
+    session.flush()
+    _grant_xp(
+        session,
+        participant,
+        quest.reward_xp,
+        "quest",
+        str(quest.id),
+        f"quest:{quest.id}:{key}",
+        "quest",
+        utc_now(),
+    )
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        existing = session.scalar(
+            select(QuestClaim).where(
+                QuestClaim.participant_id == participant.id,
+                QuestClaim.quest_id == quest.id,
+                QuestClaim.period_key == key,
+            )
+        )
+        if existing:
+            return {"status": "ALREADY_CLAIMED", "claim_id": str(existing.id), "xp_awarded": 0}
+        raise
+    return {"status": "CLAIMED", "claim_id": str(claim.id), "xp_awarded": quest.reward_xp}
+
+
+def check_in(session: Session, participant: Participant, qr_token: str) -> dict:
+    if not qr_token.strip():
+        raise DomainError("INVALID_QR", "QR token is required.")
+    event = session.scalar(
+        select(Event).where(Event.qr_token_hash == hash_qr_token(qr_token.strip()))
+    )
+    if not event:
+        return {"status": "INVALID_QR"}
+    now = utc_now()
+    if event.status.upper() != "ACTIVE":
+        return {"status": "EVENT_INACTIVE", "event_id": str(event.id)}
+    if now < event.starts_at:
+        return {"status": "EVENT_NOT_STARTED", "event_id": str(event.id)}
+    if now > event.ends_at:
+        return {"status": "EVENT_CLOSED", "event_id": str(event.id)}
+    existing = session.scalar(
+        select(AttendanceRecord).where(
+            AttendanceRecord.event_id == event.id, AttendanceRecord.participant_id == participant.id
+        )
+    )
+    if existing:
+        return {
+            "status": "ALREADY_CHECKED_IN",
+            "event_id": str(event.id),
+            "attendance_id": str(existing.id),
+            "xp_awarded": 0,
+        }
+    prior_events = session.execute(
+        select(Event, AttendanceRecord)
+        .join(AttendanceRecord, AttendanceRecord.event_id == Event.id)
+        .where(
+            AttendanceRecord.participant_id == participant.id,
+            AttendanceRecord.validation_status == "valid",
+            Event.count_for_streak.is_(True),
+            func.upper(Event.status).in_(["ACTIVE", "COMPLETED"]),
+            Event.starts_at < event.starts_at,
+        )
+        .order_by(Event.starts_at.desc())
+    ).all()
+    streak = 1
+    expected = event.starts_at
+    for prior_event, _ in prior_events:
+        if prior_event.starts_at < expected:
+            streak += 1
+            expected = prior_event.starts_at
+        else:
+            break
+    rules = session.scalars(
+        select(AttendanceRewardRule).where(
+            func.lower(AttendanceRewardRule.status) == "active",
+            or_(AttendanceRewardRule.event_id.is_(None), AttendanceRewardRule.event_id == event.id),
+        )
+    ).all()
+    base_rules = [
+        rule for rule in rules if rule.reward_type.upper() == "BASE" and rule.milestone == 1
+    ]
+    if len(base_rules) != 1:
+        raise DomainError(
+            "CONFIG_ERROR", "Exactly one active base attendance reward is required.", 500
+        )
+    base_xp = base_rules[0].xp_delta
+    bonus = next(
+        (
+            rule.xp_delta
+            for rule in rules
+            if rule.reward_type.upper() == "STREAK" and rule.milestone == streak
+        ),
+        0,
+    )
+    total = base_xp + bonus
+    record = AttendanceRecord(
+        event_id=event.id,
+        participant_id=participant.id,
+        checked_in_at=now,
+        validation_status="valid",
+    )
+    session.add(record)
+    session.flush()
+    session.add(
+        StreakFact(
+            participant_id=participant.id,
+            streak_type="attendance",
+            date_key=local_date(event.starts_at),
+            count=streak,
+            source_entity="event",
+            source_id=str(event.id),
+        )
+    )
+    _grant_xp(
+        session,
+        participant,
+        total,
+        "attendance",
+        str(event.id),
+        f"attendance:{event.id}",
+        "attendance",
+        now,
+        {"base_xp": base_xp, "streak_count": streak, "streak_bonus_xp": bonus},
+    )
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        existing = session.scalar(
+            select(AttendanceRecord).where(
+                AttendanceRecord.event_id == event.id,
+                AttendanceRecord.participant_id == participant.id,
+            )
+        )
+        if existing:
+            return {
+                "status": "ALREADY_CHECKED_IN",
+                "event_id": str(event.id),
+                "attendance_id": str(existing.id),
+                "xp_awarded": 0,
+            }
+        raise
+    return {
+        "status": "SUCCESS",
+        "event_id": str(event.id),
+        "event_name": event.name,
+        "attendance_id": str(record.id),
+        "streak_count": streak,
+        "base_xp": base_xp,
+        "streak_bonus_xp": bonus,
+        "xp_awarded": total,
+    }
+
+
+def _roster(session: Session) -> list[dict]:
+    participants = session.scalars(
+        select(Participant).where(func.lower(Participant.status) == "active")
+    ).all()
+    result = []
+    for participant in participants:
+        membership = session.scalars(
+            select(ParticipantMembership)
+            .where(
+                ParticipantMembership.participant_id == participant.id,
+                ParticipantMembership.current.is_(True),
+            )
+            .order_by(ParticipantMembership.valid_from.desc())
+        ).first()
+        guild = session.get(Guild, membership.guild_id) if membership else None
+        stats = stats_payload(session, participant)
+        result.append(
+            {"participant": participant, "guild": guild, "stats": stats, "membership": membership}
+        )
+    return result
+
+
+def leaderboard(session: Session, participant: Participant, scope: str, metric: str) -> dict:
+    scope = scope.upper()
+    metric = metric.upper()
+    if scope not in {"GLOBAL", "GUILD"} or metric not in {
+        "TOTAL_XP",
+        "TOTAL_DISTANCE",
+        "TOTAL_ACTIVITIES",
+    }:
+        raise DomainError("INVALID_LEADERBOARD", "Leaderboard scope or metric is not supported.")
+    current_membership = session.scalars(
+        select(ParticipantMembership).where(
+            ParticipantMembership.participant_id == participant.id,
+            ParticipantMembership.current.is_(True),
+        )
+    ).first()
+    guild_id = current_membership.guild_id if current_membership else None
+    roster = [
+        item
+        for item in _roster(session)
+        if scope == "GLOBAL"
+        or (guild_id and item["membership"] and item["membership"].guild_id == guild_id)
+    ]
+    key = {
+        "TOTAL_XP": "total_xp",
+        "TOTAL_DISTANCE": "total_distance_km",
+        "TOTAL_ACTIVITIES": "total_activities",
+    }[metric]
+    roster.sort(
+        key=lambda item: (
+            -item["stats"][key],
+            (item["participant"].nickname or ""),
+            item["participant"].nik,
+        )
+    )
+    entries = [
+        {
+            "rank": index + 1,
+            "nickname": item["participant"].nickname or item["participant"].nik,
+            "nik": item["participant"].nik,
+            "division": item["guild"].display_name if item["guild"] else None,
+            "total_xp": item["stats"]["total_xp"],
+            "total_distance_km": item["stats"]["total_distance_km"],
+            "total_activities": item["stats"]["total_activities"],
+            "current_level": item["stats"]["current_level"],
+        }
+        for index, item in enumerate(roster)
+    ]
+    current = next((entry for entry in entries if entry["nik"] == participant.nik), None)
+    return {
+        "scope": scope,
+        "metric": metric,
+        "entries": entries[:50],
+        "current_user_rank": current["rank"] if current else None,
+    }
+
+
+def guild_summary(session: Session, participant: Participant) -> dict:
+    membership = session.scalars(
+        select(ParticipantMembership).where(
+            ParticipantMembership.participant_id == participant.id,
+            ParticipantMembership.current.is_(True),
+        )
+    ).first()
+    if not membership:
+        return {"status": "NO_GUILD", "guild": None, "members": []}
+    guild = session.get(Guild, membership.guild_id)
+    members = [
+        item
+        for item in _roster(session)
+        if item["membership"] and item["membership"].guild_id == membership.guild_id
+    ]
+    return {
+        "status": "ACTIVE",
+        "guild": {
+            "id": str(guild.id),
+            "name": guild.display_name or guild.name,
+            "member_count": len(members),
+            "total_xp": sum(item["stats"]["total_xp"] for item in members),
+            "total_distance_km": sum(item["stats"]["total_distance_km"] for item in members),
+            "total_activities": sum(item["stats"]["total_activities"] for item in members),
+        },
+        "members": [
+            {
+                "nickname": item["participant"].nickname or item["participant"].nik,
+                "total_xp": item["stats"]["total_xp"],
+                "current_level": item["stats"]["current_level"],
+            }
+            for item in members
+        ],
+    }

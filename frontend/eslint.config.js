@@ -4,7 +4,7 @@ import tseslint from '@typescript-eslint/eslint-plugin';
 import tsParser from '@typescript-eslint/parser';
 
 export default [
-  { ignores: ['dist', 'node_modules'] },
+  { ignores: ['dist', 'node_modules', 'test-results'] },
   js.configs.recommended,
   {
     files: ['**/*.{ts,tsx}'],
@@ -26,6 +26,10 @@ export default [
         caches: 'readonly',
         HTMLDivElement: 'readonly',
         HTMLElement: 'readonly',
+        HTMLFormElement: 'readonly',
+        HTMLParagraphElement: 'readonly',
+        RequestInit: 'readonly',
+        crypto: 'readonly',
       },
       parserOptions: { ecmaFeatures: { jsx: true }, sourceType: 'module' },
     },

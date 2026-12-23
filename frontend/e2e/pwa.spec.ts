@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-test('production routes show pending states without synthetic auth or API calls', async ({
+test('production routes show the real participant login flow', async ({
   page,
 }) => {
   const apiCalls: string[] = [];
@@ -11,10 +11,9 @@ test('production routes show pending states without synthetic auth or API calls'
   });
   await page.goto('/prototype/home');
   await expect(page).toHaveURL(/\/login$/);
-  await expect(
-    page.getByText('Participant sign-in is not available yet.'),
-  ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'ENTER ORA' })).toBeDisabled();
+  await expect(page.getByRole('heading', { name: 'ENTER ORA' })).toBeVisible();
+  await expect(page.getByLabel('NIK')).toBeEnabled();
+  await expect(page.getByLabel('PIN')).toBeEnabled();
   await page.setViewportSize({ width: 375, height: 812 });
   await page.screenshot({
     path: test.info().outputPath('login-375.png'),
@@ -23,18 +22,44 @@ test('production routes show pending states without synthetic auth or API calls'
   for (const slug of ['home', 'quest', 'run', 'guild', 'profile']) {
     await page.goto(`/${slug}`);
     await expect(
-      page
-        .getByText('This feature is pending. No participant data is loaded.')
-        .first(),
+      page.getByRole('heading', { name: 'ENTER ORA' }),
     ).toBeVisible();
   }
-  expect(apiCalls).toEqual([]);
+  expect(apiCalls.some((url) => url.endsWith('/auth/me'))).toBe(true);
 });
 
 test('manifest, registration, offline shell, and responsive layout', async ({
   page,
   context,
 }) => {
+  await page.route('**/api/v1/auth/me', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        data: {
+          participant: {
+            id: 'synthetic',
+            nik: 'SYNTHETIC-PARTICIPANT-001',
+            nickname: 'RUNNER1',
+            status: 'ACTIVE',
+            division: 'Synthetic Division Alpha',
+            guild: 'Synthetic Sunrise',
+          },
+          stats: {
+            total_xp: 50,
+            current_level: 1,
+            current_level_name: 'Synthetic Novice',
+            next_level_xp: 100,
+            total_activities: 1,
+            total_distance_km: 5,
+            total_duration_seconds: 1800,
+          },
+        },
+        meta: { request_id: 'pwa-test' },
+      }),
+    }),
+  );
   const manifest = await context.request.get('/manifest.webmanifest');
   expect(manifest.ok()).toBe(true);
   expect((await manifest.json()).theme_color).toBe('#0E2118');
@@ -65,7 +90,7 @@ test('manifest, registration, offline shell, and responsive layout', async ({
     page.getByRole('heading', { name: 'ADVENTURER CARD' }).first(),
   ).toBeVisible();
   await expect(
-    page.getByText('Offline. Participant data is unavailable.'),
+    page.getByText('Offline. Data actions will wait for a connection.'),
   ).toBeVisible();
   await context.setOffline(false);
   await page.reload();

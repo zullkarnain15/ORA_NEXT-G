@@ -23,6 +23,16 @@ class Settings(BaseSettings):
     database_connect_timeout: int = Field(
         default=5, validation_alias="ORA_DATABASE_CONNECT_TIMEOUT", ge=1, le=60
     )
+    session_ttl_seconds: int = Field(
+        default=2592000, validation_alias="ORA_SESSION_TTL_SECONDS", ge=300, le=31536000
+    )
+    session_cookie_secure: bool = Field(default=False, validation_alias="ORA_SESSION_COOKIE_SECURE")
+    auth_rate_limit_attempts: int = Field(
+        default=5, validation_alias="ORA_AUTH_RATE_LIMIT_ATTEMPTS", ge=1, le=20
+    )
+    auth_rate_limit_window_seconds: int = Field(
+        default=60, validation_alias="ORA_AUTH_RATE_LIMIT_WINDOW_SECONDS", ge=10, le=3600
+    )
 
     model_config = SettingsConfigDict(
         env_file=(".env", ".env.local"),

@@ -1,0 +1,134 @@
+import os
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from uuid import uuid4
+
+import pytest
+from app.database import get_engine, session_factory
+from app.fixtures import seed_synthetic_data
+from app.main import app
+from app.models import Activity, AttendanceRewardRule, Event, Participant, Quest
+from app.security import hash_qr_token
+from fastapi.testclient import TestClient
+
+pytestmark = pytest.mark.integration
+
+
+@pytest.fixture(scope="module")
+def engine():
+    url = os.environ.get("ORA_TEST_DATABASE_URL") or os.environ.get("ORA_DATABASE_URL")
+    if not url:
+        pytest.fail("Set ORA_TEST_DATABASE_URL to a disposable PostgreSQL database.")
+    value = get_engine(url, pool_size=2, max_overflow=1, pool_timeout=5, connect_timeout=5)
+    with session_factory(value)() as session:
+        seed_synthetic_data(session)
+        session.commit()
+    yield value
+    value.dispose()
+    get_engine.cache_clear()
+
+
+@pytest.fixture
+def client(engine):
+    return TestClient(app)
+
+
+def login(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/auth/login",
+        json={"nik": "SYNTHETIC-PARTICIPANT-001", "pin": "1234"},
+    )
+    assert response.status_code == 200, response.text
+
+
+def test_login_profile_and_activity_are_real_and_idempotent(client, engine):
+    login(client)
+    me = client.get("/api/v1/auth/me")
+    assert me.status_code == 200
+    assert me.json()["data"]["participant"]["division"] == "Synthetic Division Alpha"
+
+    suffix = uuid4().hex
+    payload = {
+        "activity_id": f"API-ACTIVITY-{suffix}",
+        "idempotency_key": f"API-IDEM-{suffix}",
+        "source_system": "manual",
+        "started_at": "2026-12-23T06:00:00+00:00",
+        "ended_at": "2026-12-23T06:30:00+00:00",
+        "duration_seconds": 1800,
+        "distance_km": 5,
+    }
+    first = client.post("/api/v1/activities", json=payload)
+    second = client.post("/api/v1/activities", json=payload)
+    assert first.status_code == 200
+    assert first.json()["data"]["status"] == "SAVED"
+    assert second.json()["data"]["status"] == "DUPLICATE"
+    with session_factory(engine)() as session:
+        assert (
+            session.query(Activity).filter_by(idempotency_key=payload["idempotency_key"]).count()
+            == 1
+        )
+
+
+def test_quest_claim_and_attendance_cannot_pay_twice(client, engine):
+    login(client)
+    now = datetime.now(UTC)
+    suffix = uuid4().hex
+    with session_factory(engine)() as session:
+        participant = session.query(Participant).filter_by(nik="SYNTHETIC-PARTICIPANT-001").one()
+        quest = Quest(
+            legacy_id=f"API-QUEST-{suffix}",
+            name="API Synthetic Quest",
+            quest_type="distance",
+            target_value=Decimal("1.000"),
+            unit="km",
+            reward_xp=17,
+            period_type="daily",
+            starts_at=now - timedelta(hours=1),
+            ends_at=now + timedelta(hours=1),
+            active=True,
+        )
+        activity = Activity(
+            participant_id=participant.id,
+            source_system="synthetic-test",
+            source_activity_id=f"API-QUEST-ACT-{suffix}",
+            idempotency_key=f"API-QUEST-IDEM-{suffix}",
+            started_at=now - timedelta(minutes=30),
+            ended_at=now - timedelta(minutes=1),
+            duration_seconds=1800,
+            distance_km=Decimal("2.000"),
+            status="accepted",
+        )
+        session.add_all([quest, activity])
+        session.flush()
+        event = Event(
+            legacy_event_id=f"API-EVENT-{suffix}",
+            name="API Synthetic Attendance",
+            starts_at=now - timedelta(minutes=5),
+            ends_at=now + timedelta(minutes=55),
+            qr_token_hash=hash_qr_token(f"API-QR-{suffix}"),
+            status="ACTIVE",
+            count_for_streak=True,
+        )
+        session.add(event)
+        session.flush()
+        session.add(
+            AttendanceRewardRule(
+                event_id=event.id,
+                reward_type="BASE",
+                milestone=1,
+                xp_delta=11,
+                status="active",
+            )
+        )
+        session.commit()
+        quest_id = str(quest.id)
+        qr = f"API-QR-{suffix}"
+
+    claims = [client.post(f"/api/v1/quests/{quest_id}/claim") for _ in range(2)]
+    assert claims[0].json()["data"]["status"] == "CLAIMED"
+    assert claims[1].json()["data"]["status"] == "ALREADY_CLAIMED"
+    attendance = [
+        client.post("/api/v1/attendance/check-in", json={"qr_token": qr}) for _ in range(2)
+    ]
+    assert attendance[0].json()["data"]["status"] == "SUCCESS"
+    assert attendance[1].json()["data"]["status"] == "ALREADY_CHECKED_IN"

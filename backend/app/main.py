@@ -12,6 +12,7 @@ from .config import get_settings
 from .database import database_status
 from .logging_config import configure_logging
 from .schemas import ErrorResponse, Meta, SuccessResponse
+from .services import DomainError
 
 settings = get_settings()
 started_at = monotonic()
@@ -82,6 +83,14 @@ async def http_error_handler(request: Request, exc: StarletteHTTPException):
     )
 
 
+@app.exception_handler(DomainError)
+async def domain_error_handler(request: Request, exc: DomainError):
+    return JSONResponse(
+        status_code=exc.status_code,
+        content=error_envelope(request, exc.code, exc.message, exc.fields),
+    )
+
+
 @app.exception_handler(Exception)
 async def unhandled_error_handler(request: Request, exc: Exception):
     logger.exception("unhandled_request_error", extra={"request_id": request_id(request)})
@@ -130,3 +139,8 @@ async def readiness(request: Request):
 @app.get("/api/v1/version", response_model=SuccessResponse, tags=["system"])
 async def version(request: Request):
     return envelope(request, {"name": settings.app_name, "version": settings.app_version})
+
+
+from .routes import router  # noqa: E402
+
+app.include_router(router)

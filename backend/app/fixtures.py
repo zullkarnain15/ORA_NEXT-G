@@ -17,6 +17,7 @@ from .models import (
     Guild,
     Level,
     Participant,
+    ParticipantCredential,
     ParticipantMembership,
     Quest,
     QuestClaim,
@@ -24,6 +25,7 @@ from .models import (
     XPBalance,
     XPLedger,
 )
+from .security import hash_pin
 
 SYNTHETIC_NAMESPACE = UUID("5f1e9cc7-4cfb-45e3-bb4b-4df99a32f9a0")
 SYNTHETIC_TIMESTAMP = datetime(2026, 1, 1, 7, 0, tzinfo=UTC)
@@ -78,6 +80,18 @@ def seed_synthetic_data(session: Session) -> dict[str, int]:
         status="active",
     )
     session.flush()
+
+    _ensure(
+        session,
+        ParticipantCredential,
+        synthetic_id("credential-001"),
+        id=synthetic_id("credential-001"),
+        participant_id=participant.id,
+        credential_hash=hash_pin("1234"),
+        algorithm="scrypt",
+        changed_at=SYNTHETIC_TIMESTAMP,
+        created_at=SYNTHETIC_TIMESTAMP,
+    )
 
     membership = _ensure(
         session,
@@ -238,7 +252,7 @@ def seed_synthetic_data(session: Session) -> dict[str, int]:
         synthetic_id("attendance-rule-001"),
         id=synthetic_id("attendance-rule-001"),
         event_id=event.id,
-        reward_type="attendance",
+        reward_type="BASE",
         milestone=1,
         xp_delta=25,
         status="active",

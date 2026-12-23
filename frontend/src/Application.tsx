@@ -1,56 +1,64 @@
-import { useEffect, useState } from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
+import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { api } from './api';
 import { applyUpdate } from './pwa';
-import { AppShell, Asset, Logo, Panel, PixelButton, Status } from './ui/Pixel';
+import {
+  AppShell,
+  Asset,
+  LevelBadge,
+  Logo,
+  Panel,
+  PixelButton,
+  Progress,
+  Stat,
+  Status,
+} from './ui/Pixel';
+import type {
+  ActivityData,
+  GuildData,
+  LeaderboardData,
+  ParticipantData,
+  ParticipantStats,
+  QuestData,
+} from './types';
 import './prototype/prototype.css';
 
-const screen: Record<
-  string,
-  { title: string; subtitle: string; panels: [string, string][] }
-> = {
-  home: {
-    title: 'ADVENTURER CARD',
-    subtitle: 'PARTICIPANT SESSION PENDING',
-    panels: [
-      ['ADVENTURER CARD', 'you.png'],
-      ['LAST ADVENTURE', 'adventure.png'],
-      ['QUEST BOARD', 'quest.png'],
-    ],
-  },
-  quest: {
-    title: 'QUEST BOARD',
-    subtitle: 'MISSIONS UNAVAILABLE',
-    panels: [
-      ['DAILY QUEST', 'quest.png'],
-      ['CLAIM STATE', 'trophy.png'],
-    ],
-  },
-  run: {
-    title: 'RUN ADVENTURE',
-    subtitle: 'GPS TRACKING UNAVAILABLE',
-    panels: [
-      ['GPS STATUS', 'location.png'],
-      ['ADVENTURE METRICS', 'run.png'],
-    ],
-  },
-  guild: {
-    title: 'GUILD HALL',
-    subtitle: 'GUILD DIRECTORY UNAVAILABLE',
-    panels: [['MEMBERS', 'guild.png']],
-  },
-  profile: {
-    title: 'ADVENTURER PROFILE',
-    subtitle: 'PARTICIPANT SESSION PENDING',
-    panels: [
-      ['STATUS', 'level.png'],
-      ['RPG STATS', 'trophy.png'],
-      ['ADVENTURE LOG', 'adventure.png'],
-    ],
-  },
-};
+type Session = { participant: ParticipantData; stats: ParticipantStats };
+const messageOf = (error: unknown) =>
+  error instanceof Error ? error.message : 'ORA request failed.';
 
-function Login() {
+function Login({ onLogin }: { onLogin: (session: Session) => void }) {
+  const [nik, setNik] = useState('');
+  const [pin, setPin] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (error) errorRef.current?.focus();
+  }, [error]);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!nik.trim() || !/^\d{4}$/.test(pin)) {
+      setError('Masukkan NIK dan PIN 4 digit.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await api.login(nik, pin);
+      onLogin((await api.me()).data);
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <div className="prototype">
       <main className="login-page">
@@ -59,34 +67,51 @@ function Login() {
           <p className="login-brand-name">OTO RUNNERS ADVENTURE</p>
           <span className="badge">RPG - RUN PLAYING GAME</span>
           <Panel title="ENTER ORA" icon="lock.png">
-            <Status kind="empty">
-              Participant sign-in is not available yet.
-            </Status>
-            <form onSubmit={(event) => event.preventDefault()}>
-              <label>
-                NIK
-                <input
-                  name="nik"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  disabled
-                  placeholder="NIK"
-                />
-              </label>
-              <label>
-                PIN
-                <input
-                  name="pin"
-                  type="password"
-                  autoComplete="off"
-                  disabled
-                  placeholder="PIN"
-                />
-              </label>
-              <button className="pixel-button" disabled>
-                ENTER ORA
+            {error && (
+              <p
+                ref={errorRef}
+                className="status-message"
+                data-kind="error"
+                role="alert"
+                tabIndex={-1}
+              >
+                {error}
+              </p>
+            )}
+            <form onSubmit={(event) => void submit(event)} noValidate>
+              <label htmlFor="nik">NIK</label>
+              <input
+                id="nik"
+                name="nik"
+                value={nik}
+                onChange={(event) => setNik(event.target.value)}
+                autoComplete="username"
+                required
+                placeholder="NIK peserta"
+              />
+              <label htmlFor="pin">PIN</label>
+              <input
+                id="pin"
+                name="pin"
+                value={pin}
+                onChange={(event) =>
+                  setPin(event.target.value.replace(/\D/g, '').slice(0, 4))
+                }
+                type="password"
+                inputMode="numeric"
+                autoComplete="current-password"
+                pattern="[0-9]{4}"
+                maxLength={4}
+                required
+                placeholder="4 digit PIN"
+              />
+              <button className="pixel-button" type="submit" disabled={busy}>
+                {busy ? 'CHECKING...' : 'ENTER ORA'}
               </button>
             </form>
+            <p className="form-hint">
+              Local synthetic account: SYNTHETIC-PARTICIPANT-001 / 1234
+            </p>
           </Panel>
         </div>
       </main>
@@ -94,58 +119,7 @@ function Login() {
   );
 }
 
-function Connectivity() {
-  const [state, setState] = useState<'idle' | 'loading' | 'online' | 'error'>(
-    'idle',
-  );
-  const [message, setMessage] = useState('');
-  const check = async () => {
-    setState('loading');
-    try {
-      const health = await api.health();
-      setMessage(
-        health.data.status === 'ok'
-          ? 'API available; participant services pending.'
-          : 'API response requires review.',
-      );
-      setState('online');
-    } catch (error) {
-      setMessage(
-        error instanceof Error ? error.message : 'Connection unavailable.',
-      );
-      setState('error');
-    }
-  };
-  useEffect(() => {
-    if (!navigator.onLine)
-      setMessage('You are offline. The application shell remains available.');
-  }, []);
-  return (
-    <Panel title="CONNECTION" icon="location.png">
-      <Status
-        kind={
-          state === 'error'
-            ? 'error'
-            : state === 'loading'
-              ? 'loading'
-              : 'empty'
-        }
-      >
-        {state === 'idle'
-          ? message || 'Connection has not been checked.'
-          : state === 'loading'
-            ? 'Checking connection…'
-            : message}
-      </Status>
-      <PixelButton onClick={() => void check()} disabled={state === 'loading'}>
-        RETRY CONNECTION
-      </PixelButton>
-    </Panel>
-  );
-}
-
-function Page({ slug }: { slug: keyof typeof screen }) {
-  const item = screen[slug];
+function OfflineNotice() {
   const [online, setOnline] = useState(navigator.onLine);
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
@@ -156,48 +130,418 @@ function Page({ slug }: { slug: keyof typeof screen }) {
       window.removeEventListener('offline', update);
     };
   }, []);
+  return online ? null : (
+    <Status kind="offline">
+      Offline. Data actions will wait for a connection.
+    </Status>
+  );
+}
+
+function Home({ session }: { session: Session }) {
+  const { participant, stats } = session;
+  const progress = stats.next_level_xp
+    ? Math.min(100, (stats.total_xp / stats.next_level_xp) * 100)
+    : 100;
   return (
-    <AppShell slug={slug} prefix="">
+    <>
       <header>
-        <h1>{item.title}</h1>
-        <p>{item.subtitle}</p>
+        <h1>ADVENTURER CARD</h1>
+        <p>YOUR ORA JOURNEY</p>
       </header>
-      {slug === 'home' && (
-        <div className="greeting">
-          <div>
-            <p className="eyebrow">WELCOME BACK</p>
-            <h1>ADVENTURER CARD</h1>
-            <p>Participant data unavailable</p>
-          </div>
-          <Asset name="awan.png" alt="Original Awan mascot" size={82} />
+      <div className="greeting">
+        <div>
+          <p className="eyebrow">WELCOME BACK</p>
+          <h1>{participant.nickname || participant.nik}</h1>
+          <p>{participant.guild || 'Guild pending'}</p>
         </div>
+        <Asset name="awan.png" alt="Original Awan mascot" size={82} />
+      </div>
+      <Panel title="LEVEL PROGRESS" icon="level.png">
+        <LevelBadge>
+          LEVEL {stats.current_level} · {stats.current_level_name}
+        </LevelBadge>
+        <Progress value={progress} label="Progress to next level" />
+        <p>
+          {stats.total_xp} XP
+          {stats.next_level_xp
+            ? ` / ${stats.next_level_xp} XP`
+            : ' · MAX LEVEL'}
+        </p>
+      </Panel>
+      <div className="stat-grid">
+        <Stat label="ACTIVITIES" value={String(stats.total_activities)} />
+        <Stat
+          label="DISTANCE"
+          value={`${stats.total_distance_km.toFixed(1)} KM`}
+        />
+        <Stat
+          label="TIME"
+          value={`${Math.round(stats.total_duration_seconds / 60)} MIN`}
+        />
+      </div>
+      <OfflineNotice />
+    </>
+  );
+}
+
+function QuestPage() {
+  const [quests, setQuests] = useState<QuestData[]>([]);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const load = async () => {
+    try {
+      setQuests((await api.quests()).data.quests);
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
+  };
+  useEffect(() => {
+    void load();
+  }, []);
+  async function claim(id: string) {
+    setBusy(id);
+    setError('');
+    setMessage('');
+    try {
+      const result = await api.claimQuest(id);
+      setMessage(`${result.data.status}: ${result.data.xp_awarded} XP`);
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setBusy(null);
+    }
+  }
+  return (
+    <>
+      <header>
+        <h1>QUEST BOARD</h1>
+        <p>LEGACY ORA MISSIONS</p>
+      </header>
+      {error && <Status kind="error">{error}</Status>}
+      {message && <Status kind="empty">{message}</Status>}
+      {quests.length === 0 && !error && (
+        <Status kind="loading">Loading quests...</Status>
       )}
-      {!online && (
-        <Status kind="offline">
-          Offline. Participant data is unavailable.
-        </Status>
-      )}
-      {item.panels.map(([title, icon]) => (
-        <Panel key={title} title={title} icon={icon}>
-          <Status kind="empty">
-            This feature is pending. No participant data is loaded.
-          </Status>
+      {quests.map((quest) => (
+        <Panel key={quest.id} title={quest.name} icon="quest.png">
+          <p>
+            {quest.progress} / {quest.target_value} {quest.unit} · reward{' '}
+            {quest.reward_xp} XP
+          </p>
+          <Progress
+            value={quest.progress_percent}
+            label={`${quest.name} progress`}
+          />
+          {quest.claimed ? (
+            <Status kind="empty">Claimed for this period.</Status>
+          ) : quest.claimable ? (
+            <PixelButton
+              onClick={() => void claim(quest.id)}
+              disabled={busy === quest.id}
+            >
+              CLAIM REWARD
+            </PixelButton>
+          ) : (
+            <Status kind="empty">
+              {quest.claim_blocked_reason ||
+                (quest.completed ? 'Completed.' : 'In progress.')}
+            </Status>
+          )}
         </Panel>
       ))}
-      {slug === 'home' && <Connectivity />}
-      {slug === 'run' && <PixelButton disabled>START ADVENTURE</PixelButton>}
+    </>
+  );
+}
+
+function RunPage() {
+  const [activities, setActivities] = useState<ActivityData[]>([]);
+  const [distance, setDistance] = useState('');
+  const [duration, setDuration] = useState('');
+  const [qrToken, setQrToken] = useState('');
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const load = async () => {
+    try {
+      setActivities((await api.activities()).data.activities);
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
+  };
+  useEffect(() => {
+    void load();
+  }, []);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError('');
+    setMessage('');
+    const km = Number(distance);
+    const seconds = Number(duration);
+    if (!(km > 0) || !(seconds > 0)) {
+      setError('Distance dan durasi harus lebih besar dari nol.');
+      return;
+    }
+    setBusy(true);
+    const now = new Date();
+    const started = new Date(now.getTime() - seconds * 1000);
+    try {
+      const result = await api.submitActivity({
+        activity_id: `manual-${Date.now()}`,
+        idempotency_key: `manual-${crypto.randomUUID()}`,
+        source_system: 'manual',
+        started_at: started.toISOString(),
+        ended_at: now.toISOString(),
+        duration_seconds: seconds,
+        distance_km: km,
+      });
+      setMessage(`${result.data.status}: ${result.data.xp_awarded} XP`);
+      setDistance('');
+      setDuration('');
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function checkIn(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError('');
+    setMessage('');
+    if (!qrToken.trim()) {
+      setError('QR event token wajib diisi.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await api.attendance(qrToken.trim());
+      setMessage(`${result.data.status}: ${result.data.xp_awarded ?? 0} XP`);
+      setQrToken('');
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <header>
+        <h1>RUN ADVENTURE</h1>
+        <p>MANUAL AND OFFLINE ACTIVITY LOG</p>
+      </header>
+      <Panel title="LOG ACTIVITY" icon="run.png">
+        {error && <Status kind="error">{error}</Status>}
+        {message && <Status kind="empty">{message}</Status>}
+        <form onSubmit={(event) => void submit(event)}>
+          <label htmlFor="distance">DISTANCE (KM)</label>
+          <input
+            id="distance"
+            value={distance}
+            onChange={(event) => setDistance(event.target.value)}
+            inputMode="decimal"
+            type="number"
+            min="0.01"
+            step="0.01"
+            required
+          />
+          <label htmlFor="duration">DURATION (SECONDS)</label>
+          <input
+            id="duration"
+            value={duration}
+            onChange={(event) => setDuration(event.target.value)}
+            inputMode="numeric"
+            type="number"
+            min="1"
+            required
+          />
+          <button className="pixel-button" type="submit" disabled={busy}>
+            {busy ? 'SAVING...' : 'SAVE ADVENTURE'}
+          </button>
+        </form>
+      </Panel>
+      <Panel title="ACTIVITY HISTORY" icon="adventure.png">
+        {activities.length === 0 ? (
+          <Status kind="empty">No activities recorded yet.</Status>
+        ) : (
+          activities.map((activity) => (
+            <div className="activity-row" key={activity.id}>
+              <strong>{activity.distance_km.toFixed(2)} KM</strong>
+              <span>
+                {Math.round(activity.duration_seconds / 60)} MIN ·{' '}
+                {new Date(activity.started_at).toLocaleDateString()}
+              </span>
+            </div>
+          ))
+        )}
+      </Panel>
+      <Panel title="EVENT CHECK-IN" icon="location.png">
+        <form onSubmit={(event) => void checkIn(event)}>
+          <label htmlFor="qr-token">EVENT QR TOKEN</label>
+          <input
+            id="qr-token"
+            value={qrToken}
+            onChange={(event) => setQrToken(event.target.value)}
+            autoComplete="off"
+            required
+          />
+          <button className="pixel-button" type="submit" disabled={busy}>
+            {busy ? 'CHECKING...' : 'CHECK IN'}
+          </button>
+        </form>
+      </Panel>
+    </>
+  );
+}
+
+function GuildPage() {
+  const [guild, setGuild] = useState<GuildData | null>(null);
+  const [board, setBoard] = useState<LeaderboardData | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    void Promise.all([api.guild(), api.leaderboard()])
+      .then(([guildResult, boardResult]) => {
+        setGuild(guildResult.data);
+        setBoard(boardResult.data);
+      })
+      .catch((reason) => setError(messageOf(reason)));
+  }, []);
+  return (
+    <>
+      <header>
+        <h1>GUILD HALL</h1>
+        <p>YOUR ADVENTURE COMMUNITY</p>
+      </header>
+      {error && <Status kind="error">{error}</Status>}
+      {guild?.guild && (
+        <Panel title={guild.guild.name} icon="guild.png">
+          <div className="stat-grid">
+            <Stat label="MEMBERS" value={String(guild.guild.member_count)} />
+            <Stat label="GUILD XP" value={String(guild.guild.total_xp)} />
+            <Stat
+              label="DISTANCE"
+              value={`${guild.guild.total_distance_km.toFixed(1)} KM`}
+            />
+          </div>
+        </Panel>
+      )}
+      <Panel title="GLOBAL LEADERBOARD" icon="trophy.png">
+        {board?.entries.map((entry) => (
+          <div className="activity-row" key={`${entry.rank}-${entry.nickname}`}>
+            <strong>
+              #{entry.rank} {entry.nickname}
+            </strong>
+            <span>
+              {entry.total_xp} XP · LV {entry.current_level}
+            </span>
+          </div>
+        ))}
+        {board && <p>Your rank: {board.current_user_rank ?? '—'}</p>}
+      </Panel>
+    </>
+  );
+}
+
+function ProfilePage({
+  session,
+  onSession,
+  onLogout,
+}: {
+  session: Session;
+  onSession: (session: Session) => void;
+  onLogout: () => void;
+}) {
+  const [nickname, setNickname] = useState(session.participant.nickname || '');
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const result = await api.updateProfile(nickname);
+      onSession({ ...session, participant: result.data.participant });
+      setMessage('Profile saved.');
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <header>
+        <h1>ADVENTURER PROFILE</h1>
+        <p>PARTICIPANT SETTINGS</p>
+      </header>
+      <Panel title="IDENTITY" icon="you.png">
+        {error && <Status kind="error">{error}</Status>}
+        {message && <Status kind="empty">{message}</Status>}
+        <p>NIK: {session.participant.nik}</p>
+        <p>Division: {session.participant.division || '—'}</p>
+        <p>Guild: {session.participant.guild || '—'}</p>
+        <form onSubmit={(event) => void save(event)}>
+          <label htmlFor="nickname">NICKNAME</label>
+          <input
+            id="nickname"
+            value={nickname}
+            onChange={(event) => setNickname(event.target.value)}
+            maxLength={8}
+            pattern="[A-Za-z0-9]+"
+            required
+          />
+          <button className="pixel-button" type="submit" disabled={busy}>
+            {busy ? 'SAVING...' : 'SAVE PROFILE'}
+          </button>
+        </form>
+        <PixelButton secondary onClick={onLogout}>
+          LOG OUT
+        </PixelButton>
+      </Panel>
+    </>
+  );
+}
+
+function Screen({ slug, children }: { slug: string; children: ReactNode }) {
+  return (
+    <AppShell slug={slug} prefix="">
+      <div className="screen-stack">{children}</div>
     </AppShell>
   );
 }
 
 export default function Application() {
-  const location = useLocation();
+  const navigate = useNavigate();
+  const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [update, setUpdate] = useState(false);
+  useEffect(() => {
+    api
+      .me()
+      .then((result) => setSession(result.data))
+      .catch(() => setSession(null));
+  }, []);
   useEffect(() => {
     const notify = () => setUpdate(true);
     window.addEventListener('ora-update-available', notify);
     return () => window.removeEventListener('ora-update-available', notify);
   }, []);
+  function logout() {
+    void api.logout().finally(() => {
+      setSession(null);
+      navigate('/login');
+    });
+  }
+  if (session === undefined)
+    return (
+      <div className="prototype">
+        <main className="login-page">
+          <Status kind="loading">Loading ORA session...</Status>
+        </main>
+      </div>
+    );
   return (
     <>
       {update && (
@@ -208,13 +552,89 @@ export default function Application() {
           </PixelButton>
         </div>
       )}
-      <Routes location={location}>
-        <Route path="/" element={<Navigate to="/login" replace />} />
-        <Route path="/login" element={<Login />} />
-        {Object.keys(screen).map((slug) => (
-          <Route key={slug} path={`/${slug}`} element={<Page slug={slug} />} />
-        ))}
-        <Route path="*" element={<Navigate to="/login" replace />} />
+      <Routes>
+        <Route
+          path="/login"
+          element={
+            session ? (
+              <Navigate to="/home" replace />
+            ) : (
+              <Login onLogin={setSession} />
+            )
+          }
+        />
+        <Route
+          path="/home"
+          element={
+            session ? (
+              <Screen slug="home">
+                <Home session={session} />
+              </Screen>
+            ) : (
+              <Navigate to="/login" replace />
+            )
+          }
+        />
+        <Route
+          path="/quest"
+          element={
+            session ? (
+              <Screen slug="quest">
+                <QuestPage />
+              </Screen>
+            ) : (
+              <Navigate to="/login" replace />
+            )
+          }
+        />
+        <Route
+          path="/run"
+          element={
+            session ? (
+              <Screen slug="run">
+                <RunPage />
+              </Screen>
+            ) : (
+              <Navigate to="/login" replace />
+            )
+          }
+        />
+        <Route
+          path="/guild"
+          element={
+            session ? (
+              <Screen slug="guild">
+                <GuildPage />
+              </Screen>
+            ) : (
+              <Navigate to="/login" replace />
+            )
+          }
+        />
+        <Route
+          path="/profile"
+          element={
+            session ? (
+              <Screen slug="profile">
+                <ProfilePage
+                  session={session}
+                  onSession={setSession}
+                  onLogout={logout}
+                />
+              </Screen>
+            ) : (
+              <Navigate to="/login" replace />
+            )
+          }
+        />
+        <Route
+          path="/"
+          element={<Navigate to={session ? '/home' : '/login'} replace />}
+        />
+        <Route
+          path="*"
+          element={<Navigate to={session ? '/home' : '/login'} replace />}
+        />
       </Routes>
     </>
   );
