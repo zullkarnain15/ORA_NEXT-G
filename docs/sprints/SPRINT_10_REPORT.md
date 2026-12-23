@@ -1,7 +1,7 @@
 # Sprint 10 — Complete feature and visual parity
 
 Date: 2026-12-23
-Status: PARTIAL — implementation and automated verification complete; owner/device UAT remains.
+Status: PARTIAL — implementation and deployment verified; owner/device UAT remains.
 
 ## Delivered
 
@@ -33,7 +33,7 @@ Status: PARTIAL — implementation and automated verification complete; owner/de
 | Playwright participant/prototype E2E | PASS — 12 tests across desktop and mobile |
 | Visual screenshots | PASS — reviewed at Pixel 5/390 and Desktop Chrome/1440; no horizontal overflow |
 | Context Mode doctor | PASS, with existing update-available warning (2.2.17 vs 2.2.24) |
-| CI | Pending final push |
+| CI | PASS — GitHub Actions run 51249475954 |
 
 The local integration suite used the synthetic development database only. No
 real participant records, credentials, STRAVA_SYNC live delivery, or legacy
@@ -45,9 +45,34 @@ Working URL: `https://lab-ora.web.id/`
 Participant URL: `https://lab-ora.web.id/login`
 Admin URL: `https://lab-ora.web.id/admin/`
 
-Deployment, HTTPS, service readiness, Alembic revision, PWA asset/cache
-verification, VPS resource measurements, and rollback results will be recorded
-here immediately after the single Sprint 10 release deployment.
+Deployment commit: `c0a620b` (release `/srv/ora-next-g/releases/c0a620b474a7`).
+The atomic deploy completed with backup creation, Alembic upgrade, service
+restart, and bounded health retry. Live HTTPS checks returned 200 for `/`,
+`/login`, `/admin/`, `/api/v1/health`, `/api/v1/ready`, `manifest.webmanifest`,
+`sw.js`, and the authorized `/local-ora-assets/app.png`. Live Playwright at
+390px confirmed the exact app logo source, 96x96 rendered size, 512x512
+intrinsic asset, no horizontal overflow, and PWA theme `#09150F`.
+
+Services `ora-next-g-backend`, `nginx`, `postgresql@17-main`, `certbot.timer`,
+and `ora-next-g-backup.timer` are active/enabled. Database migration is
+`0002_admin_strava_boundaries`; active master-data counts are levels 3, quests
+2, divisions 3, guilds 3, configurations 5, active events 1, and attendance
+rules 2. STRAVA_SYNC live delivery remains disabled and no STRAVA service is
+active on the VPS.
+
+The post-deployment VPS measurement was 2 vCPU, 2,063,224,832 bytes RAM,
+586,715,136 bytes used, 1,476,509,696 bytes available, 2,084,564,992 bytes
+swap with 1,871,872 bytes used, and a 52,721,041,408-byte root filesystem with
+6,587,957,248 bytes used (14%).
+
+Backup and restore verification passed:
+`RESTORE_CHECK_OK revision=0002_admin_strava_boundaries`. The temporary restore
+database was removed by the existing restore-check procedure. The existing
+rollback command remains:
+
+```bash
+sudo /usr/local/sbin/ora-rollback
+```
 
 ## Remaining owner UAT / risks
 
