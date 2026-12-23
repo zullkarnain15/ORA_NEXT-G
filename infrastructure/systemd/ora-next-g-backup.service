@@ -1,0 +1,8 @@
+[Unit]
+Description=ORA_NEXT-G development database backup
+After=postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ora-backup

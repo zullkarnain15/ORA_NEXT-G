@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily ORA_NEXT-G development database backup
+
+[Timer]
+OnCalendar=*-*-* 02:00:00
+Persistent=true
+RandomizedDelaySec=30m
+Unit=ora-next-g-backup.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,24 @@
+[Unit]
+Description=ORA_NEXT-G development FastAPI service
+After=network-online.target postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=ora-next-g
+Group=ora-next-g
+WorkingDirectory=/srv/ora-next-g/current/backend
+EnvironmentFile=/etc/ora-next-g/backend.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/srv/ora-next-g/venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+MemoryMax=400M
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target
