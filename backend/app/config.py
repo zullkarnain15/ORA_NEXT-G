@@ -42,6 +42,12 @@ class Settings(BaseSettings):
     strava_ingestion_max_batch: int = Field(
         default=100, validation_alias="ORA_STRAVA_INGESTION_MAX_BATCH", ge=1, le=500
     )
+    strava_sync_control_url: str = Field(
+        default="", validation_alias="ORA_STRAVA_SYNC_CONTROL_URL"
+    )
+    strava_sync_control_token: str | None = Field(
+        default=None, validation_alias="ORA_STRAVA_SYNC_CONTROL_TOKEN"
+    )
     admin_session_ttl_seconds: int = Field(
         default=28800, validation_alias="ORA_ADMIN_SESSION_TTL_SECONDS", ge=300, le=86400
     )

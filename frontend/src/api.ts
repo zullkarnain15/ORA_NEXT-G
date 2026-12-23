@@ -455,6 +455,33 @@ export const api = {
     }>(
       `/admin/strava/activity-history?q=${encodeURIComponent(query)}&status=${encodeURIComponent(status || 'ALL')}&limit=${limit}&offset=${offset}`,
     ),
+  adminStravaControlStatus: () =>
+    request<Record<string, unknown>>('/admin/strava/control/status'),
+  adminStravaControlSync: (lookback_days: number) =>
+    request<Record<string, unknown>>('/admin/strava/control/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lookback_days }),
+    }),
+  adminStravaControlScheduler: () =>
+    request<Record<string, unknown>>('/admin/strava/control/scheduler'),
+  adminStravaControlRetry: (mode: 'pending' | 'unmapped') =>
+    request<Record<string, unknown>>(
+      `/admin/strava/control/retry?mode=${encodeURIComponent(mode)}`,
+      { method: 'POST' },
+    ),
+  adminStravaControlUpdateScheduler: (payload: {
+    enabled: boolean;
+    interval_minutes: number;
+    timezone: string;
+    date_scope: string;
+    config_version?: number;
+  }) =>
+    request<Record<string, unknown>>('/admin/strava/control/scheduler', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
   adminUpdateActivity: (id: string, status: string, reason: string) =>
     request<ActivityData>(`/admin/activities/${encodeURIComponent(id)}`, {
       method: 'PATCH',

@@ -208,6 +208,20 @@ function formatDurationMinutes(seconds: number) {
   return `${(seconds / 60).toFixed(1)} min`;
 }
 
+type StravaControlData = {
+  server?: string;
+  session?: Record<string, unknown>;
+  sync?: Record<string, unknown>;
+  scheduler?: Record<string, unknown>;
+  ora?: Record<string, unknown>;
+  active_job?: Record<string, unknown> | null;
+};
+
+function displayValue(value: unknown, fallback = '—') {
+  if (value === null || value === undefined || value === '') return fallback;
+  return String(value);
+}
+
 function ParticipantLookup({
   id,
   value,
@@ -384,9 +398,22 @@ function AdminConsole({
   const [stravaHistory, setStravaHistory] = useState<
     Awaited<ReturnType<typeof api.adminStravaActivityHistory>>['data']['items']
   >([]);
-  const [stravaSubtab, setStravaSubtab] = useState<'athletes' | 'history'>(
-    'athletes',
+  const [stravaSubtab, setStravaSubtab] = useState<
+    'control' | 'athletes' | 'history'
+  >('control');
+  const [stravaControl, setStravaControl] = useState<StravaControlData | null>(
+    null,
   );
+  const [stravaScheduler, setStravaScheduler] = useState<Record<
+    string,
+    unknown
+  > | null>(null);
+  const [stravaLookbackDays, setStravaLookbackDays] = useState('2');
+  const [stravaSyncBusy, setStravaSyncBusy] = useState(false);
+  const [stravaRetryBusy, setStravaRetryBusy] = useState('');
+  const [stravaSchedulerBusy, setStravaSchedulerBusy] = useState(false);
+  const [stravaSchedulerEnabled, setStravaSchedulerEnabled] = useState(false);
+  const [stravaSchedulerInterval, setStravaSchedulerInterval] = useState('60');
   const [mappingOpen, setMappingOpen] = useState(false);
   const [mappingAthlete, setMappingAthlete] = useState<
     | Awaited<
@@ -516,6 +543,8 @@ function AdminConsole({
         people,
         athleteRows,
         historyRows,
+        controlRows,
+        schedulerRow,
         guildRows,
         rows,
         questRows,
@@ -529,6 +558,8 @@ function AdminConsole({
         api.adminParticipants(query, statusFilter),
         api.adminStravaAthletes(),
         api.adminStravaActivityHistory(),
+        api.adminStravaControlStatus(),
+        api.adminStravaControlScheduler(),
         api.adminGuilds(),
         api.adminActivities(
           reportStartDate,
@@ -556,6 +587,14 @@ function AdminConsole({
       setGuilds(guildRows.data.items);
       setAthletes(athleteRows.data.items);
       setStravaHistory(historyRows.data.items);
+      setStravaControl(controlRows.data as StravaControlData);
+      setStravaScheduler(schedulerRow.data);
+      if (typeof schedulerRow.data.enabled === 'boolean') {
+        setStravaSchedulerEnabled(schedulerRow.data.enabled);
+      }
+      if (schedulerRow.data.interval_minutes !== undefined) {
+        setStravaSchedulerInterval(String(schedulerRow.data.interval_minutes));
+      }
       setActivities(rows.data.items);
       setActivityTotal(rows.data.total);
       setQuests(questRows.data.items);
@@ -616,6 +655,51 @@ function AdminConsole({
       await load();
     } catch (reason) {
       setError(messageOf(reason));
+    }
+  }
+  async function syncStravaNow() {
+    setStravaSyncBusy(true);
+    setError('');
+    try {
+      await api.adminStravaControlSync(Number(stravaLookbackDays));
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setStravaSyncBusy(false);
+    }
+  }
+  async function retryStrava(mode: 'pending' | 'unmapped') {
+    setStravaRetryBusy(mode);
+    setError('');
+    try {
+      await api.adminStravaControlRetry(mode);
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setStravaRetryBusy('');
+    }
+  }
+  async function updateStravaScheduler() {
+    setStravaSchedulerBusy(true);
+    setError('');
+    try {
+      await api.adminStravaControlUpdateScheduler({
+        enabled: stravaSchedulerEnabled,
+        interval_minutes: Number(stravaSchedulerInterval),
+        timezone: 'Asia/Jakarta',
+        date_scope: 'TODAY_ONLY',
+        config_version:
+          typeof stravaScheduler?.config_version === 'number'
+            ? stravaScheduler.config_version
+            : undefined,
+      });
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setStravaSchedulerBusy(false);
     }
   }
   async function createParticipant(event: FormEvent<HTMLFormElement>) {
@@ -1342,6 +1426,13 @@ function AdminConsole({
                 >
                   <button
                     type="button"
+                    className={stravaSubtab === 'control' ? 'selected' : ''}
+                    onClick={() => setStravaSubtab('control')}
+                  >
+                    SYNC CONTROL
+                  </button>
+                  <button
+                    type="button"
                     className={stravaSubtab === 'athletes' ? 'selected' : ''}
                     onClick={() => setStravaSubtab('athletes')}
                   >
@@ -1355,7 +1446,192 @@ function AdminConsole({
                     ACTIVITY HISTORY
                   </button>
                 </div>
-                {stravaSubtab === 'athletes' ? (
+                {stravaSubtab === 'control' ? (
+                  <div className="admin-strava-control">
+                    <div className="admin-kpis">
+                      <Kpi
+                        label="SERVICE"
+                        value={displayValue(
+                          stravaControl?.server,
+                          'NOT CONFIGURED',
+                        )}
+                      />
+                      <Kpi
+                        label="SESSION"
+                        value={displayValue(stravaControl?.session?.state)}
+                      />
+                      <Kpi
+                        label="ORA DELIVERY"
+                        value={displayValue(
+                          stravaControl?.ora?.connection_status,
+                        )}
+                      />
+                      <Kpi
+                        label="SCHEDULER"
+                        value={stravaControl?.scheduler?.enabled ? 'ON' : 'OFF'}
+                      />
+                    </div>
+                    <div className="admin-strava-control-grid">
+                      <section className="admin-strava-control-card">
+                        <h3>SYNC OPERATIONS</h3>
+                        <p className="admin-field-hint">
+                          Starts one controlled scrape job. The job ID and
+                          current status are shown by the service response.
+                        </p>
+                        <label htmlFor="strava-lookback-days">
+                          LOOKBACK DAYS
+                          <select
+                            id="strava-lookback-days"
+                            value={stravaLookbackDays}
+                            onChange={(event) =>
+                              setStravaLookbackDays(event.target.value)
+                            }
+                          >
+                            <option value="0">TODAY ONLY</option>
+                            <option value="1">1 DAY</option>
+                            <option value="2">2 DAYS</option>
+                            <option value="7">7 DAYS</option>
+                            <option value="14">14 DAYS</option>
+                          </select>
+                        </label>
+                        <div className="admin-actions">
+                          <button
+                            className="admin-button"
+                            type="button"
+                            onClick={() => void syncStravaNow()}
+                            disabled={stravaSyncBusy}
+                          >
+                            {stravaSyncBusy ? 'SYNCING...' : 'SYNC NOW'}
+                          </button>
+                          {session.permissions.includes('strava.retry') && (
+                            <>
+                              <button
+                                className="admin-button secondary"
+                                type="button"
+                                onClick={() => void retryStrava('pending')}
+                                disabled={Boolean(stravaRetryBusy)}
+                              >
+                                {stravaRetryBusy === 'pending'
+                                  ? 'RETRYING...'
+                                  : 'RETRY PENDING'}
+                              </button>
+                              <button
+                                className="admin-button secondary"
+                                type="button"
+                                onClick={() => void retryStrava('unmapped')}
+                                disabled={Boolean(stravaRetryBusy)}
+                              >
+                                {stravaRetryBusy === 'unmapped'
+                                  ? 'RETRYING...'
+                                  : 'RETRY UNMAPPED'}
+                              </button>
+                            </>
+                          )}
+                        </div>
+                        <dl className="admin-strava-metrics">
+                          <div>
+                            <dt>PENDING</dt>
+                            <dd>
+                              {displayValue(stravaControl?.sync?.PENDING, '0')}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>SYNCED</dt>
+                            <dd>
+                              {displayValue(stravaControl?.sync?.SYNCED, '0')}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>UNMAPPED</dt>
+                            <dd>
+                              {displayValue(stravaControl?.sync?.UNMAPPED, '0')}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>FAILED</dt>
+                            <dd>
+                              {displayValue(stravaControl?.sync?.FAILED, '0')}
+                            </dd>
+                          </div>
+                        </dl>
+                      </section>
+                      <section className="admin-strava-control-card">
+                        <h3>SCHEDULER</h3>
+                        <p className="admin-field-hint">
+                          Local VPS scheduler only. Date scope is fixed to
+                          TODAY_ONLY and timezone is Asia/Jakarta.
+                        </p>
+                        {session.permissions.includes('strava.scheduler') ? (
+                          <div className="admin-form-grid admin-strava-scheduler-form">
+                            <label htmlFor="strava-scheduler-enabled">
+                              ENABLED
+                              <select
+                                id="strava-scheduler-enabled"
+                                value={
+                                  stravaSchedulerEnabled ? 'true' : 'false'
+                                }
+                                onChange={(event) =>
+                                  setStravaSchedulerEnabled(
+                                    event.target.value === 'true',
+                                  )
+                                }
+                              >
+                                <option value="false">DISABLED</option>
+                                <option value="true">ENABLED</option>
+                              </select>
+                            </label>
+                            <label htmlFor="strava-scheduler-interval">
+                              INTERVAL
+                              <select
+                                id="strava-scheduler-interval"
+                                value={stravaSchedulerInterval}
+                                onChange={(event) =>
+                                  setStravaSchedulerInterval(event.target.value)
+                                }
+                              >
+                                <option value="30">30 MINUTES</option>
+                                <option value="60">60 MINUTES</option>
+                                <option value="120">120 MINUTES</option>
+                                <option value="360">6 HOURS</option>
+                              </select>
+                            </label>
+                            <button
+                              className="admin-button"
+                              type="button"
+                              onClick={() => void updateStravaScheduler()}
+                              disabled={stravaSchedulerBusy}
+                            >
+                              {stravaSchedulerBusy
+                                ? 'SAVING...'
+                                : 'SAVE SCHEDULER'}
+                            </button>
+                          </div>
+                        ) : (
+                          <p className="admin-field-hint">
+                            Read-only for this role. Scheduler changes require
+                            SUPER_ADMIN permission.
+                          </p>
+                        )}
+                        <div className="admin-strava-scheduler-facts">
+                          <span>TIMEZONE: Asia/Jakarta</span>
+                          <span>DATE SCOPE: TODAY_ONLY</span>
+                          <span>
+                            CONFIG VERSION:{' '}
+                            {displayValue(stravaScheduler?.config_version)}
+                          </span>
+                        </div>
+                      </section>
+                    </div>
+                    {stravaControl?.active_job && (
+                      <Status kind="empty">
+                        ACTIVE JOB{' '}
+                        {displayValue(stravaControl.active_job.job_id)} Â·{' '}
+                        {displayValue(stravaControl.active_job.status)} Â·{' '}
+                        {displayValue(stravaControl.active_job.phase)}
+                      </Status>
+                    )}
+                  </div>
+                ) : stravaSubtab === 'athletes' ? (
                   <>
                     <div className="admin-kpis">
                       <Kpi label="TOTAL ATHLETES" value={athletes.length} />

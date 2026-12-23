@@ -80,6 +80,8 @@ from .schemas import (
     AdminPasswordChangeRequest,
     AdminQuestRequest,
     AdminQuestUpdateRequest,
+    AdminStravaSchedulerRequest,
+    AdminStravaSyncRequest,
     AdminUserCreateRequest,
     AdminUserUpdateRequest,
     AdminXpAdjustmentRequest,
@@ -107,6 +109,7 @@ from .services import (
     update_nickname,
     utc_now,
 )
+from .strava_control import StravaControlError, request_configured_control, request_control
 
 router = APIRouter(prefix="/api/v1")
 settings = get_settings()
@@ -788,6 +791,88 @@ def admin_get_strava_activity_history(
 ):
     require_permission(session, admin_token_from_request(request), "mapping.read")
     return success(request, list_strava_activity_history(session, q, status, limit, offset))
+
+
+@router.get("/admin/strava/control/status")
+def admin_strava_control_status(request: Request, session: Session = Depends(get_db_session)):
+    require_permission(session, admin_token_from_request(request), "strava.read")
+    try:
+        return success(request, request_control(settings, "GET", "/status"))
+    except StravaControlError as exc:
+        raise DomainError("STRAVA_SYNC_UNAVAILABLE", str(exc), 503) from exc
+
+
+@router.post("/admin/strava/control/sync", status_code=202)
+def admin_strava_control_sync(
+    request: Request,
+    payload: AdminStravaSyncRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "strava.sync")
+    try:
+        result = request_configured_control(
+            settings,
+            "POST",
+            "/scrape/start",
+            {"lookback_days": payload.lookback_days, "max_scrolls": None},
+        )
+    except StravaControlError as exc:
+        raise DomainError("STRAVA_SYNC_UNAVAILABLE", str(exc), 503) from exc
+    from .admin_services import _audit
+
+    _audit(session, principal, "strava.sync.start", "strava_sync", None, "SUCCESS")
+    session.commit()
+    return success(request, result)
+
+
+@router.get("/admin/strava/control/scheduler")
+def admin_strava_control_scheduler(request: Request, session: Session = Depends(get_db_session)):
+    require_permission(session, admin_token_from_request(request), "strava.read")
+    try:
+        return success(request, request_control(settings, "GET", "/scheduler/settings"))
+    except StravaControlError as exc:
+        raise DomainError("STRAVA_SYNC_UNAVAILABLE", str(exc), 503) from exc
+
+
+@router.put("/admin/strava/control/scheduler")
+def admin_strava_control_scheduler_update(
+    request: Request,
+    payload: AdminStravaSchedulerRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "strava.scheduler")
+    if payload.timezone != "Asia/Jakarta" or payload.date_scope != "TODAY_ONLY":
+        raise DomainError("INVALID_SCHEDULER_SETTINGS", "Asia/Jakarta and TODAY_ONLY are required.")
+    try:
+        result = request_configured_control(
+            settings, "PUT", "/scheduler/settings", payload.model_dump()
+        )
+    except StravaControlError as exc:
+        raise DomainError("STRAVA_SYNC_UNAVAILABLE", str(exc), 503) from exc
+    from .admin_services import _audit
+
+    _audit(session, principal, "strava.scheduler.update", "strava_sync", None, "SUCCESS")
+    session.commit()
+    return success(request, result)
+
+
+@router.post("/admin/strava/control/retry")
+def admin_strava_control_retry(
+    request: Request,
+    mode: str = Query("pending", pattern="^(pending|unmapped)$"),
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "strava.retry")
+    endpoint = "/ora/retry-unmapped" if mode == "unmapped" else "/ora/retry-pending"
+    try:
+        result = request_configured_control(settings, "POST", endpoint)
+    except StravaControlError as exc:
+        raise DomainError("STRAVA_SYNC_UNAVAILABLE", str(exc), 503) from exc
+    from .admin_services import _audit
+
+    _audit(session, principal, "strava.retry", "strava_sync", mode, "SUCCESS")
+    session.commit()
+    return success(request, result)
 
 
 @router.get("/admin/guilds")

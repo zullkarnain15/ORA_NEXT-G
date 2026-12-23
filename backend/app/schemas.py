@@ -87,6 +87,18 @@ class StravaIngestionRequest(BaseModel):
     athletes: list[StravaAthleteRequest] = Field(default_factory=list)
 
 
+class AdminStravaSyncRequest(BaseModel):
+    lookback_days: int = Field(default=2, ge=0, le=31)
+
+
+class AdminStravaSchedulerRequest(BaseModel):
+    enabled: bool
+    interval_minutes: int = Field(default=60, ge=30, le=1440)
+    timezone: str = "Asia/Jakarta"
+    date_scope: str = "TODAY_ONLY"
+    config_version: int | None = Field(default=None, ge=1)
+
+
 class AdminLoginRequest(BaseModel):
     username: str
     password: str
