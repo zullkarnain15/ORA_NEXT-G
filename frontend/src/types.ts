@@ -113,6 +113,7 @@ export interface LeaderboardData {
   entries: Array<{
     rank: number;
     nickname: string;
+    nik: string;
     guild: string | null;
     guild_emblem: string;
     total_xp: number;

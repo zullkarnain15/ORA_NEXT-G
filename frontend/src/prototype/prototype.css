@@ -164,14 +164,73 @@
 .activity-row span {
   text-align: right;
 }
-.guild-ranking-row strong {
-  display: inline-flex;
+.ranking-table {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+}
+.ranking-row {
+  display: grid;
   align-items: center;
-  gap: 8px;
+  column-gap: 8px;
+  min-height: 52px;
+  padding: 10px 0;
+  border-bottom: 2px solid var(--brown);
+}
+.ranking-row > * {
   min-width: 0;
 }
-.guild-ranking-row span {
-  max-width: 58%;
+.ranking-row--members {
+  grid-template-columns: minmax(0, 1fr) 3.5rem 4rem 2.75rem;
+}
+.ranking-row--global {
+  grid-template-columns: 2.25rem minmax(0, 1fr) 3.25rem 3.75rem 2.5rem;
+}
+.ranking-row--guilds {
+  grid-template-columns: 2.25rem minmax(0, 1fr) 3.5rem 3rem 3.5rem;
+}
+.ranking-heading {
+  min-height: 36px;
+  padding: 6px 0;
+  color: var(--cream-muted);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+.ranking-cell--rank,
+.ranking-cell--level {
+  text-align: center;
+  white-space: nowrap;
+}
+.ranking-cell--numeric {
+  text-align: right;
+  white-space: nowrap;
+}
+.ranking-name {
+  display: block;
+  overflow-wrap: break-word;
+  word-break: normal;
+  text-align: left;
+}
+.ranking-name strong,
+.ranking-name small {
+  display: block;
+}
+.ranking-name small {
+  color: var(--cream-muted);
+  font-size: 11px;
+  line-height: 1.25;
+  overflow-wrap: break-word;
+}
+.ranking-guild-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ranking-row--current {
+  padding-left: 8px;
+  border-left: 3px solid var(--gold);
+  background: var(--panel-alt);
 }
 .form-hint {
   font-size: 12px;

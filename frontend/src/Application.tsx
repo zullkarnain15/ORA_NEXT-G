@@ -525,7 +525,7 @@ function RunPage() {
   );
 }
 
-function GuildPage() {
+function GuildPage({ session }: { session: Session }) {
   const [guild, setGuild] = useState<GuildData | null>(null);
   const [board, setBoard] = useState<LeaderboardData | null>(null);
   const [error, setError] = useState('');
@@ -582,56 +582,154 @@ function GuildPage() {
       )}
       {view === 'GLOBAL' && (
         <Panel title="GLOBAL RANKING" icon="trophy.png">
-          {board?.entries.map((entry) => (
+          <div
+            className="ranking-table"
+            role="table"
+            aria-label="Global ranking"
+          >
             <div
-              className="activity-row"
-              key={`${entry.rank}-${entry.nickname}`}
+              className="ranking-row ranking-row--global ranking-heading"
+              role="row"
             >
-              <strong>
-                #{entry.rank} {entry.nickname}
-              </strong>
-              <span>
-                {entry.total_xp} XP · LV {entry.current_level}
+              <span role="columnheader">RANK</span>
+              <span role="columnheader">RUNNER</span>
+              <span className="ranking-cell--numeric" role="columnheader">
+                KM
               </span>
-              <span>
-                {entry.guild || 'NO GUILD'} · LV {entry.current_level} ·{' '}
-                {entry.total_xp} XP · {entry.total_distance_km.toFixed(1)} KM
+              <span className="ranking-cell--numeric" role="columnheader">
+                XP
+              </span>
+              <span className="ranking-cell--level" role="columnheader">
+                LV
               </span>
             </div>
-          ))}
+            {board?.entries.map((entry) => {
+              const current = entry.nik === session.participant.nik;
+              return (
+                <div
+                  className={`ranking-row ranking-row--global${current ? ' ranking-row--current' : ''}`}
+                  key={`${entry.rank}-${entry.nickname}`}
+                  role="row"
+                  aria-current={current ? 'true' : undefined}
+                >
+                  <span className="ranking-cell--rank" role="cell">
+                    #{entry.rank}
+                  </span>
+                  <span className="ranking-name" role="cell">
+                    <strong>{entry.nickname}</strong>
+                    <small>{entry.guild || 'NO GUILD'}</small>
+                  </span>
+                  <span className="ranking-cell--numeric" role="cell">
+                    {entry.total_distance_km.toFixed(1)}
+                  </span>
+                  <span className="ranking-cell--numeric" role="cell">
+                    {entry.total_xp}
+                  </span>
+                  <span className="ranking-cell--level" role="cell">
+                    {entry.current_level}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
           {board && <p>Your rank: {board.current_user_rank ?? '—'}</p>}
         </Panel>
       )}
       {view === 'MY_GUILD' && guild?.members.length ? (
         <Panel title="GUILD MEMBERS" icon="guild.png">
-          {guild.members.map((member) => (
+          <div
+            className="ranking-table"
+            role="table"
+            aria-label="My guild members"
+          >
             <div
-              className="activity-row"
-              key={`${member.nickname}-${member.current_level}`}
+              className="ranking-row ranking-row--members ranking-heading"
+              role="row"
             >
-              <strong>{member.nickname}</strong>
-              <span>{member.total_distance_km.toFixed(1)} KM</span>
-              <span>
-                {member.total_xp} XP · LV {member.current_level}
+              <span role="columnheader">MEMBER</span>
+              <span className="ranking-cell--numeric" role="columnheader">
+                KM
+              </span>
+              <span className="ranking-cell--numeric" role="columnheader">
+                XP
+              </span>
+              <span className="ranking-cell--level" role="columnheader">
+                LV
               </span>
             </div>
-          ))}
+            {guild.members.map((member) => (
+              <div
+                className="ranking-row ranking-row--members"
+                key={`${member.nickname}-${member.current_level}`}
+                role="row"
+              >
+                <span className="ranking-name" role="cell">
+                  {member.nickname}
+                </span>
+                <span className="ranking-cell--numeric" role="cell">
+                  {member.total_distance_km.toFixed(1)}
+                </span>
+                <span className="ranking-cell--numeric" role="cell">
+                  {member.total_xp}
+                </span>
+                <span className="ranking-cell--level" role="cell">
+                  {member.current_level}
+                </span>
+              </div>
+            ))}
+          </div>
         </Panel>
       ) : null}
       {view === 'GUILDS' && (
         <Panel title="GUILD RANKING" icon="guild.png">
-          {(guild?.guild_rankings || []).map((entry) => (
-            <div className="activity-row guild-ranking-row" key={entry.id}>
-              <strong>
-                <Asset name="guild.png" alt="" size={28} /> #{entry.rank}{' '}
-                {entry.name}
-              </strong>
-              <span>
-                {entry.member_count} MEMBERS · {entry.total_xp} XP ·{' '}
-                {entry.total_distance_km.toFixed(1)} KM
+          <div
+            className="ranking-table"
+            role="table"
+            aria-label="Guild ranking"
+          >
+            <div
+              className="ranking-row ranking-row--guilds ranking-heading"
+              role="row"
+            >
+              <span className="ranking-cell--rank" role="columnheader">
+                RANK
+              </span>
+              <span role="columnheader">GUILD</span>
+              <span className="ranking-cell--numeric" role="columnheader">
+                MEMBERS
+              </span>
+              <span className="ranking-cell--numeric" role="columnheader">
+                KM
+              </span>
+              <span className="ranking-cell--numeric" role="columnheader">
+                XP
               </span>
             </div>
-          ))}
+            {(guild?.guild_rankings || []).map((entry) => (
+              <div
+                className="ranking-row ranking-row--guilds"
+                key={entry.id}
+                role="row"
+              >
+                <span className="ranking-cell--rank" role="cell">
+                  #{entry.rank}
+                </span>
+                <span className="ranking-name ranking-guild-name" role="cell">
+                  <Asset name="guild.png" alt="" size={28} />
+                  <strong>{entry.name}</strong>
+                </span>
+                <span className="ranking-cell--numeric" role="cell">
+                  {entry.member_count}
+                </span>
+                <span className="ranking-cell--numeric" role="cell">
+                  {entry.total_distance_km.toFixed(1)}
+                </span>
+                <span className="ranking-cell--numeric" role="cell">
+                  {entry.total_xp}
+                </span>
+              </div>
+            ))}
+          </div>
         </Panel>
       )}
     </>
@@ -831,7 +929,7 @@ export default function Application() {
           element={
             session ? (
               <Screen slug="guild">
-                <GuildPage />
+                <GuildPage session={session} />
               </Screen>
             ) : (
               <Navigate to="/login" replace />
