@@ -20,7 +20,10 @@ export function Asset({
 }) {
   const [failed, setFailed] = useState(false);
   return failed ? (
-    <span className="asset-fallback" aria-label={alt || undefined}>
+    <span
+      className="asset-fallback"
+      aria-label={alt || 'ORA asset unavailable'}
+    >
       ORA
     </span>
   ) : (
@@ -41,7 +44,7 @@ export function Logo() {
     <span
       className="login-logo asset-fallback"
       role="img"
-      aria-label="ORA logo placeholder"
+      aria-label="ORA logo unavailable"
     >
       ORA
     </span>

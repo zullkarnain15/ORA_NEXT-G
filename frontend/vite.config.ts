@@ -13,12 +13,13 @@ export default defineConfig({
       name: 'ora-service-worker',
       apply: 'build',
       async generateBundle(_options, bundle) {
-        const includeLocalAssets = process.env.ORA_INCLUDE_LOCAL_ASSETS === 'true';
+        const includeLocalAssets =
+          process.env.ORA_INCLUDE_LOCAL_ASSETS === 'true';
         const localAssets = includeLocalAssets
           ? (await readdir(resolve('public/local-ora-assets'))).map(
               (name) => `/local-ora-assets/${name}`,
             )
-          : ['/icons/ora-placeholder-192.png', '/icons/ora-placeholder-512.png'];
+          : [];
         const shell = [
           '/index.html',
           '/manifest.webmanifest',
