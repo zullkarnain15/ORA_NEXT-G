@@ -147,9 +147,9 @@ export const api = {
         xp_delta: number;
       }>;
     }>('/admin/master-data'),
-  adminParticipants: (query = '') =>
+  adminParticipants: (query = '', status = '') =>
     request<{ items: AdminParticipant[]; count: number }>(
-      `/admin/participants?q=${encodeURIComponent(query)}`,
+      `/admin/participants?q=${encodeURIComponent(query)}&status=${encodeURIComponent(status)}`,
     ),
   adminCreateParticipant: (payload: {
     nik: string;
@@ -239,6 +239,9 @@ export const api = {
         target_value: number;
         unit: string;
         reward_xp: number;
+        period_type: string;
+        starts_at: string | null;
+        ends_at: string | null;
         active: boolean;
       }>;
     }>('/admin/quests'),
@@ -249,6 +252,8 @@ export const api = {
     unit: string;
     reward_xp: number;
     period_type: string;
+    starts_at?: string;
+    ends_at?: string;
   }) =>
     request<{ id: string }>('/admin/quests', {
       method: 'POST',

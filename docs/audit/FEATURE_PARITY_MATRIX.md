@@ -55,3 +55,20 @@ Remaining REVIEW items are deliberately not silently reinterpreted: physical
 device background GPS, iOS share/shortcut behavior, public asset/licensing
 approval, and owner visual UAT still require runtime or owner evidence.
 
+## Sprint 10.1 parity update (2026-12-23)
+
+The Admin Center participant workflow now exposes all supported participant
+statuses, including reactivation from `inactive` and `suspended`. The backend
+revokes active participant sessions when a participant is deactivated while
+preserving the participant identity, PIN credential, activities, XP, claims,
+and attendance history. The lifecycle and login-after-reactivation behavior are
+covered by synthetic API integration tests.
+
+Quest and event administration now use the existing legacy quest types and
+date-bearing fields. Admin users can type dates as `DD/MM/YYYY` and also use a
+native calendar datepicker; event times use the browser's 24-hour time control.
+Jakarta timestamps are sent to the existing FastAPI endpoints. The remaining
+Sprint 10.1 management modules (full admin-user CRUD, level/XP mutations,
+reports, attendance administration, and configuration writes) remain pending
+and are not silently marked complete.
+

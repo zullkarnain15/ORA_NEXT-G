@@ -289,6 +289,19 @@
 .admin-status.suspended {
   color: var(--red);
 }
+.admin-status-select {
+  min-height: 44px;
+  border: 3px solid var(--rank-blue);
+  background: var(--cream);
+  color: var(--ink);
+  padding: 8px;
+  font: inherit;
+  font-weight: 800;
+}
+.admin-status-select.inactive,
+.admin-status-select.suspended {
+  border-color: var(--red);
+}
 .admin-textarea {
   width: 100%;
   min-height: 180px;
@@ -299,6 +312,7 @@
   font: 14px/1.5 monospace;
 }
 .admin-inline-form input,
+.admin-inline-form select,
 .admin-login input {
   min-height: 48px;
   border: 3px solid var(--rank-blue);
@@ -310,6 +324,54 @@
 .admin-inline-form input {
   flex: 1;
   min-width: 180px;
+}
+.admin-inline-form select {
+  min-width: 150px;
+}
+.admin-date-fields {
+  display: grid;
+  gap: 6px;
+  flex: 1 1 320px;
+  min-width: 280px;
+  padding: 8px 0;
+}
+.admin-field-label {
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+.admin-date-controls {
+  display: grid;
+  grid-template-columns: auto minmax(150px, 1fr) auto minmax(110px, 0.7fr);
+  gap: 8px;
+  align-items: center;
+}
+.admin-date-controls.date-only {
+  grid-template-columns: auto minmax(150px, 1fr);
+}
+.admin-date-controls input {
+  min-width: 0;
+}
+.admin-date-entry {
+  display: flex;
+  min-width: 0;
+  gap: 6px;
+}
+.admin-date-entry > input[type='text'] {
+  flex: 1;
+  min-width: 0;
+}
+.admin-date-entry .admin-native-date-picker {
+  flex: 0 0 50px;
+  width: 50px;
+  min-width: 50px;
+  padding: 6px;
+  cursor: pointer;
+}
+.admin-date-entry .admin-native-date-picker::-webkit-datetime-edit {
+  display: none;
+}
+.admin-field-hint {
+  color: var(--cream-muted);
 }
 .admin-login form {
   display: grid;
@@ -326,6 +388,9 @@
   }
   .admin-session {
     margin-top: 12px;
+  }
+  .admin-date-controls {
+    grid-template-columns: 1fr 1fr;
   }
 }
 .greeting {

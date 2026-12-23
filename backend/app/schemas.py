@@ -123,6 +123,8 @@ class AdminQuestRequest(BaseModel):
     unit: str
     reward_xp: int
     period_type: str = "daily"
+    starts_at: str | None = None
+    ends_at: str | None = None
     active: bool = True
 
 

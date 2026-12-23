@@ -539,6 +539,9 @@ def admin_get_quests(request: Request, session: Session = Depends(get_db_session
                     "target_value": float(row.target_value),
                     "unit": row.unit,
                     "reward_xp": row.reward_xp,
+                    "period_type": row.period_type,
+                    "starts_at": row.starts_at.isoformat() if row.starts_at else None,
+                    "ends_at": row.ends_at.isoformat() if row.ends_at else None,
                     "active": row.active,
                 }
                 for row in rows
@@ -559,6 +562,8 @@ def admin_create_quest(
         unit=payload.unit,
         reward_xp=payload.reward_xp,
         period_type=payload.period_type,
+        starts_at=parse_datetime(payload.starts_at) if payload.starts_at else None,
+        ends_at=parse_datetime(payload.ends_at) if payload.ends_at else None,
         active=payload.active,
     )
     session.add(quest)

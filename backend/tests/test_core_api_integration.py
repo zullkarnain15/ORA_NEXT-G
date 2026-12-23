@@ -323,3 +323,28 @@ def test_admin_roles_enforce_write_permissions(client, engine):
         json={"status": "inactive"},
     )
     assert denied.status_code == 403
+
+    participant_client = TestClient(app)
+    participant_login = participant_client.post(
+        "/api/v1/auth/login",
+        json={"nik": "SYNTHETIC-PARTICIPANT-001", "pin": "1234"},
+    )
+    assert participant_login.status_code == 200, participant_login.text
+    deactivated = admin.patch(
+        f"/api/v1/admin/participants/{participant_id}",
+        json={"status": "inactive"},
+    )
+    assert deactivated.status_code == 200, deactivated.text
+    assert participant_client.get("/api/v1/auth/me").status_code in {401, 403}
+    reactivated = admin.patch(
+        f"/api/v1/admin/participants/{participant_id}",
+        json={"status": "active"},
+    )
+    assert reactivated.status_code == 200, reactivated.text
+    assert (
+        participant_client.post(
+            "/api/v1/auth/login",
+            json={"nik": "SYNTHETIC-PARTICIPANT-001", "pin": "1234"},
+        ).status_code
+        == 200
+    )

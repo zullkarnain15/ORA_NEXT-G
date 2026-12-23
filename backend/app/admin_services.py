@@ -23,6 +23,7 @@ from .models import (
     Participant,
     ParticipantCredential,
     ParticipantMembership,
+    ParticipantSession,
     StravaAthleteMapping,
 )
 from .security import hash_pin, hash_session_token, new_session_token, verify_pin
@@ -331,7 +332,13 @@ def update_participant(
         status = str(payload["status"]).lower()
         if status not in {"active", "inactive", "suspended"}:
             raise DomainError("INVALID_PARTICIPANT_STATUS", "Unsupported participant status.")
+        was_active = participant.status.lower() == "active"
         participant.status = status
+        if was_active and status != "active":
+            session.query(ParticipantSession).filter(
+                ParticipantSession.participant_id == participant.id,
+                ParticipantSession.revoked_at.is_(None),
+            ).update({ParticipantSession.revoked_at: utc_now()}, synchronize_session=False)
     if payload.get("guild_id"):
         guild = session.get(Guild, payload["guild_id"])
         if not guild:
