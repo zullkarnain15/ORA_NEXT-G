@@ -126,8 +126,8 @@ def test_quest_claim_and_attendance_cannot_pay_twice(client, engine):
             unit="km",
             reward_xp=17,
             period_type="daily",
-                starts_at=now - timedelta(minutes=10),
-                ends_at=now + timedelta(minutes=10),
+            starts_at=now - timedelta(minutes=10),
+            ends_at=now + timedelta(minutes=10),
             active=True,
         )
         activity = Activity(

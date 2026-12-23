@@ -583,9 +583,7 @@ def _quest_progress(session: Session, participant: Participant, quest: Quest) ->
         minimum_distance = _config_decimal(
             session, "gameplay.min_distance_km", MIN_DISTANCE_VALID_RUN_KM
         )
-        progress = Decimal(
-            sum(item.distance_km >= minimum_distance for item in activities)
-        )
+        progress = Decimal(sum(item.distance_km >= minimum_distance for item in activities))
     elif kind == "RUN_DAYS":
         progress = Decimal(
             len({local_date(item.ended_at or item.started_at) for item in activities})
@@ -633,12 +631,14 @@ def _quest_progress(session: Session, participant: Participant, quest: Quest) ->
         if not membership:
             progress = Decimal("0")
         else:
-            member_ids = select(ParticipantMembership.participant_id).join(
-                Participant, Participant.id == ParticipantMembership.participant_id
-            ).where(
-                ParticipantMembership.guild_id == membership.guild_id,
-                ParticipantMembership.current.is_(True),
-                func.lower(Participant.status) == "active",
+            member_ids = (
+                select(ParticipantMembership.participant_id)
+                .join(Participant, Participant.id == ParticipantMembership.participant_id)
+                .where(
+                    ParticipantMembership.guild_id == membership.guild_id,
+                    ParticipantMembership.current.is_(True),
+                    func.lower(Participant.status) == "active",
+                )
             )
             guild_activity_filters = [
                 Activity.participant_id.in_(member_ids),
@@ -691,7 +691,9 @@ def _quest_progress(session: Session, participant: Participant, quest: Quest) ->
                     ParticipantMembership.current.is_(True),
                 )
             )
-            else "GUILD_REWARD_NOT_READY" if kind == "GUILD_DISTANCE" else None
+            else "GUILD_REWARD_NOT_READY"
+            if kind == "GUILD_DISTANCE"
+            else None
         ),
     }
 
