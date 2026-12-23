@@ -1,6 +1,6 @@
 # Sprint 8–9 — STRAVA_SYNC, Admin Center & VPS deployment
 
-Date: 2026-12-23  
+Date: 2026-12-23
 Status: PASS for owner UAT; live Strava delivery and real participant data remain disabled.
 
 ## Live deployment
