@@ -8,5 +8,5 @@ runuser -u postgres -- createdb "$database"
 trap 'runuser -u postgres -- dropdb --if-exists "$database"' EXIT
 runuser -u postgres -- pg_restore --exit-on-error --no-owner -d "$database" "$file"
 revision=$(runuser -u postgres -- psql -At -d "$database" -c 'SELECT version_num FROM alembic_version')
-test "$revision" = 0001_initial_schema
+test "$revision" = 0002_admin_strava_boundaries
 printf 'RESTORE_CHECK_OK revision=%s\n' "$revision"
