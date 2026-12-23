@@ -4,7 +4,7 @@ Status: **APPLIED - UAT migration complete; source-stat discrepancies documented
 
 Date: 2026-12-23
 Repository baseline: `e25ee3c`
-Migration tooling commit: `5771641`
+Migration tooling commit: final Git commit containing this report update
 
 ## Execution result
 
