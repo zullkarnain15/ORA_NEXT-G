@@ -62,7 +62,7 @@ test('manifest, registration, offline shell, and responsive layout', async ({
   );
   const manifest = await context.request.get('/manifest.webmanifest');
   expect(manifest.ok()).toBe(true);
-  expect((await manifest.json()).theme_color).toBe('#0E2118');
+  expect((await manifest.json()).theme_color).toBe('#09150F');
   for (const width of [375, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/home');
