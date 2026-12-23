@@ -67,7 +67,6 @@ function Login({ onLogin }: { onLogin: (session: Session) => void }) {
       <main className="login-page">
         <div className="login-box">
           <Logo />
-          <p className="login-brand-name">OTO RUNNERS ADVENTURE</p>
           <span className="badge">RPG - RUN PLAYING GAME</span>
           <Panel title="ENTER ORA" icon="lock.png">
             {error && (

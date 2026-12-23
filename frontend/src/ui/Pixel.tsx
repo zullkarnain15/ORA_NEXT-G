@@ -51,8 +51,8 @@ export function Logo() {
   ) : (
     <img
       className="login-logo"
-      src="/local-ora-assets/ora-logo.PNG"
-      alt="Original OTO Runners Adventure logo"
+      src="/local-ora-assets/app.png"
+      alt="OTO Runners Adventure application logo"
       onError={() => setFailed(true)}
     />
   );
