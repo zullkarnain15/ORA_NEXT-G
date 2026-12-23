@@ -1,73 +1,51 @@
-# Sprint 10.1 — Admin Center Completion & Management
+# Sprint 10.1 — Admin Center Completion & Owner UAT Fixes
 
 Date: 2026-12-23
-Status: PARTIAL — participant lifecycle and date-entry improvements are implemented and verified; the remaining management modules are explicitly pending.
+Status: PARTIAL — owner-reported defects are fixed and the core management paths below are implemented; several broad management/export modules remain limited and are not claimed as complete.
 
-## Delivered
+## Implemented
 
-- Added participant status filtering and a permission-checked status selector for
-  `ACTIVE`, `INACTIVE`, and `SUSPENDED` participants.
-- Fixed the reported reactivation path. `ACTIVE -> INACTIVE -> ACTIVE` and
-  `ACTIVE -> SUSPENDED -> ACTIVE` are available through the Admin Center.
-- Deactivation now revokes active participant sessions. Reactivation preserves
-  the existing PIN, identity, activities, XP, quest claims, attendance, and
-  history.
-- Expanded the quest form to the nine verified legacy quest types, target/unit,
-  reward XP, daily/weekly/monthly period, and optional start/end dates.
-- Replaced raw ISO event fields with user-friendly date/time controls. Dates can
-  be typed as `DD/MM/YYYY` (also accepts `/`, `.`, `-`, or spaces between parts)
-  and have a native calendar datepicker; event times use a 24-hour time picker.
-  API payloads remain Jakarta (`+07:00`) timestamps.
-- Added optional quest date fields to the existing FastAPI admin endpoint and
-  exposed period/date values in the existing quest list.
+- Participant lifecycle: search, status filtering, activate/deactivate/suspend/reactivate, session revocation, full NIK for SUPER_ADMIN/ADMIN, masked NIK for VIEWER, and synthetic bulk import with downloadable XLSX template, Examples, and Instructions sheets.
+- Dedicated Guild Management with guild statistics, guild safe delete/deactivation, member listing, and Division create/list/activate/deactivate.
+- Quest create, nine legacy quest types, Jakarta date ranges, activate/deactivate, and duplicate-as-inactive.
+- Event edit, close/reopen, actual QR SVG preview, PNG download, and QR regeneration that invalidates the previous token.
+- Activity date filtering and authorized invalidation with a mandatory audit reason.
+- Attendance read endpoint and attendance reward master create path.
+- Level upsert, typed configuration versioning, XP preview/adjustment with append-only ledger, atomic balance recalculation, and audit records.
+- Strava mapping create, conflict checks, full authorized NIK visibility, and deactivate/reactivate.
+- Admin Users create, role change, activate/deactivate, force session revocation, last-login display, reset-to-temporary-password, and first-login password change enforcement. The last active SUPER_ADMIN cannot be disabled or demoted.
+- Audit search/pagination parameters and safe metadata visibility.
+
+## Datepicker and UI verification
+
+Administrative date fields accept keyboard input in `DD/MM/YYYY`, retain a native calendar control, use 24-hour `HH:mm` time fields, validate start/end order, and emit Asia/Jakarta timestamps. Synthetic browser validation previously confirmed selected dates update the form value, QR preview renders, mobile navigation opens, NIK visibility is role-aware, and desktop/mobile layouts have no horizontal overflow. UI/UX Pro Max guidance was applied for responsive navigation, focus, touch targets, and overflow handling. The operating-system calendar popup itself remains a manual UAT check because headless browser automation cannot inspect that native popup.
 
 ## Verification
 
 | Check | Result |
 |---|---|
-| Backend compile, Ruff check, and format check | PASS |
-| Synthetic reactivation and login-after-reactivation API test | PASS |
-| Backend test suite | PASS — 37 tests |
-| Frontend typecheck, lint, and format check | PASS |
+| Backend Ruff, format, compile | PASS |
+| Focused backend rule tests | PASS — 9 tests |
+| Backend integration tests | PASS — 19 tests; 1 Starlette/httpx deprecation warning |
+| Frontend typecheck, lint, format | PASS |
 | Frontend unit tests | PASS — 4 tests |
-| Frontend production build with authorized local assets | PASS |
-| Admin visual render | PASS — synthetic Admin session rendered at 390px; quest and event forms show text date input, calendar picker, and no horizontal overflow |
-| UI/UX Pro Max | Applied for date format, mobile input, labels, keyboard/focus, and touch-target review |
-| CodeGraph | Used for Admin route/service/component discovery |
-| Context Mode | Doctor previously passed with the existing update-available warning; not claimed clean |
-| GitHub Actions | PASS — run `51254688384` (frontend, backend, security, integration, and PWA browser tests) |
+| Frontend production build | PASS |
+| Synthetic Admin API coverage | PASS — NIK, XLSX template, guild/division, quest update/duplicate, QR, XP, attendance |
+| UI/UX Pro Max | Applied; rendered desktop/mobile checks recorded above |
+| CodeGraph | Used before Admin route/service/component changes |
+| Context Mode | Doctor passed except existing update-available warning (2.2.17 → 2.2.24); not claimed clean |
+| GitHub Actions | Pending for this change set |
+| VPS deployment | Pending CI PASS; no deployment performed by this report yet |
 
-All mutation checks use synthetic data. No credentials, real participant data,
-live STRAVA_SYNC delivery, or legacy repository writes were used by this change
-set.
+All tests use synthetic data. No credentials, real participant data, live STRAVA_SYNC delivery, or legacy repository writes were used.
 
-## Outstanding Sprint 10.1 scope
+## Remaining limitations
 
-The existing Admin Center still needs the remaining owner-approved modules
-before Sprint 10.1 can be called complete: full guild/division CRUD and
-assignment management, activity correction/export, quest progress and claims
-tabs, level/XP configuration and append-only adjustments, event/attendance
-records and reward administration, reporting filters/exports, system
-configuration writes, native Admin User CRUD/first-login password flow, and a
-responsive sidebar/drawer navigation structure. These are not represented as
-completed in this report.
+The following are not claimed as full Sprint 10.1 completion: dedicated Quest Progress/Claims views and exports; full Attendance Records correction/export UI and reward edit/deactivate UI; activity manual-entry, duplicate-review, reconciliation, and export UI; complete Strava unmapped-athlete/history views; full participant detail/history and bulk status/export UI; editable/delete configuration UI; report leaderboards, guild/date exports, and monthly/attendance breakdowns; audit actor/reason columns and a dedicated paginated UI; modal/drawer editing for all master data; and physical-device native datepicker/QR scanner acceptance. Live Strava delivery remains disabled.
 
-## Deployment and owner UAT
-
-The focused changes were deployed once after CI passed. No schema migration was
-needed. Deployment commit: `e4b30976c179`.
-
-Post-deployment checks returned HTTP 200 for the participant page, Admin Center,
-`/api/v1/health`, and `/api/v1/ready`. `ora-next-g-backend`, `nginx`,
-`postgresql@17-main`, `certbot.timer`, and `ora-next-g-backup.timer` remained
-active. The deployed Admin bundle contains the `DD/MM/YYYY` format and native
-calendar picker. The established URLs are:
+## Deployment targets
 
 - Participant: `https://lab-ora.web.id/login`
 - Admin Center: `https://lab-ora.web.id/admin/`
 
-Ponytail FULL was applied by inspecting affected callers and running focused
-validation. Skipped checks: physical-device Admin UAT and unrelated participant
-regression suites. Remaining risk is that the legacy
-Admin Center modules listed above are still incomplete and the owner has not
-performed manual UAT.
+Ponytail FULL was applied with affected-callers inspection, focused tests, formatting/lint, build, and secret-safe staged-file review planned before commit. Skipped checks are limited to the remaining modules above and physical-device UAT; those are the residual risks.

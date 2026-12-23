@@ -513,6 +513,8 @@ class AdminCredential(TimestampMixin, Base):
         PGUUID(as_uuid=True), ForeignKey("admin_roles.id", ondelete="RESTRICT"), nullable=False
     )
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    must_change_password: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class StravaAthleteMapping(TimestampMixin, Base):

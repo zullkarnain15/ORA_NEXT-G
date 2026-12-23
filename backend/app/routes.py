@@ -2,26 +2,36 @@
 
 from __future__ import annotations
 
+from base64 import b64encode
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, Query, Request, Response
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from .admin_services import (
+    adjust_xp,
     admin_dashboard,
     admin_login,
     admin_logout,
+    change_admin_password,
     commit_import,
+    commit_xp_adjustment,
+    create_admin_user,
     create_participant,
     current_admin,
+    list_admin_users,
     list_guilds,
     list_mappings,
     list_participants,
     map_athlete,
+    participant_summary,
+    participant_template_xlsx,
     preview_import,
     require_permission,
     seed_admin_catalog,
+    update_admin_user,
+    update_guild,
     update_participant,
 )
 from .config import get_settings
@@ -29,6 +39,7 @@ from .database import get_db_session
 from .integrations import authenticate_ingestion, ingest_activities
 from .models import (
     Activity,
+    AttendanceRecord,
     AttendanceRewardRule,
     AuditEvent,
     Configuration,
@@ -37,18 +48,33 @@ from .models import (
     Guild,
     Level,
     Participant,
+    ParticipantMembership,
     Quest,
 )
 from .schemas import (
     ActivityRequest,
+    AdminActivityUpdateRequest,
+    AdminAttendanceRewardRequest,
+    AdminConfigurationRequest,
+    AdminDivisionRequest,
+    AdminDivisionUpdateRequest,
     AdminEventRequest,
+    AdminEventUpdateRequest,
     AdminGuildRequest,
+    AdminGuildUpdateRequest,
     AdminImportRequest,
+    AdminLevelRequest,
     AdminLoginRequest,
     AdminMappingRequest,
+    AdminMappingUpdateRequest,
     AdminParticipantCreate,
     AdminParticipantUpdate,
+    AdminPasswordChangeRequest,
     AdminQuestRequest,
+    AdminQuestUpdateRequest,
+    AdminUserCreateRequest,
+    AdminUserUpdateRequest,
+    AdminXpAdjustmentRequest,
     AttendanceRequest,
     LoginRequest,
     NicknameRequest,
@@ -122,6 +148,17 @@ def parse_datetime(value: str) -> datetime:
 
 def admin_principal(request: Request, session: Session):
     return current_admin(session, admin_token_from_request(request))
+
+
+def qr_svg_data_uri(value: str) -> str:
+    import qrcode
+    from qrcode.image.svg import SvgPathImage
+
+    code = qrcode.QRCode(box_size=8, border=4)
+    code.add_data(value)
+    code.make(fit=True)
+    svg = code.make_image(image_factory=SvgPathImage).to_string()
+    return f"data:image/svg+xml;base64,{b64encode(svg).decode('ascii')}"
 
 
 @router.post("/auth/login")
@@ -323,14 +360,85 @@ def admin_auth_me(request: Request, session: Session = Depends(get_db_session)):
             "actor": principal["actor"],
             "role": principal["role"],
             "permissions": sorted(principal["permissions"]),
+            "must_change_password": principal["must_change_password"],
         },
     )
 
 
+@router.post("/admin/auth/password")
+def admin_change_password(
+    request: Request,
+    payload: AdminPasswordChangeRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = current_admin(session, admin_token_from_request(request))
+    change_admin_password(session, principal, payload.current_password, payload.new_password)
+    return success(request, {"changed": True})
+
+
+@router.get("/admin/users")
+def admin_get_users(request: Request, session: Session = Depends(get_db_session)):
+    require_permission(session, admin_token_from_request(request), "admin.users.read")
+    return success(request, {"items": list_admin_users(session)})
+
+
+@router.post("/admin/users")
+def admin_create_user(
+    request: Request,
+    payload: AdminUserCreateRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "admin.users.write")
+    return success(
+        request,
+        create_admin_user(
+            session, principal, payload.username, payload.temporary_password, payload.role
+        ),
+    )
+
+
+@router.patch("/admin/users/{user_id}")
+def admin_update_user(
+    request: Request,
+    user_id: str,
+    payload: AdminUserUpdateRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "admin.users.write")
+    return success(
+        request,
+        update_admin_user(session, principal, user_id, payload.model_dump(exclude_none=True)),
+    )
+
+
 @router.get("/admin/dashboard")
-def admin_get_dashboard(request: Request, session: Session = Depends(get_db_session)):
+def admin_get_dashboard(
+    request: Request,
+    from_date: str | None = None,
+    to_date: str | None = None,
+    session: Session = Depends(get_db_session),
+):
     require_permission(session, admin_token_from_request(request), "dashboard.read")
-    return success(request, admin_dashboard(session))
+    start_at = parse_datetime(f"{from_date}T00:00:00+07:00") if from_date else None
+    end_at = parse_datetime(f"{to_date}T23:59:59+07:00") if to_date else None
+    if start_at and end_at and end_at < start_at:
+        raise DomainError("INVALID_DATE_RANGE", "End date must be on or after start date.")
+    return success(request, admin_dashboard(session, start_at, end_at))
+
+
+@router.get("/admin/reports")
+def admin_get_reports(
+    request: Request,
+    from_date: str | None = None,
+    to_date: str | None = None,
+    session: Session = Depends(get_db_session),
+):
+    require_permission(session, admin_token_from_request(request), "dashboard.read")
+    start_at = parse_datetime(f"{from_date}T00:00:00+07:00") if from_date else None
+    end_at = parse_datetime(f"{to_date}T23:59:59+07:00") if to_date else None
+    if start_at and end_at and end_at < start_at:
+        raise DomainError("INVALID_DATE_RANGE", "End date must be on or after start date.")
+    return success(request, admin_dashboard(session, start_at, end_at))
 
 
 @router.get("/admin/master-data")
@@ -391,6 +499,144 @@ def admin_get_master_data(request: Request, session: Session = Depends(get_db_se
     )
 
 
+@router.post("/admin/levels")
+def admin_create_level(
+    request: Request, payload: AdminLevelRequest, session: Session = Depends(get_db_session)
+):
+    principal = require_permission(session, admin_token_from_request(request), "levels.write")
+    if payload.level < 1 or payload.required_total_xp < 0:
+        raise DomainError("INVALID_LEVEL", "Level and XP threshold must be positive.")
+    existing = session.get(Level, payload.level)
+    if existing:
+        existing.name = payload.name.strip()
+        existing.required_total_xp = payload.required_total_xp
+        existing.active = payload.active
+        level = existing
+    else:
+        level = Level(
+            level=payload.level,
+            name=payload.name.strip(),
+            required_total_xp=payload.required_total_xp,
+            active=payload.active,
+        )
+        session.add(level)
+    conflict = session.scalar(
+        select(Level).where(
+            Level.required_total_xp == payload.required_total_xp,
+            Level.level != payload.level,
+        )
+    )
+    if conflict:
+        raise DomainError(
+            "LEVEL_THRESHOLD_DUPLICATE", "XP threshold is already used by another level.", 409
+        )
+    from .admin_services import _audit
+
+    _audit(session, principal, "level.upsert", "level", str(payload.level), "SUCCESS")
+    session.commit()
+    return success(request, {"level": payload.level})
+
+
+@router.post("/admin/configuration")
+def admin_create_configuration(
+    request: Request,
+    payload: AdminConfigurationRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "config.write")
+    key = payload.key.strip()
+    if not key or not payload.value.strip():
+        raise DomainError("INVALID_CONFIGURATION", "Configuration key and value are required.")
+    latest = session.scalar(
+        select(Configuration)
+        .where(Configuration.config_key == key)
+        .order_by(Configuration.version.desc())
+    )
+    if latest:
+        latest.active = False
+        version = latest.version + 1
+    else:
+        version = 1
+    row = Configuration(
+        config_key=key,
+        config_value=payload.value.strip(),
+        data_type=payload.data_type.strip().lower(),
+        description=payload.description,
+        version=version,
+        active=payload.active,
+    )
+    session.add(row)
+    session.flush()
+    from .admin_services import _audit
+
+    _audit(
+        session,
+        principal,
+        "configuration.upsert",
+        "configuration",
+        str(row.id),
+        "SUCCESS",
+        {"key": key, "version": version},
+    )
+    session.commit()
+    return success(request, {"key": key, "version": version})
+
+
+@router.post("/admin/attendance-rewards")
+def admin_create_attendance_reward(
+    request: Request,
+    payload: AdminAttendanceRewardRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "attendance.write")
+    if payload.milestone < 0 or payload.xp_delta < 0:
+        raise DomainError("INVALID_ATTENDANCE_REWARD", "Milestone and XP must be non-negative.")
+    row = AttendanceRewardRule(
+        event_id=payload.event_id,
+        reward_type=payload.reward_type.strip(),
+        milestone=payload.milestone,
+        xp_delta=payload.xp_delta,
+        status=payload.status.strip().lower(),
+    )
+    session.add(row)
+    session.flush()
+    from .admin_services import _audit
+
+    _audit(
+        session, principal, "attendance_reward.create", "attendance_reward", str(row.id), "SUCCESS"
+    )
+    session.commit()
+    return success(request, {"id": str(row.id)})
+
+
+@router.post("/admin/xp-adjustments/preview")
+def admin_preview_xp_adjustment(
+    request: Request,
+    payload: AdminXpAdjustmentRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "xp.adjust")
+    return success(
+        request,
+        adjust_xp(session, principal, payload.participant_id, payload.delta, payload.reason),
+    )
+
+
+@router.post("/admin/xp-adjustments")
+def admin_commit_xp_adjustment(
+    request: Request,
+    payload: AdminXpAdjustmentRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "xp.adjust")
+    return success(
+        request,
+        commit_xp_adjustment(
+            session, principal, payload.participant_id, payload.delta, payload.reason
+        ),
+    )
+
+
 @router.get("/admin/participants")
 def admin_get_participants(
     request: Request,
@@ -399,8 +645,11 @@ def admin_get_participants(
     limit: int = Query(50, ge=1, le=100),
     session: Session = Depends(get_db_session),
 ):
-    require_permission(session, admin_token_from_request(request), "participants.read")
-    return success(request, list_participants(session, q, status, limit))
+    principal = require_permission(session, admin_token_from_request(request), "participants.read")
+    return success(
+        request,
+        list_participants(session, q, status, limit, principal["role"] != "VIEWER"),
+    )
 
 
 @router.post("/admin/participants")
@@ -446,6 +695,16 @@ def admin_preview_import(
     return success(request, preview_import(session, payload.filename, payload.content))
 
 
+@router.get("/admin/participants/import/template")
+def admin_import_template(request: Request, session: Session = Depends(get_db_session)):
+    require_permission(session, admin_token_from_request(request), "participants.read")
+    return Response(
+        content=participant_template_xlsx(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="ora-participants-template.xlsx"'},
+    )
+
+
 @router.post("/admin/participants/import/commit")
 def admin_commit_import(
     request: Request, payload: AdminImportRequest, session: Session = Depends(get_db_session)
@@ -461,8 +720,8 @@ def admin_commit_import(
 
 @router.get("/admin/strava/mappings")
 def admin_get_mappings(request: Request, session: Session = Depends(get_db_session)):
-    require_permission(session, admin_token_from_request(request), "mapping.read")
-    return success(request, {"items": list_mappings(session)})
+    principal = require_permission(session, admin_token_from_request(request), "mapping.read")
+    return success(request, {"items": list_mappings(session, principal["role"] != "VIEWER")})
 
 
 @router.get("/admin/guilds")
@@ -480,7 +739,13 @@ def admin_create_guild(
     division_name = payload.division_name.strip()
     if not name or not division_name:
         raise DomainError("INVALID_GUILD", "Guild and division names are required.")
-    guild = Guild(name=name, display_name=payload.display_name or name, status="active")
+    guild = Guild(
+        name=name,
+        display_name=payload.display_name or name,
+        description=payload.description,
+        sort_order=payload.sort_order,
+        status="active",
+    )
     division = Division(
         code=f"UAT-{name.upper().replace(' ', '-')[:32]}", name=division_name, active=True
     )
@@ -492,6 +757,70 @@ def admin_create_guild(
     session.commit()
     return success(
         request, {"id": str(guild.id), "name": guild.name, "division_id": str(division.id)}
+    )
+
+
+@router.patch("/admin/guilds/{guild_id}")
+def admin_update_guild(
+    request: Request,
+    guild_id: str,
+    payload: AdminGuildUpdateRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "participants.write")
+    return success(
+        request, update_guild(session, principal, guild_id, payload.model_dump(exclude_none=True))
+    )
+
+
+@router.delete("/admin/guilds/{guild_id}")
+def admin_delete_guild(request: Request, guild_id: str, session: Session = Depends(get_db_session)):
+    principal = require_permission(session, admin_token_from_request(request), "participants.write")
+    guild = session.get(Guild, guild_id)
+    if not guild:
+        raise DomainError("GUILD_NOT_FOUND", "Guild not found.", 404)
+    has_members = session.scalar(
+        select(ParticipantMembership.id).where(ParticipantMembership.guild_id == guild.id).limit(1)
+    )
+    if has_members:
+        raise DomainError(
+            "GUILD_HAS_HISTORY",
+            "Guild has membership history; deactivate it instead of deleting.",
+            409,
+        )
+    session.delete(guild)
+    from .admin_services import _audit
+
+    _audit(session, principal, "guild.delete", "guild", guild_id, "SUCCESS")
+    session.commit()
+    return success(request, {"deleted": True})
+
+
+@router.get("/admin/guilds/{guild_id}/members")
+def admin_get_guild_members(
+    request: Request, guild_id: str, session: Session = Depends(get_db_session)
+):
+    principal = require_permission(session, admin_token_from_request(request), "participants.read")
+    guild = session.get(Guild, guild_id)
+    if not guild:
+        raise DomainError("GUILD_NOT_FOUND", "Guild not found.", 404)
+    members = session.scalars(
+        select(Participant)
+        .join(ParticipantMembership, ParticipantMembership.participant_id == Participant.id)
+        .where(
+            ParticipantMembership.guild_id == guild.id,
+            ParticipantMembership.current.is_(True),
+        )
+        .order_by(Participant.nickname)
+    ).all()
+    return success(
+        request,
+        {
+            "items": [
+                participant_summary(session, item, principal["role"] != "VIEWER")
+                for item in members
+            ]
+        },
     )
 
 
@@ -513,15 +842,230 @@ def admin_map_athlete(
     )
 
 
+@router.patch("/admin/strava/mappings/{mapping_id}")
+def admin_update_mapping(
+    request: Request,
+    mapping_id: str,
+    payload: AdminMappingUpdateRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "mapping.write")
+    from .models import StravaAthleteMapping
+
+    mapping = session.get(StravaAthleteMapping, mapping_id)
+    if not mapping:
+        raise DomainError("MAPPING_NOT_FOUND", "Mapping not found.", 404)
+    if payload.active is not None:
+        mapping.active = payload.active
+    if payload.participant_id:
+        participant = session.scalar(
+            select(Participant).where(Participant.public_id == payload.participant_id)
+        )
+        if not participant:
+            raise DomainError("PARTICIPANT_NOT_FOUND", "Participant not found.", 404)
+        conflict = session.scalar(
+            select(StravaAthleteMapping).where(
+                StravaAthleteMapping.participant_id == participant.id,
+                StravaAthleteMapping.id != mapping.id,
+                StravaAthleteMapping.active.is_(True),
+            )
+        )
+        if conflict:
+            raise DomainError("MAPPING_PARTICIPANT_CONFLICT", "Participant is already mapped.", 409)
+        mapping.participant_id = participant.id
+    from .admin_services import _audit
+
+    _audit(session, principal, "mapping.update", "strava_athlete", mapping.athlete_id, "SUCCESS")
+    session.commit()
+    return success(request, {"id": str(mapping.id), "active": mapping.active})
+
+
+@router.delete("/admin/strava/mappings/{mapping_id}")
+def admin_delete_mapping(
+    request: Request, mapping_id: str, session: Session = Depends(get_db_session)
+):
+    principal = require_permission(session, admin_token_from_request(request), "mapping.write")
+    from .models import StravaAthleteMapping
+
+    mapping = session.get(StravaAthleteMapping, mapping_id)
+    if not mapping:
+        raise DomainError("MAPPING_NOT_FOUND", "Mapping not found.", 404)
+    mapping.active = False
+    from .admin_services import _audit
+
+    _audit(
+        session, principal, "mapping.deactivate", "strava_athlete", mapping.athlete_id, "SUCCESS"
+    )
+    session.commit()
+    return success(request, {"id": mapping_id, "active": False})
+
+
 @router.get("/admin/activities")
 def admin_get_activities(
     request: Request,
+    from_date: str | None = None,
+    to_date: str | None = None,
     limit: int = Query(50, ge=1, le=100),
     session: Session = Depends(get_db_session),
 ):
-    require_permission(session, admin_token_from_request(request), "activities.read")
-    rows = session.scalars(select(Activity).order_by(Activity.started_at.desc()).limit(limit)).all()
-    return success(request, {"items": [activity_payload(row) for row in rows]})
+    principal = require_permission(session, admin_token_from_request(request), "activities.read")
+    filters = []
+    if from_date:
+        filters.append(Activity.started_at >= parse_datetime(f"{from_date}T00:00:00+07:00"))
+    if to_date:
+        filters.append(Activity.started_at <= parse_datetime(f"{to_date}T23:59:59+07:00"))
+    rows = session.scalars(
+        select(Activity).where(*filters).order_by(Activity.started_at.desc()).limit(limit)
+    ).all()
+    items = []
+    for row in rows:
+        item = activity_payload(row)
+        participant = session.get(Participant, row.participant_id)
+        item["participant_id"] = str(participant.public_id) if participant else None
+        item["nickname"] = participant.nickname if participant else None
+        if participant and principal["role"] != "VIEWER":
+            item["nik"] = participant.nik
+        items.append(item)
+    return success(request, {"items": items})
+
+
+@router.patch("/admin/activities/{activity_id}")
+def admin_update_activity(
+    request: Request,
+    activity_id: str,
+    payload: AdminActivityUpdateRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "activities.write")
+    activity = session.get(Activity, activity_id)
+    if not activity:
+        raise DomainError("ACTIVITY_NOT_FOUND", "Activity not found.", 404)
+    status = payload.status.strip().lower()
+    if status not in {"accepted", "invalid", "duplicate", "reconciled"}:
+        raise DomainError("INVALID_ACTIVITY_STATUS", "Unsupported activity status.")
+    activity.status = status
+    from .admin_services import _audit
+
+    _audit(
+        session,
+        principal,
+        "activity.update",
+        "activity",
+        str(activity.id),
+        "SUCCESS",
+        {"status": status, "reason": payload.reason.strip()},
+        activity.participant_id,
+    )
+    session.commit()
+    return success(request, activity_payload(activity))
+
+
+@router.get("/admin/attendance")
+def admin_get_attendance(
+    request: Request,
+    event_id: str | None = None,
+    participant_id: str | None = None,
+    limit: int = Query(100, ge=1, le=500),
+    session: Session = Depends(get_db_session),
+):
+    require_permission(session, admin_token_from_request(request), "attendance.read")
+    filters = []
+    if event_id:
+        filters.append(AttendanceRecord.event_id == event_id)
+    if participant_id:
+        participant = session.scalar(
+            select(Participant).where(Participant.public_id == participant_id)
+        )
+        if participant:
+            filters.append(AttendanceRecord.participant_id == participant.id)
+    rows = session.execute(
+        select(AttendanceRecord, Event, Participant)
+        .join(Event, Event.id == AttendanceRecord.event_id)
+        .join(Participant, Participant.id == AttendanceRecord.participant_id)
+        .where(*filters)
+        .order_by(AttendanceRecord.checked_in_at.desc())
+        .limit(limit)
+    ).all()
+    return success(
+        request,
+        {
+            "items": [
+                {
+                    "id": str(record.id),
+                    "event_id": str(event.id),
+                    "event_name": event.name,
+                    "participant_id": str(participant.public_id),
+                    "nik_masked": participant.nik[:2]
+                    + "*" * max(0, len(participant.nik) - 4)
+                    + participant.nik[-2:],
+                    "nickname": participant.nickname,
+                    "checked_in_at": record.checked_in_at.isoformat(),
+                    "validation_status": record.validation_status,
+                }
+                for record, event, participant in rows
+            ]
+        },
+    )
+
+
+@router.get("/admin/divisions")
+def admin_get_divisions(request: Request, session: Session = Depends(get_db_session)):
+    require_permission(session, admin_token_from_request(request), "participants.read")
+    rows = session.scalars(select(Division).order_by(Division.code)).all()
+    return success(
+        request,
+        {
+            "items": [
+                {"id": str(row.id), "code": row.code, "name": row.name, "active": row.active}
+                for row in rows
+            ]
+        },
+    )
+
+
+@router.post("/admin/divisions")
+def admin_create_division(
+    request: Request, payload: AdminDivisionRequest, session: Session = Depends(get_db_session)
+):
+    principal = require_permission(session, admin_token_from_request(request), "participants.write")
+    code = payload.code.strip().upper()
+    name = payload.name.strip()
+    if not code or not name:
+        raise DomainError("INVALID_DIVISION", "Division code and name are required.")
+    if session.scalar(select(Division).where(Division.code == code)):
+        raise DomainError("DIVISION_EXISTS", "Division code already exists.", 409)
+    row = Division(code=code, name=name, active=payload.active)
+    session.add(row)
+    session.flush()
+    from .admin_services import _audit
+
+    _audit(session, principal, "division.create", "division", str(row.id), "SUCCESS")
+    session.commit()
+    return success(request, {"id": str(row.id)})
+
+
+@router.patch("/admin/divisions/{division_id}")
+def admin_update_division(
+    request: Request,
+    division_id: str,
+    payload: AdminDivisionUpdateRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "participants.write")
+    row = session.get(Division, division_id)
+    if not row:
+        raise DomainError("DIVISION_NOT_FOUND", "Division not found.", 404)
+    if payload.code is not None:
+        row.code = payload.code.strip().upper()
+    if payload.name is not None:
+        row.name = payload.name.strip()
+    if payload.active is not None:
+        row.active = payload.active
+    from .admin_services import _audit
+
+    _audit(session, principal, "division.update", "division", str(row.id), "SUCCESS")
+    session.commit()
+    return success(request, {"id": str(row.id), "active": row.active})
 
 
 @router.get("/admin/quests")
@@ -575,6 +1119,72 @@ def admin_create_quest(
     return success(request, {"id": str(quest.id)})
 
 
+@router.patch("/admin/quests/{quest_id}")
+def admin_update_quest(
+    request: Request,
+    quest_id: str,
+    payload: AdminQuestUpdateRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "quests.write")
+    quest = session.get(Quest, quest_id)
+    if not quest:
+        raise DomainError("QUEST_NOT_FOUND", "Quest not found.", 404)
+    values = payload.model_dump(exclude_none=True)
+    for field in ("name", "quest_type", "unit", "period_type"):
+        if field in values:
+            value = str(values[field]).strip()
+            if not value:
+                raise DomainError("INVALID_QUEST", f"{field} is required.")
+            setattr(quest, field, value)
+    for field in ("target_value", "reward_xp"):
+        if field in values:
+            if values[field] < 0:
+                raise DomainError("INVALID_QUEST", "Quest target and reward must be non-negative.")
+            setattr(quest, field, values[field])
+    for field in ("starts_at", "ends_at"):
+        if field in values:
+            setattr(quest, field, parse_datetime(values[field]) if values[field] else None)
+    if quest.starts_at and quest.ends_at and quest.ends_at < quest.starts_at:
+        raise DomainError("INVALID_QUEST_RANGE", "Quest end must be on or after its start.")
+    if "active" in values:
+        quest.active = bool(values["active"])
+    from .admin_services import _audit
+
+    _audit(session, principal, "quest.update", "quest", str(quest.id), "SUCCESS")
+    session.commit()
+    return success(request, {"id": str(quest.id), "active": quest.active})
+
+
+@router.post("/admin/quests/{quest_id}/duplicate")
+def admin_duplicate_quest(
+    request: Request, quest_id: str, session: Session = Depends(get_db_session)
+):
+    principal = require_permission(session, admin_token_from_request(request), "quests.write")
+    source = session.get(Quest, quest_id)
+    if not source:
+        raise DomainError("QUEST_NOT_FOUND", "Quest not found.", 404)
+    duplicate = Quest(
+        name=f"{source.name} (copy)",
+        quest_type=source.quest_type,
+        target_value=source.target_value,
+        unit=source.unit,
+        reward_xp=source.reward_xp,
+        period_type=source.period_type,
+        starts_at=source.starts_at,
+        ends_at=source.ends_at,
+        active=False,
+        version=source.version + 1,
+    )
+    session.add(duplicate)
+    session.flush()
+    from .admin_services import _audit
+
+    _audit(session, principal, "quest.duplicate", "quest", str(duplicate.id), "SUCCESS")
+    session.commit()
+    return success(request, {"id": str(duplicate.id)})
+
+
 @router.get("/admin/events")
 def admin_get_events(request: Request, session: Session = Depends(get_db_session)):
     require_permission(session, admin_token_from_request(request), "participants.read")
@@ -622,18 +1232,77 @@ def admin_create_event(
 
     _audit(session, principal, "event.create", "event", str(event.id), "SUCCESS")
     session.commit()
-    return success(request, {"id": str(event.id), "qr_token": qr_token})
+    return success(
+        request,
+        {"id": str(event.id), "qr_token": qr_token, "qr_image": qr_svg_data_uri(qr_token)},
+    )
+
+
+@router.patch("/admin/events/{event_id}")
+def admin_update_event(
+    request: Request,
+    event_id: str,
+    payload: AdminEventUpdateRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "events.write")
+    event = session.get(Event, event_id)
+    if not event:
+        raise DomainError("EVENT_NOT_FOUND", "Event not found.", 404)
+    if payload.name is not None:
+        event.name = payload.name.strip()
+    if payload.starts_at is not None:
+        event.starts_at = parse_datetime(payload.starts_at)
+    if payload.ends_at is not None:
+        event.ends_at = parse_datetime(payload.ends_at)
+    if event.ends_at < event.starts_at:
+        raise DomainError("INVALID_EVENT_RANGE", "Event end must be on or after its start.")
+    if payload.count_for_streak is not None:
+        event.count_for_streak = payload.count_for_streak
+    if payload.status is not None:
+        if payload.status.lower() not in {"scheduled", "active", "completed"}:
+            raise DomainError("INVALID_EVENT_STATUS", "Unsupported event status.")
+        event.status = payload.status.lower()
+    qr_image = None
+    if payload.regenerate_qr:
+        import secrets as _secrets
+
+        qr_token = _secrets.token_urlsafe(24)
+        event.qr_token_hash = hash_qr_token(qr_token)
+        qr_image = qr_svg_data_uri(qr_token)
+    from .admin_services import _audit
+
+    _audit(session, principal, "event.update", "event", str(event.id), "SUCCESS")
+    session.commit()
+    return success(request, {"id": str(event.id), "qr_image": qr_image})
 
 
 @router.get("/admin/audit")
 def admin_get_audit(
     request: Request,
     limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    q: str = "",
     session: Session = Depends(get_db_session),
 ):
     require_permission(session, admin_token_from_request(request), "audit.read")
+    filters = []
+    if q.strip():
+        term = f"%{q.strip()}%"
+        filters.append(
+            or_(
+                AuditEvent.action.ilike(term),
+                AuditEvent.entity_type.ilike(term),
+                AuditEvent.entity_id.ilike(term),
+                AuditEvent.result.ilike(term),
+            )
+        )
     rows = session.scalars(
-        select(AuditEvent).order_by(AuditEvent.occurred_at.desc()).limit(limit)
+        select(AuditEvent)
+        .where(*filters)
+        .order_by(AuditEvent.occurred_at.desc())
+        .offset(offset)
+        .limit(limit)
     ).all()
     return success(
         request,
@@ -646,6 +1315,7 @@ def admin_get_audit(
                     "entity_id": row.entity_id,
                     "result": row.result,
                     "occurred_at": row.occurred_at.isoformat(),
+                    "metadata": row.metadata_json,
                 }
                 for row in rows
             ]

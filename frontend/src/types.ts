@@ -74,6 +74,9 @@ export interface ActivityData {
   avg_pace_seconds_per_km: number | null;
   status: string;
   source_url: string | null;
+  participant_id?: string | null;
+  nickname?: string | null;
+  nik?: string;
 }
 
 export interface GuildData {
@@ -120,12 +123,14 @@ export interface AdminSessionData {
   role: AdminRole;
   permissions: string[];
   expires_in_seconds?: number;
+  must_change_password?: boolean;
 }
 
 export interface AdminParticipant {
   participant_id: string;
   id: string;
   nik_masked: string;
+  nik?: string;
   nickname: string | null;
   status: string;
   guild: string | null;

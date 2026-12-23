@@ -1,4 +1,6 @@
+import io
 import os
+import zipfile
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
@@ -348,3 +350,93 @@ def test_admin_roles_enforce_write_permissions(client, engine):
         ).status_code
         == 200
     )
+
+
+def test_admin_owner_uat_management_endpoints(client, engine):
+    suffix = uuid4().hex
+    username = f"owner-{suffix}"
+    with session_factory(engine)() as session:
+        seed_admin_catalog(session)
+        role = session.query(AdminRole).filter_by(code="SUPER_ADMIN").one()
+        session.add(
+            AdminCredential(
+                username=username,
+                credential_hash=hash_pin("temporary-owner-password"),
+                role_id=role.id,
+                active=True,
+            )
+        )
+        participant = session.query(Participant).filter_by(nik="SYNTHETIC-PARTICIPANT-001").one()
+        session.commit()
+        participant_id = str(participant.public_id)
+
+    owner = TestClient(app)
+    logged_in = owner.post(
+        "/api/v1/admin/auth/login",
+        json={"username": username, "password": "temporary-owner-password"},
+    )
+    assert logged_in.status_code == 200, logged_in.text
+    assert logged_in.json()["data"]["must_change_password"] is False
+
+    participants = owner.get("/api/v1/admin/participants")
+    assert participants.status_code == 200
+    assert participants.json()["data"]["items"][0]["nik"]
+
+    template = owner.get("/api/v1/admin/participants/import/template")
+    assert template.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(template.content)) as archive:
+        assert "xl/worksheets/sheet1.xml" in archive.namelist()
+        assert "Examples" not in archive.read("xl/worksheets/sheet1.xml").decode()
+
+    guilds = owner.get("/api/v1/admin/guilds")
+    assert guilds.status_code == 200
+    assert "member_count" in guilds.json()["data"]["items"][0]
+
+    event = owner.post(
+        "/api/v1/admin/events",
+        json={
+            "name": f"Synthetic QR {suffix}",
+            "starts_at": "2026-12-24T07:00:00+07:00",
+            "ends_at": "2026-12-24T08:00:00+07:00",
+            "count_for_streak": True,
+        },
+    )
+    assert event.status_code == 200, event.text
+    assert event.json()["data"]["qr_image"].startswith("data:image/svg+xml;base64,")
+
+    preview = owner.post(
+        "/api/v1/admin/xp-adjustments/preview",
+        json={"participant_id": participant_id, "delta": 5, "reason": "Synthetic UAT"},
+    )
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["data"]["resulting_xp"] >= preview.json()["data"]["previous_xp"]
+
+    division = owner.post(
+        "/api/v1/admin/divisions",
+        json={"code": f"UAT-{suffix[:8]}", "name": "Synthetic Division"},
+    )
+    assert division.status_code == 200, division.text
+    assert owner.get("/api/v1/admin/divisions").status_code == 200
+
+    quest = owner.post(
+        "/api/v1/admin/quests",
+        json={
+            "name": f"Synthetic Quest {suffix}",
+            "quest_type": "DISTANCE",
+            "target_value": 1,
+            "unit": "km",
+            "reward_xp": 10,
+            "period_type": "daily",
+            "starts_at": "2026-12-24T00:00:00+07:00",
+            "ends_at": "2026-12-31T23:59:59+07:00",
+        },
+    )
+    assert quest.status_code == 200, quest.text
+    quest_id = quest.json()["data"]["id"]
+    updated_quest = owner.patch(f"/api/v1/admin/quests/{quest_id}", json={"active": False})
+    assert updated_quest.status_code == 200, updated_quest.text
+    duplicate = owner.post(f"/api/v1/admin/quests/{quest_id}/duplicate")
+    assert duplicate.status_code == 200, duplicate.text
+
+    attendance = owner.get("/api/v1/admin/attendance")
+    assert attendance.status_code == 200, attendance.text

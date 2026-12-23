@@ -4,6 +4,7 @@ import csv
 import io
 import zipfile
 from datetime import timedelta
+from uuid import uuid4
 from xml.etree import ElementTree
 
 from sqlalchemy import func, or_, select
@@ -25,9 +26,11 @@ from .models import (
     ParticipantMembership,
     ParticipantSession,
     StravaAthleteMapping,
+    XPBalance,
+    XPLedger,
 )
 from .security import hash_pin, hash_session_token, new_session_token, verify_pin
-from .services import DomainError, stats_payload, utc_now
+from .services import DomainError, _active_level, stats_payload, utc_now
 
 ROLE_PERMISSIONS: dict[str, set[str]] = {
     "SUPER_ADMIN": {
@@ -37,8 +40,16 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
         "mapping.read",
         "mapping.write",
         "activities.read",
+        "activities.write",
         "quests.write",
         "events.write",
+        "admin.users.read",
+        "admin.users.write",
+        "levels.write",
+        "config.write",
+        "attendance.write",
+        "attendance.read",
+        "xp.adjust",
         "audit.read",
     },
     "ADMIN": {
@@ -48,8 +59,11 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
         "mapping.read",
         "mapping.write",
         "activities.read",
+        "activities.write",
         "quests.write",
         "events.write",
+        "attendance.write",
+        "attendance.read",
         "audit.read",
     },
     "VIEWER": {
@@ -57,6 +71,7 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
         "participants.read",
         "mapping.read",
         "activities.read",
+        "attendance.read",
         "audit.read",
     },
 }
@@ -109,6 +124,7 @@ def admin_login(
         )
     token = new_session_token()
     now = utc_now()
+    account.last_login_at = now
     session.add(
         AdminSession(
             role_id=role.id,
@@ -123,6 +139,7 @@ def admin_login(
         "actor": account.username,
         "role": role.code,
         "expires_in_seconds": settings.admin_session_ttl_seconds,
+        "must_change_password": account.must_change_password,
     }, token
 
 
@@ -135,6 +152,9 @@ def current_admin(session: Session, token: str | None) -> dict:
     if not record or record.revoked_at or record.expires_at <= utc_now():
         raise DomainError("ADMIN_SESSION_EXPIRED", "Admin session has expired.", 401)
     role = session.get(AdminRole, record.role_id)
+    account = session.scalar(
+        select(AdminCredential).where(AdminCredential.username == record.actor_key)
+    )
     if not role or not role.active:
         raise DomainError("ADMIN_ROLE_INACTIVE", "Admin role is inactive.", 403)
     return {
@@ -142,11 +162,19 @@ def current_admin(session: Session, token: str | None) -> dict:
         "actor": record.actor_key,
         "role": role.code,
         "permissions": ROLE_PERMISSIONS.get(role.code, set()),
+        "must_change_password": bool(account and account.must_change_password),
+        "credential": account,
     }
 
 
 def require_permission(session: Session, token: str | None, permission: str) -> dict:
     principal = current_admin(session, token)
+    if principal["must_change_password"] and permission != "admin.password.change":
+        raise DomainError(
+            "ADMIN_PASSWORD_CHANGE_REQUIRED",
+            "Change the temporary admin password before continuing.",
+            403,
+        )
     if permission not in principal["permissions"]:
         raise DomainError("ADMIN_FORBIDDEN", "Admin role does not have this permission.", 403)
     return principal
@@ -162,11 +190,159 @@ def admin_logout(session: Session, token: str | None) -> None:
             session.commit()
 
 
+def change_admin_password(
+    session: Session, principal: dict, current_password: str, new_password: str
+) -> None:
+    account = principal.get("credential")
+    if not account or not verify_pin(current_password, account.credential_hash):
+        raise DomainError("INVALID_ADMIN_PASSWORD", "Current admin password is invalid.", 400)
+    if len(new_password) < 8 or len(new_password) > 128:
+        raise DomainError("INVALID_ADMIN_PASSWORD", "Password must contain 8 to 128 characters.")
+    account.credential_hash = hash_pin(new_password)
+    account.must_change_password = False
+    _audit(session, principal, "admin.password.change", "admin", str(account.id), "SUCCESS")
+    session.commit()
+
+
+def list_admin_users(session: Session) -> list[dict]:
+    rows = session.execute(
+        select(AdminCredential, AdminRole)
+        .join(AdminRole, AdminRole.id == AdminCredential.role_id)
+        .order_by(AdminCredential.username)
+    ).all()
+    return [
+        {
+            "id": str(account.id),
+            "username": account.username,
+            "role": role.code,
+            "active": account.active,
+            "must_change_password": account.must_change_password,
+            "last_login_at": account.last_login_at.isoformat() if account.last_login_at else None,
+        }
+        for account, role in rows
+    ]
+
+
+def create_admin_user(
+    session: Session,
+    principal: dict,
+    username: str,
+    password: str,
+    role_code: str,
+) -> dict:
+    username = username.strip()
+    role_code = role_code.strip().upper()
+    if not username or len(username) > 120 or not password:
+        raise DomainError("INVALID_ADMIN_USER", "Username and temporary password are required.")
+    if len(password) < 8 or len(password) > 128:
+        raise DomainError("INVALID_ADMIN_PASSWORD", "Password must contain 8 to 128 characters.")
+    role = session.scalar(
+        select(AdminRole).where(AdminRole.code == role_code, AdminRole.active.is_(True))
+    )
+    if not role:
+        raise DomainError("INVALID_ADMIN_ROLE", "Unsupported or inactive admin role.")
+    if session.scalar(
+        select(AdminCredential).where(func.lower(AdminCredential.username) == username.lower())
+    ):
+        raise DomainError("ADMIN_USERNAME_EXISTS", "Admin username already exists.", 409)
+    account = AdminCredential(
+        username=username,
+        credential_hash=hash_pin(password),
+        role_id=role.id,
+        active=True,
+        must_change_password=True,
+    )
+    session.add(account)
+    session.flush()
+    _audit(
+        session,
+        principal,
+        "admin.create",
+        "admin",
+        str(account.id),
+        "SUCCESS",
+        {"username": username, "role": role_code},
+    )
+    session.commit()
+    return {"id": str(account.id), "username": username, "role": role_code, "active": True}
+
+
+def update_admin_user(session: Session, principal: dict, account_id: str, payload: dict) -> dict:
+    account = session.get(AdminCredential, account_id)
+    if not account:
+        raise DomainError("ADMIN_NOT_FOUND", "Admin user not found.", 404)
+    role_code = str(payload.get("role", "")).strip().upper() if payload.get("role") else None
+    role = (
+        session.scalar(
+            select(AdminRole).where(AdminRole.code == role_code, AdminRole.active.is_(True))
+        )
+        if role_code
+        else session.get(AdminRole, account.role_id)
+    )
+    if not role:
+        raise DomainError("INVALID_ADMIN_ROLE", "Unsupported or inactive admin role.")
+    old_role = session.get(AdminRole, account.role_id)
+    is_last_super = (
+        old_role
+        and old_role.code == "SUPER_ADMIN"
+        and (not account.active or role.code != "SUPER_ADMIN")
+    )
+    if is_last_super:
+        count = (
+            session.scalar(
+                select(func.count(AdminCredential.id))
+                .join(AdminRole, AdminRole.id == AdminCredential.role_id)
+                .where(AdminCredential.active.is_(True), AdminRole.code == "SUPER_ADMIN")
+            )
+            or 0
+        )
+        if count <= 1:
+            raise DomainError(
+                "LAST_SUPER_ADMIN",
+                "The last active SUPER_ADMIN cannot be disabled or demoted.",
+                409,
+            )
+    if role_code:
+        account.role_id = role.id
+    if "active" in payload:
+        account.active = bool(payload["active"])
+    if payload.get("password"):
+        password = str(payload["password"])
+        if len(password) < 8 or len(password) > 128:
+            raise DomainError(
+                "INVALID_ADMIN_PASSWORD", "Password must contain 8 to 128 characters."
+            )
+        account.credential_hash = hash_pin(password)
+        account.must_change_password = True
+    if not account.active or role_code:
+        session.query(AdminSession).where(
+            AdminSession.actor_key == account.username, AdminSession.revoked_at.is_(None)
+        ).update({AdminSession.revoked_at: utc_now()}, synchronize_session=False)
+    _audit(
+        session,
+        principal,
+        "admin.update",
+        "admin",
+        str(account.id),
+        "SUCCESS",
+        {"username": account.username, "role": role.code, "active": account.active},
+    )
+    session.commit()
+    return {
+        "id": str(account.id),
+        "username": account.username,
+        "role": role.code,
+        "active": account.active,
+    }
+
+
 def _masked_nik(nik: str) -> str:
     return f"{nik[:2]}{'*' * max(0, len(nik) - 4)}{nik[-2:]}" if len(nik) > 4 else "****"
 
 
-def participant_summary(session: Session, participant: Participant) -> dict:
+def participant_summary(
+    session: Session, participant: Participant, include_nik: bool = False
+) -> dict:
     membership = session.scalar(
         select(ParticipantMembership).where(
             ParticipantMembership.participant_id == participant.id,
@@ -176,7 +352,7 @@ def participant_summary(session: Session, participant: Participant) -> dict:
     guild = session.get(Guild, membership.guild_id) if membership else None
     division = session.get(Division, membership.division_id) if membership else None
     stats = stats_payload(session, participant)
-    return {
+    result = {
         "participant_id": str(participant.public_id),
         "id": str(participant.id),
         "nik_masked": _masked_nik(participant.nik),
@@ -190,18 +366,26 @@ def participant_summary(session: Session, participant: Participant) -> dict:
         "total_distance_km": stats["total_distance_km"],
         "total_activities": stats["total_activities"],
     }
+    if include_nik:
+        result["nik"] = participant.nik
+    return result
 
 
-def admin_dashboard(session: Session) -> dict:
+def admin_dashboard(session: Session, start_at=None, end_at=None) -> dict:
     active = (
         session.scalar(
             select(func.count(Participant.id)).where(func.lower(Participant.status) == "active")
         )
         or 0
     )
+    activity_filters = [Activity.status == "accepted"]
+    if start_at:
+        activity_filters.append(Activity.started_at >= start_at)
+    if end_at:
+        activity_filters.append(Activity.started_at <= end_at)
     activities, distance = session.execute(
         select(func.count(Activity.id), func.coalesce(func.sum(Activity.distance_km), 0)).where(
-            Activity.status == "accepted"
+            *activity_filters
         )
     ).one()
     guilds = (
@@ -218,7 +402,11 @@ def admin_dashboard(session: Session) -> dict:
 
 
 def list_participants(
-    session: Session, query: str = "", status: str | None = None, limit: int = 50
+    session: Session,
+    query: str = "",
+    status: str | None = None,
+    limit: int = 50,
+    include_nik: bool = False,
 ) -> dict:
     statement = (
         select(Participant)
@@ -233,7 +421,10 @@ def list_participants(
     if status:
         statement = statement.where(func.lower(Participant.status) == status.lower())
     rows = session.scalars(statement).all()
-    return {"items": [participant_summary(session, item) for item in rows], "count": len(rows)}
+    return {
+        "items": [participant_summary(session, item, include_nik) for item in rows],
+        "count": len(rows),
+    }
 
 
 def create_participant(
@@ -262,7 +453,7 @@ def create_participant(
             created_at=now,
         )
     )
-    result = participant_summary(session, participant)
+    result = participant_summary(session, participant, principal["role"] != "VIEWER")
     _audit(
         session,
         principal,
@@ -278,15 +469,145 @@ def create_participant(
 
 
 def list_guilds(session: Session) -> list[dict]:
-    return [
-        {
-            "id": str(row.id),
-            "name": row.name,
-            "display_name": row.display_name,
-            "status": row.status,
-        }
-        for row in session.scalars(select(Guild).order_by(Guild.sort_order, Guild.name)).all()
-    ]
+    result = []
+    for row in session.scalars(select(Guild).order_by(Guild.sort_order, Guild.name)).all():
+        member_ids = select(ParticipantMembership.participant_id).where(
+            ParticipantMembership.guild_id == row.id, ParticipantMembership.current.is_(True)
+        )
+        member_count = session.scalar(select(func.count()).select_from(member_ids.subquery())) or 0
+        total_xp = (
+            session.scalar(
+                select(func.coalesce(func.sum(XPBalance.total_xp), 0)).where(
+                    XPBalance.participant_id.in_(member_ids)
+                )
+            )
+            or 0
+        )
+        total_distance = (
+            session.scalar(
+                select(func.coalesce(func.sum(Activity.distance_km), 0)).where(
+                    Activity.participant_id.in_(member_ids), Activity.status == "accepted"
+                )
+            )
+            or 0
+        )
+        result.append(
+            {
+                "id": str(row.id),
+                "name": row.name,
+                "display_name": row.display_name,
+                "description": row.description,
+                "status": row.status,
+                "sort_order": row.sort_order,
+                "member_count": int(member_count),
+                "total_xp": int(total_xp),
+                "total_distance_km": float(total_distance),
+            }
+        )
+    return result
+
+
+def update_guild(session: Session, principal: dict, guild_id: str, payload: dict) -> dict:
+    guild = session.get(Guild, guild_id)
+    if not guild:
+        raise DomainError("GUILD_NOT_FOUND", "Guild not found.", 404)
+    for field in ("name", "display_name", "description"):
+        if field in payload and payload[field] is not None:
+            value = str(payload[field]).strip()
+            if field == "name" and not value:
+                raise DomainError("INVALID_GUILD", "Guild name is required.")
+            setattr(guild, field, value)
+    if payload.get("sort_order") is not None:
+        guild.sort_order = int(payload["sort_order"])
+    if payload.get("status") is not None:
+        status = str(payload["status"]).lower()
+        if status not in {"active", "inactive"}:
+            raise DomainError("INVALID_GUILD_STATUS", "Unsupported guild status.")
+        guild.status = status
+    if payload.get("division_name"):
+        membership = session.scalar(
+            select(ParticipantMembership).where(
+                ParticipantMembership.guild_id == guild.id,
+                ParticipantMembership.current.is_(True),
+            )
+        )
+        if membership:
+            division = session.get(Division, membership.division_id)
+            if division:
+                division.name = str(payload["division_name"]).strip()
+    _audit(session, principal, "guild.update", "guild", str(guild.id), "SUCCESS")
+    session.commit()
+    return next(item for item in list_guilds(session) if item["id"] == str(guild.id))
+
+
+def adjust_xp(
+    session: Session, principal: dict, participant_id: str, delta: int, reason: str
+) -> dict:
+    participant = session.scalar(
+        select(Participant).where(Participant.public_id == participant_id)
+    ) or session.get(Participant, participant_id)
+    if not participant:
+        raise DomainError("PARTICIPANT_NOT_FOUND", "Participant not found.", 404)
+    reason = reason.strip()
+    if not reason or delta == 0:
+        raise DomainError("INVALID_XP_ADJUSTMENT", "A non-zero XP change and reason are required.")
+    balance = session.scalar(
+        select(XPBalance).where(XPBalance.participant_id == participant.id).with_for_update()
+    )
+    if balance is None:
+        balance = XPBalance(participant_id=participant.id, total_xp=0, current_level=1)
+        session.add(balance)
+        session.flush()
+    resulting_xp = balance.total_xp + delta
+    if resulting_xp < 0:
+        raise DomainError("XP_BALANCE_NEGATIVE", "XP adjustment cannot make the balance negative.")
+    return {
+        "participant_id": str(participant.public_id),
+        "previous_xp": balance.total_xp,
+        "resulting_xp": resulting_xp,
+        "resulting_level": _active_level(session, resulting_xp).level,
+        "reason": reason,
+    }
+
+
+def commit_xp_adjustment(
+    session: Session, principal: dict, participant_id: str, delta: int, reason: str
+) -> dict:
+    preview = adjust_xp(session, principal, participant_id, delta, reason)
+    participant = session.scalar(select(Participant).where(Participant.public_id == participant_id))
+    balance = session.scalar(
+        select(XPBalance).where(XPBalance.participant_id == participant.id).with_for_update()
+    )
+    business_key = f"admin-xp-adjustment:{uuid4()}"
+    now = utc_now()
+    session.add(
+        XPLedger(
+            participant_id=participant.id,
+            entry_type="ADMIN_ADJUSTMENT",
+            source_entity="admin",
+            source_id=business_key,
+            business_key=business_key,
+            xp_delta=delta,
+            rule_version="admin-approved-v1",
+            occurred_at=now,
+            created_by=principal["actor"],
+            metadata_json={"reason": reason.strip()},
+        )
+    )
+    balance.total_xp = preview["resulting_xp"]
+    balance.current_level = preview["resulting_level"]
+    balance.recalculated_at = now
+    _audit(
+        session,
+        principal,
+        "xp.adjust",
+        "participant",
+        participant_id,
+        "SUCCESS",
+        {"delta": delta, "reason": reason.strip()},
+    )
+    session.commit()
+    return preview
 
 
 def _audit(
@@ -322,7 +643,8 @@ def update_participant(
     ) or session.get(Participant, participant_id)
     if not participant:
         raise DomainError("PARTICIPANT_NOT_FOUND", "Participant not found.", 404)
-    before = participant_summary(session, participant)
+    include_nik = principal["role"] != "VIEWER"
+    before = participant_summary(session, participant, include_nik)
     if "nickname" in payload and payload["nickname"] is not None:
         value = str(payload["nickname"]).strip().upper()
         if not value or len(value) > 8 or not value.isalnum():
@@ -372,7 +694,7 @@ def update_participant(
                 current=True,
             )
         )
-    after = participant_summary(session, participant)
+    after = participant_summary(session, participant, include_nik)
     _audit(
         session,
         principal,
@@ -403,12 +725,140 @@ def _xlsx_rows(content: bytes) -> list[list[str]]:
                     iter(cell.iter("{http://schemas.openxmlformats.org/spreadsheetml/2006/main}v")),
                     None,
                 )
-                raw = value.text if value is not None else ""
+                if cell.attrib.get("t") == "inlineStr":
+                    raw = "".join(
+                        text
+                        for node in cell.iter(
+                            "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}t"
+                        )
+                        for text in node.itertext()
+                    )
+                else:
+                    raw = value.text if value is not None else ""
                 if cell.attrib.get("t") == "s" and raw.isdigit() and int(raw) < len(shared):
                     raw = shared[int(raw)]
                 values.append(raw)
             rows.append(values)
         return rows
+
+
+def participant_template_xlsx() -> bytes:
+    """Build the small import workbook without adding an Excel dependency."""
+    sheets = {
+        "Participants": [
+            ["nik", "nickname", "pin", "status", "guild_id", "division_id"],
+            ["", "", "", "active", "", ""],
+        ],
+        "Examples": [
+            ["nik", "nickname", "pin", "status", "guild_id", "division_id"],
+            ["SYNTHETIC-001", "RUNNER1", "1234", "active", "", ""],
+            ["SYNTHETIC-002", "RUNNER2", "5678", "inactive", "", ""],
+        ],
+        "Instructions": [
+            ["Field", "Instructions"],
+            ["nik", "Required; keep as text, including leading zeros."],
+            ["nickname", "Required; 1-8 letters or numbers."],
+            ["pin", "Required for new participants; 4-128 characters."],
+            ["status", "Optional: active, inactive, or suspended."],
+            ["guild_id/division_id", "Optional; use IDs from Admin Center master data."],
+        ],
+    }
+
+    def cell_ref(row: int, column: int) -> str:
+        return f"{chr(64 + column)}{row}"
+
+    def sheet_xml(rows: list[list[str]]) -> str:
+        cells = []
+        for row_number, row in enumerate(rows, 1):
+            values = []
+            for column_number, value in enumerate(row, 1):
+                escaped = (
+                    str(value)
+                    .replace("&", "&amp;")
+                    .replace("<", "&lt;")
+                    .replace(">", "&gt;")
+                    .replace('"', "&quot;")
+                )
+                values.append(
+                    f'<c r="{cell_ref(row_number, column_number)}" t="inlineStr" s="1">'
+                    f"<is><t>{escaped}</t></is></c>"
+                )
+            cells.append(f'<row r="{row_number}">{"".join(values)}</row>')
+        return (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            f"<sheetData>{''.join(cells)}</sheetData></worksheet>"
+        )
+
+    workbook = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+        "<sheets>"
+        + "".join(
+            f'<sheet name="{name}" sheetId="{index}" r:id="rId{index}"/>'
+            for index, name in enumerate(sheets, 1)
+        )
+        + "</sheets></workbook>"
+    )
+    workbook_rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        + "".join(
+            f'<Relationship Id="rId{index}" '
+            'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" '
+            f'Target="worksheets/sheet{index}.xml"/>'
+            for index in range(1, len(sheets) + 1)
+        )
+        + '<Relationship Id="rId4" '
+        + 'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" '
+        + 'Target="styles.xml"/>'
+        + "</Relationships>"
+    )
+    content_types = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" '
+        'ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/xl/workbook.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+        '<Override PartName="/xl/styles.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+        + "".join(
+            f'<Override PartName="/xl/worksheets/sheet{index}.xml" '
+            'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+            for index in range(1, len(sheets) + 1)
+        )
+        + "</Types>"
+    )
+    root_rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" '
+        'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" '
+        'Target="xl/workbook.xml"/>'
+        "</Relationships>"
+    )
+    styles = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        '<numFmts count="1"><numFmt numFmtId="49" formatCode="@"/></numFmts>'
+        '<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>'
+        '<fills count="1"><fill><patternFill patternType="none"/></fill></fills>'
+        '<borders count="1"><border/></borders>'
+        '<cellXfs count="2"><xf/><xf numFmtId="49"/></cellXfs></styleSheet>'
+    )
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("[Content_Types].xml", content_types)
+        archive.writestr("_rels/.rels", root_rels)
+        archive.writestr("xl/workbook.xml", workbook)
+        archive.writestr("xl/_rels/workbook.xml.rels", workbook_rels)
+        archive.writestr("xl/styles.xml", styles)
+        for index, rows in enumerate(sheets.values(), 1):
+            archive.writestr(f"xl/worksheets/sheet{index}.xml", sheet_xml(rows))
+    return output.getvalue()
 
 
 def import_rows(filename: str, content: str) -> list[dict[str, str]]:
@@ -448,10 +898,14 @@ def preview_import(session: Session, filename: str, content: str) -> dict:
             reasons.append("NIK_MISSING_OR_DUPLICATE")
         if not nickname or len(nickname) > 8 or not nickname.isalnum():
             reasons.append("NICKNAME_INVALID")
+        pin = row.get("pin", "")
+        if len(pin) < 4 or len(pin) > 128:
+            reasons.append("PIN_MISSING_OR_INVALID")
         seen.add(nik)
         normalized = {
             "nik": nik,
             "nickname": nickname,
+            "pin": pin,
             "status": row.get("status", "active").lower(),
         }
         if reasons:
@@ -478,6 +932,15 @@ def commit_import(session: Session, principal: dict, preview: dict) -> dict:
         )
         session.add(participant)
         session.flush()
+        session.add(
+            ParticipantCredential(
+                participant_id=participant.id,
+                credential_hash=hash_pin(row["pin"]),
+                algorithm="scrypt",
+                changed_at=utc_now(),
+                created_at=utc_now(),
+            )
+        )
         created.append(participant.public_id)
         _audit(
             session,
@@ -497,7 +960,7 @@ def commit_import(session: Session, principal: dict, preview: dict) -> dict:
     }
 
 
-def list_mappings(session: Session) -> list[dict]:
+def list_mappings(session: Session, include_nik: bool = False) -> list[dict]:
     rows = session.scalars(
         select(StravaAthleteMapping).order_by(StravaAthleteMapping.athlete_id)
     ).all()
@@ -506,7 +969,7 @@ def list_mappings(session: Session) -> list[dict]:
             "id": str(row.id),
             "athlete_id": row.athlete_id,
             "participant": participant_summary(
-                session, session.get(Participant, row.participant_id)
+                session, session.get(Participant, row.participant_id), include_nik
             ),
             "active": row.active,
             "mapped_by": row.mapped_by,

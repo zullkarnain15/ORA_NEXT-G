@@ -86,6 +86,23 @@ class AdminLoginRequest(BaseModel):
     password: str
 
 
+class AdminPasswordChangeRequest(BaseModel):
+    current_password: str
+    new_password: str
+
+
+class AdminUserCreateRequest(BaseModel):
+    username: str
+    temporary_password: str
+    role: str
+
+
+class AdminUserUpdateRequest(BaseModel):
+    role: str | None = None
+    active: bool | None = None
+    password: str | None = None
+
+
 class AdminParticipantUpdate(BaseModel):
     nickname: str | None = None
     status: str | None = None
@@ -101,7 +118,47 @@ class AdminParticipantCreate(BaseModel):
 class AdminGuildRequest(BaseModel):
     name: str
     display_name: str | None = None
+    description: str | None = None
+    sort_order: int = 0
     division_name: str = "UAT Synthetic Division"
+
+
+class AdminGuildUpdateRequest(BaseModel):
+    name: str | None = None
+    display_name: str | None = None
+    description: str | None = None
+    sort_order: int | None = None
+    status: str | None = None
+    division_name: str | None = None
+
+
+class AdminLevelRequest(BaseModel):
+    level: int
+    name: str
+    required_total_xp: int
+    active: bool = True
+
+
+class AdminConfigurationRequest(BaseModel):
+    key: str
+    value: str
+    data_type: str = "string"
+    description: str | None = None
+    active: bool = True
+
+
+class AdminAttendanceRewardRequest(BaseModel):
+    event_id: str | None = None
+    reward_type: str
+    milestone: int = 0
+    xp_delta: int
+    status: str = "active"
+
+
+class AdminXpAdjustmentRequest(BaseModel):
+    participant_id: str
+    delta: int
+    reason: str
 
 
 class AdminImportRequest(BaseModel):
@@ -128,9 +185,52 @@ class AdminQuestRequest(BaseModel):
     active: bool = True
 
 
+class AdminQuestUpdateRequest(BaseModel):
+    name: str | None = None
+    quest_type: str | None = None
+    target_value: float | None = None
+    unit: str | None = None
+    reward_xp: int | None = None
+    period_type: str | None = None
+    starts_at: str | None = None
+    ends_at: str | None = None
+    active: bool | None = None
+
+
+class AdminDivisionRequest(BaseModel):
+    code: str
+    name: str
+    active: bool = True
+
+
+class AdminDivisionUpdateRequest(BaseModel):
+    code: str | None = None
+    name: str | None = None
+    active: bool | None = None
+
+
+class AdminMappingUpdateRequest(BaseModel):
+    active: bool | None = None
+    participant_id: str | None = None
+
+
+class AdminActivityUpdateRequest(BaseModel):
+    status: str
+    reason: str
+
+
 class AdminEventRequest(BaseModel):
     name: str
     starts_at: str
     ends_at: str
     count_for_streak: bool = True
     status: str = "scheduled"
+
+
+class AdminEventUpdateRequest(BaseModel):
+    name: str | None = None
+    starts_at: str | None = None
+    ends_at: str | None = None
+    count_for_streak: bool | None = None
+    status: str | None = None
+    regenerate_qr: bool = False

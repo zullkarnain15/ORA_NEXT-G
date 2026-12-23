@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from .config import get_settings
 
-EXPECTED_MIGRATION_REVISION = "0002_admin_strava_boundaries"
+EXPECTED_MIGRATION_REVISION = "0003_admin_account_lifecycle"
 
 
 def _validate_database_url(database_url: str) -> str:

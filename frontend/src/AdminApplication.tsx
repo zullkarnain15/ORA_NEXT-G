@@ -13,12 +13,15 @@ import './prototype/prototype.css';
 type Tab =
   | 'dashboard'
   | 'participants'
+  | 'guilds'
   | 'import'
   | 'mapping'
   | 'activities'
   | 'quests'
   | 'events'
+  | 'reports'
   | 'master-data'
+  | 'admin-users'
   | 'audit';
 
 function messageOf(error: unknown) {
@@ -81,6 +84,74 @@ function AdminLogin({
   );
 }
 
+function AdminPasswordChange({
+  session,
+  onChanged,
+}: {
+  session: AdminSessionData;
+  onChanged: () => void;
+}) {
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await api.adminChangePassword({
+        current_password: currentPassword,
+        new_password: newPassword,
+      });
+      onChanged();
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="admin-center">
+      <main className="admin-login">
+        <p className="admin-kicker">ORA ADMIN CENTER</p>
+        <h1>SET YOUR PASSWORD</h1>
+        <Panel title="TEMPORARY PASSWORD REQUIRED" icon="lock.png">
+          <p>
+            Signed in as {session.actor}. Choose a private password before
+            continuing.
+          </p>
+          {error && <Status kind="error">{error}</Status>}
+          <form onSubmit={(event) => void submit(event)}>
+            <label htmlFor="admin-current-password">CURRENT PASSWORD</label>
+            <input
+              id="admin-current-password"
+              type="password"
+              value={currentPassword}
+              onChange={(event) => setCurrentPassword(event.target.value)}
+              autoComplete="current-password"
+              required
+            />
+            <label htmlFor="admin-new-password">NEW PASSWORD</label>
+            <input
+              id="admin-new-password"
+              type="password"
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+              autoComplete="new-password"
+              minLength={8}
+              required
+            />
+            <button className="admin-button" type="submit" disabled={busy}>
+              {busy ? 'SAVING...' : 'SAVE PASSWORD'}
+            </button>
+          </form>
+        </Panel>
+      </main>
+    </div>
+  );
+}
+
 function Kpi({ label, value }: { label: string; value: string | number }) {
   return (
     <div className="admin-kpi">
@@ -113,6 +184,17 @@ function parseFriendlyDate(value: string) {
 function jakartaIso(date: string, time: string, endOfDay = false) {
   if (!date) return undefined;
   return `${date}T${time || (endOfDay ? '23:59' : '00:00')}:00+07:00`;
+}
+
+function invalidDateRange(start: string, end: string) {
+  return Boolean(start && end && start > end);
+}
+
+function jakartaParts(value: string) {
+  const [date = '', time = ''] = new Date(value)
+    .toLocaleString('sv-SE', { timeZone: 'Asia/Jakarta', hour12: false })
+    .split(' ');
+  return { date, time: time.slice(0, 5) };
 }
 
 function AdminDateTimeFields({
@@ -228,11 +310,23 @@ function AdminConsole({
       occurred_at: string;
     }>
   >([]);
+  const [adminUsers, setAdminUsers] = useState<
+    Awaited<ReturnType<typeof api.adminUsers>>['data']['items']
+  >([]);
+  const [attendance, setAttendance] = useState<
+    Awaited<ReturnType<typeof api.adminAttendance>>['data']['items']
+  >([]);
+  const [divisions, setDivisions] = useState<
+    Awaited<ReturnType<typeof api.adminDivisions>>['data']['items']
+  >([]);
+  const [navOpen, setNavOpen] = useState(false);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [reportStartDate, setReportStartDate] = useState('');
+  const [reportEndDate, setReportEndDate] = useState('');
   const [csv, setCsv] = useState(
-    'nik,nickname,status\nSYNTHETIC-NEW-001,RUNNER2,active',
+    'nik,nickname,pin,status\nSYNTHETIC-NEW-001,RUNNER2,1234,active',
   );
   const [preview, setPreview] = useState<{
     valid_count: number;
@@ -254,12 +348,44 @@ function AdminConsole({
   const [eventStartTime, setEventStartTime] = useState('');
   const [eventEndDate, setEventEndDate] = useState('');
   const [eventEndTime, setEventEndTime] = useState('');
+  const [eventQr, setEventQr] = useState<{
+    name: string;
+    image: string;
+  } | null>(null);
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
+  const [editingEventName, setEditingEventName] = useState('');
+  const [editingEventStartDate, setEditingEventStartDate] = useState('');
+  const [editingEventStartTime, setEditingEventStartTime] = useState('');
+  const [editingEventEndDate, setEditingEventEndDate] = useState('');
+  const [editingEventEndTime, setEditingEventEndTime] = useState('');
   const [newNik, setNewNik] = useState('');
   const [newNickname, setNewNickname] = useState('');
   const [newPin, setNewPin] = useState('');
   const [newGuild, setNewGuild] = useState('');
+  const [newDivisionCode, setNewDivisionCode] = useState('');
+  const [newDivisionName, setNewDivisionName] = useState('');
+  const [newAdminUsername, setNewAdminUsername] = useState('');
+  const [newAdminPassword, setNewAdminPassword] = useState('');
+  const [newAdminRole, setNewAdminRole] = useState('ADMIN');
+  const [newLevel, setNewLevel] = useState('');
+  const [newLevelName, setNewLevelName] = useState('');
+  const [newLevelXp, setNewLevelXp] = useState('');
+  const [newConfigKey, setNewConfigKey] = useState('');
+  const [newConfigValue, setNewConfigValue] = useState('');
+  const [newRewardType, setNewRewardType] = useState('BASE');
+  const [newRewardMilestone, setNewRewardMilestone] = useState('0');
+  const [newRewardXp, setNewRewardXp] = useState('');
+  const [xpParticipantId, setXpParticipantId] = useState('');
+  const [xpDelta, setXpDelta] = useState('');
+  const [xpReason, setXpReason] = useState('');
+  const [xpPreview, setXpPreview] = useState<{
+    previous_xp: number;
+    resulting_xp: number;
+    resulting_level: number;
+  } | null>(null);
   const canWrite = session.permissions.includes('participants.write');
   const canMap = session.permissions.includes('mapping.write');
+  const canManageAdmins = session.permissions.includes('admin.users.read');
   const load = useCallback(async () => {
     setError('');
     try {
@@ -273,16 +399,24 @@ function AdminConsole({
         eventRows,
         masterRows,
         logs,
+        users,
+        attendanceRows,
+        divisionRows,
       ] = await Promise.all([
-        api.adminDashboard(),
+        api.adminDashboard(reportStartDate, reportEndDate),
         api.adminParticipants(query, statusFilter),
         api.adminMappings(),
         api.adminGuilds(),
-        api.adminActivities(),
+        api.adminActivities(reportStartDate, reportEndDate),
         api.adminQuests(),
         api.adminEvents(),
         api.adminMasterData(),
         api.adminAudit(),
+        canManageAdmins
+          ? api.adminUsers()
+          : Promise.resolve({ data: { items: [] as never[] } }),
+        api.adminAttendance(),
+        api.adminDivisions(),
       ]);
       setDashboard(dash.data);
       setParticipants(people.data.items);
@@ -293,10 +427,13 @@ function AdminConsole({
       setEvents(eventRows.data.items);
       setMasterData(masterRows.data);
       setAudit(logs.data.items);
+      setAdminUsers(users.data.items);
+      setAttendance(attendanceRows.data.items);
+      setDivisions(divisionRows.data.items);
     } catch (reason) {
       setError(messageOf(reason));
     }
-  }, [query, statusFilter]);
+  }, [canManageAdmins, query, reportEndDate, reportStartDate, statusFilter]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -363,8 +500,147 @@ function AdminConsole({
       setError(messageOf(reason));
     }
   }
+  async function createAdmin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    try {
+      await api.adminCreateUser({
+        username: newAdminUsername,
+        temporary_password: newAdminPassword,
+        role: newAdminRole,
+      });
+      setNewAdminUsername('');
+      setNewAdminPassword('');
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
+  }
+  async function createDivision(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    try {
+      await api.adminCreateDivision({
+        code: newDivisionCode,
+        name: newDivisionName,
+      });
+      setNewDivisionCode('');
+      setNewDivisionName('');
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
+  }
+  async function updateAdmin(
+    id: string,
+    payload: { role?: string; active?: boolean; password?: string },
+  ) {
+    try {
+      await api.adminUpdateUser(id, payload);
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
+  }
+  async function createLevel(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    try {
+      await api.adminCreateLevel({
+        level: Number(newLevel),
+        name: newLevelName,
+        required_total_xp: Number(newLevelXp),
+      });
+      setNewLevel('');
+      setNewLevelName('');
+      setNewLevelXp('');
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
+  }
+  async function createConfiguration(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    try {
+      await api.adminCreateConfiguration({
+        key: newConfigKey,
+        value: newConfigValue,
+      });
+      setNewConfigKey('');
+      setNewConfigValue('');
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
+  }
+  async function createAttendanceReward(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    try {
+      await api.adminCreateAttendanceReward({
+        reward_type: newRewardType,
+        milestone: Number(newRewardMilestone),
+        xp_delta: Number(newRewardXp),
+      });
+      setNewRewardXp('');
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
+  }
+  async function previewXpAdjustment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    try {
+      setXpPreview(
+        (
+          await api.adminPreviewXpAdjustment({
+            participant_id: xpParticipantId,
+            delta: Number(xpDelta),
+            reason: xpReason,
+          })
+        ).data,
+      );
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
+  }
+  async function commitXpAdjustment() {
+    if (!xpPreview || !window.confirm('Apply this XP adjustment?')) return;
+    try {
+      await api.adminCommitXpAdjustment({
+        participant_id: xpParticipantId,
+        delta: Number(xpDelta),
+        reason: xpReason,
+      });
+      setXpPreview(null);
+      setXpDelta('');
+      setXpReason('');
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
+  }
+  async function toggleGuild(guild: (typeof guilds)[number]) {
+    try {
+      await api.adminUpdateGuild(guild.id, {
+        status: guild.status.toLowerCase() === 'active' ? 'inactive' : 'active',
+      });
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
+  }
+  async function removeGuild(guild: (typeof guilds)[number]) {
+    if (!window.confirm(`Delete ${guild.display_name || guild.name}?`)) return;
+    try {
+      await api.adminDeleteGuild(guild.id);
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
+  }
   async function createQuest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (invalidDateRange(questStartDate, questEndDate)) {
+      setError('Quest end date must be on or after the start date.');
+      return;
+    }
     try {
       await api.adminCreateQuest({
         name: questName,
@@ -386,11 +662,17 @@ function AdminConsole({
   }
   async function createEvent(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const start = jakartaIso(eventStartDate, eventStartTime);
+    const end = jakartaIso(eventEndDate, eventEndTime, true);
+    if (!start || !end || new Date(end) < new Date(start)) {
+      setError('Event end date/time must be on or after the start date/time.');
+      return;
+    }
     try {
       const result = await api.adminCreateEvent({
         name: eventName,
-        starts_at: jakartaIso(eventStartDate, eventStartTime) || '',
-        ends_at: jakartaIso(eventEndDate, eventEndTime, true) || '',
+        starts_at: start,
+        ends_at: end,
         count_for_streak: true,
       });
       setEventName('');
@@ -398,11 +680,114 @@ function AdminConsole({
       setEventStartTime('');
       setEventEndDate('');
       setEventEndTime('');
-      setError(`Event created. QR token: ${result.data.qr_token}`);
+      setEventQr({ name: eventName, image: result.data.qr_image });
+      setError('Event created. QR preview is ready.');
       await load();
     } catch (reason) {
       setError(messageOf(reason));
     }
+  }
+  async function updateEvent(
+    item: (typeof events)[number],
+    regenerateQr = false,
+  ) {
+    if (
+      regenerateQr &&
+      !window.confirm('Regenerate this QR? The previous QR will stop working.')
+    )
+      return;
+    try {
+      const result = await api.adminUpdateEvent(item.id, {
+        status: item.status === 'completed' ? 'scheduled' : 'completed',
+        regenerate_qr: regenerateQr,
+      });
+      if (result.data.qr_image) {
+        setEventQr({ name: item.name, image: result.data.qr_image });
+      }
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
+  }
+  async function toggleMapping(mapping: AdminMappingData) {
+    try {
+      await api.adminUpdateMapping(mapping.id, { active: !mapping.active });
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
+  }
+  async function invalidateActivity(activity: ActivityData) {
+    const reason = window.prompt('Reason for activity correction:');
+    if (!reason) return;
+    try {
+      await api.adminUpdateActivity(activity.id, 'invalid', reason);
+      await load();
+    } catch (error) {
+      setError(messageOf(error));
+    }
+  }
+  async function toggleQuest(quest: (typeof quests)[number]) {
+    try {
+      await api.adminUpdateQuest(quest.id, { active: !quest.active });
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
+  }
+  async function duplicateQuest(quest: (typeof quests)[number]) {
+    try {
+      await api.adminDuplicateQuest(quest.id);
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
+  }
+  function beginEditEvent(item: (typeof events)[number]) {
+    const start = jakartaParts(item.starts_at);
+    const end = jakartaParts(item.ends_at);
+    setEditingEventId(item.id);
+    setEditingEventName(item.name);
+    setEditingEventStartDate(start.date);
+    setEditingEventStartTime(start.time);
+    setEditingEventEndDate(end.date);
+    setEditingEventEndTime(end.time);
+  }
+  async function saveEventEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingEventId) return;
+    const start = jakartaIso(editingEventStartDate, editingEventStartTime);
+    const end = jakartaIso(editingEventEndDate, editingEventEndTime, true);
+    if (!start || !end || new Date(end) < new Date(start)) {
+      setError('Event end date/time must be on or after the start date/time.');
+      return;
+    }
+    try {
+      await api.adminUpdateEvent(editingEventId, {
+        name: editingEventName,
+        starts_at: start,
+        ends_at: end,
+      });
+      setEditingEventId(null);
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
+  }
+  function downloadQrPng() {
+    if (!eventQr) return;
+    const image = new window.Image();
+    image.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      canvas.getContext('2d')?.drawImage(image, 0, 0);
+      const link = document.createElement('a');
+      link.download = `${eventQr.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-qr.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    };
+    image.src = eventQr.image;
   }
   async function changeParticipantStatus(
     participantId: string,
@@ -418,12 +803,15 @@ function AdminConsole({
   const tabs: Array<[Tab, string]> = [
     ['dashboard', 'DASHBOARD'],
     ['participants', 'PARTICIPANTS'],
+    ['guilds', 'GUILD MANAGEMENT'],
     ['import', 'BULK IMPORT'],
     ['mapping', 'STRAVA MAP'],
     ['activities', 'ACTIVITIES'],
     ['quests', 'QUESTS'],
     ['events', 'EVENTS / QR'],
+    ['reports', 'REPORTS'],
     ['master-data', 'MASTER DATA'],
+    ['admin-users', 'ADMIN USERS'],
     ['audit', 'AUDIT'],
   ];
   return (
@@ -441,490 +829,1086 @@ function AdminConsole({
             <PixelButton secondary onClick={onLogout}>
               LOG OUT
             </PixelButton>
+            <button
+              type="button"
+              className="admin-menu-toggle"
+              aria-label="Toggle admin navigation"
+              aria-expanded={navOpen}
+              onClick={() => setNavOpen((value) => !value)}
+            >
+              MENU
+            </button>
           </div>
         </header>
-        <nav className="admin-tabs" aria-label="Admin navigation">
-          {tabs.map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              className={tab === key ? 'selected' : ''}
-              onClick={() => setTab(key)}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
         {error && <Status kind="error">{error}</Status>}
-        <main className="admin-content">
-          {tab === 'dashboard' && (
-            <>
-              <div className="admin-kpis">
-                {dashboard && (
+        <div className="admin-workspace">
+          <aside className={`admin-sidebar ${navOpen ? 'open' : ''}`}>
+            <nav className="admin-tabs" aria-label="Admin navigation">
+              <span className="admin-nav-heading">OVERVIEW</span>
+              {tabs.map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={tab === key ? 'selected' : ''}
+                  onClick={() => {
+                    setTab(key);
+                    setNavOpen(false);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </nav>
+          </aside>
+          <main className="admin-content">
+            {tab === 'dashboard' && (
+              <>
+                <div className="admin-kpis">
+                  {dashboard && (
+                    <>
+                      <Kpi
+                        label="ACTIVE PARTICIPANTS"
+                        value={dashboard.active_participants}
+                      />
+                      <Kpi
+                        label="ACTIVITIES"
+                        value={dashboard.total_activities}
+                      />
+                      <Kpi
+                        label="DISTANCE KM"
+                        value={dashboard.total_distance_km.toFixed(1)}
+                      />
+                      <Kpi label="GUILDS" value={dashboard.guild_count} />
+                    </>
+                  )}
+                </div>
+                <Panel title="SERVER STATUS" icon="level.png">
+                  <Status kind="empty">
+                    Server-computed aggregates ·{' '}
+                    {dashboard?.generated_at
+                      ? new Date(dashboard.generated_at).toLocaleString()
+                      : 'loading'}
+                  </Status>
+                </Panel>
+              </>
+            )}
+            {tab === 'participants' && (
+              <Panel title="PARTICIPANT MANAGEMENT" icon="you.png">
+                {canWrite && (
                   <>
-                    <Kpi
-                      label="ACTIVE PARTICIPANTS"
-                      value={dashboard.active_participants}
+                    <form
+                      className="admin-inline-form"
+                      onSubmit={(event) => void createParticipant(event)}
+                    >
+                      <label htmlFor="new-nik">NIK</label>
+                      <input
+                        id="new-nik"
+                        value={newNik}
+                        onChange={(event) => setNewNik(event.target.value)}
+                        required
+                      />
+                      <label htmlFor="new-nickname">NICKNAME</label>
+                      <input
+                        id="new-nickname"
+                        value={newNickname}
+                        onChange={(event) => setNewNickname(event.target.value)}
+                        required
+                      />
+                      <label htmlFor="new-pin">PIN</label>
+                      <input
+                        id="new-pin"
+                        type="password"
+                        value={newPin}
+                        onChange={(event) => setNewPin(event.target.value)}
+                        minLength={4}
+                        required
+                      />
+                      <label htmlFor="new-guild">GUILD</label>
+                      <select
+                        id="new-guild"
+                        value={newGuild}
+                        onChange={(event) => setNewGuild(event.target.value)}
+                      >
+                        <option value="">NO GUILD</option>
+                        {guilds.map((guild) => (
+                          <option key={guild.id} value={guild.id}>
+                            {guild.display_name || guild.name}
+                          </option>
+                        ))}
+                      </select>
+                      <button className="admin-button" type="submit">
+                        CREATE PARTICIPANT
+                      </button>
+                    </form>
+                    <form
+                      className="admin-inline-form"
+                      onSubmit={(event) => void createGuild(event)}
+                    >
+                      <label htmlFor="create-guild">NEW GUILD</label>
+                      <input
+                        id="create-guild"
+                        value={newGuild}
+                        onChange={(event) => setNewGuild(event.target.value)}
+                        required
+                      />
+                      <button className="admin-button" type="submit">
+                        CREATE GUILD + DIVISION
+                      </button>
+                    </form>
+                  </>
+                )}
+                <form
+                  className="admin-inline-form"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void load();
+                  }}
+                >
+                  <label htmlFor="participant-search">SEARCH</label>
+                  <input
+                    id="participant-search"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder="NIK or nickname"
+                  />
+                  <label htmlFor="participant-status-filter">STATUS</label>
+                  <select
+                    id="participant-status-filter"
+                    value={statusFilter}
+                    onChange={(event) => setStatusFilter(event.target.value)}
+                  >
+                    <option value="">ALL</option>
+                    <option value="active">ACTIVE</option>
+                    <option value="inactive">INACTIVE</option>
+                    <option value="suspended">SUSPENDED</option>
+                  </select>
+                  <button className="admin-button" type="submit">
+                    SEARCH
+                  </button>
+                </form>
+                <div className="admin-list">
+                  {participants.map((person) => (
+                    <div className="admin-row" key={person.id}>
+                      <strong>{person.nickname || 'UNNAMED'}</strong>
+                      <span>
+                        {person.nik_masked} · {person.guild || 'NO GUILD'} · LV{' '}
+                        {person.current_level}
+                      </span>
+                      {person.nik && <span>NIK: {person.nik}</span>}
+                      {canWrite ? (
+                        <select
+                          className={`admin-status-select ${person.status.toLowerCase()}`}
+                          value={person.status.toLowerCase()}
+                          aria-label={`Status ${person.nickname || person.nik_masked}`}
+                          onChange={(event) =>
+                            void changeParticipantStatus(
+                              person.id,
+                              event.target.value as
+                                | 'active'
+                                | 'inactive'
+                                | 'suspended',
+                            )
+                          }
+                        >
+                          <option value="active">ACTIVE</option>
+                          <option value="inactive">INACTIVE</option>
+                          <option value="suspended">SUSPENDED</option>
+                        </select>
+                      ) : (
+                        <span
+                          className={`admin-status ${person.status.toLowerCase()}`}
+                        >
+                          {person.status}
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </Panel>
+            )}
+            {tab === 'guilds' && (
+              <Panel title="GUILD MANAGEMENT" icon="guild.png">
+                {canWrite && (
+                  <form
+                    className="admin-inline-form"
+                    onSubmit={(event) => void createGuild(event)}
+                  >
+                    <label htmlFor="guild-management-name">GUILD NAME</label>
+                    <input
+                      id="guild-management-name"
+                      value={newGuild}
+                      onChange={(event) => setNewGuild(event.target.value)}
+                      required
                     />
+                    <button className="admin-button" type="submit">
+                      ADD GUILD + DIVISION
+                    </button>
+                  </form>
+                )}
+                {guilds.map((guild) => (
+                  <div className="admin-row" key={guild.id}>
+                    <strong>{guild.display_name || guild.name}</strong>
+                    <span>
+                      {guild.member_count} members · {guild.total_xp} XP ·{' '}
+                      {guild.total_distance_km.toFixed(2)} KM
+                    </span>
+                    <span className={`admin-status ${guild.status}`}>
+                      {guild.status}
+                    </span>
+                    {canWrite && (
+                      <>
+                        <button
+                          className="admin-button"
+                          type="button"
+                          onClick={() => void toggleGuild(guild)}
+                        >
+                          {guild.status.toLowerCase() === 'active'
+                            ? 'DEACTIVATE'
+                            : 'REACTIVATE'}
+                        </button>
+                        <button
+                          className="admin-button danger"
+                          type="button"
+                          onClick={() => void removeGuild(guild)}
+                        >
+                          DELETE
+                        </button>
+                      </>
+                    )}
+                  </div>
+                ))}
+                {canWrite && (
+                  <form
+                    className="admin-inline-form"
+                    onSubmit={(event) => void createDivision(event)}
+                  >
+                    <label htmlFor="division-code">DIVISION CODE</label>
+                    <input
+                      id="division-code"
+                      value={newDivisionCode}
+                      onChange={(event) =>
+                        setNewDivisionCode(event.target.value)
+                      }
+                      required
+                    />
+                    <label htmlFor="division-name">DIVISION NAME</label>
+                    <input
+                      id="division-name"
+                      value={newDivisionName}
+                      onChange={(event) =>
+                        setNewDivisionName(event.target.value)
+                      }
+                      required
+                    />
+                    <button className="admin-button" type="submit">
+                      ADD DIVISION
+                    </button>
+                  </form>
+                )}
+                {divisions.map((division) => (
+                  <div className="admin-row" key={division.id}>
+                    <strong>{division.code}</strong>
+                    <span>{division.name}</span>
+                    <span
+                      className={`admin-status ${division.active ? 'active' : 'inactive'}`}
+                    >
+                      {division.active ? 'active' : 'inactive'}
+                    </span>
+                    {canWrite && (
+                      <button
+                        className="admin-button"
+                        type="button"
+                        onClick={() =>
+                          void api
+                            .adminUpdateDivision(division.id, {
+                              active: !division.active,
+                            })
+                            .then(() => load())
+                            .catch((reason) => setError(messageOf(reason)))
+                        }
+                      >
+                        {division.active ? 'DEACTIVATE' : 'REACTIVATE'}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </Panel>
+            )}
+            {tab === 'import' && (
+              <Panel title="CSV / EXCEL IMPORT PREVIEW" icon="adventure.png">
+                <p>
+                  Paste CSV content for preview. XLSX payloads are accepted by
+                  the API as base64.
+                </p>
+                <textarea
+                  className="admin-textarea"
+                  value={csv}
+                  onChange={(event) => setCsv(event.target.value)}
+                  aria-label="Participant CSV content"
+                />
+                <div className="admin-actions">
+                  <a
+                    className="admin-button admin-link-button"
+                    href="/api/v1/admin/participants/import/template"
+                    download="ora-participants-template.xlsx"
+                  >
+                    DOWNLOAD XLSX TEMPLATE
+                  </a>
+                  <button
+                    className="admin-button"
+                    type="button"
+                    onClick={() => void previewImport()}
+                  >
+                    PREVIEW VALIDATION
+                  </button>
+                  {preview && canWrite && (
+                    <button
+                      className="admin-button"
+                      type="button"
+                      onClick={() => void commitImport()}
+                      disabled={preview.error_count > 0}
+                    >
+                      COMMIT {preview.valid_count} ROWS
+                    </button>
+                  )}
+                </div>
+                {preview && (
+                  <Status kind={preview.error_count ? 'error' : 'empty'}>
+                    {preview.valid_count} valid · {preview.error_count} errors
+                  </Status>
+                )}
+              </Panel>
+            )}
+            {tab === 'mapping' && (
+              <Panel title="STRAVA ATHLETE MAPPING" icon="guild.png">
+                <Status kind="empty">
+                  {canMap
+                    ? 'Mapping writes require explicit server-side permission.'
+                    : 'Viewer mode: read-only mapping queue.'}
+                </Status>
+                {canMap && (
+                  <form
+                    className="admin-inline-form"
+                    onSubmit={(event) => void saveMapping(event)}
+                  >
+                    <label htmlFor="athlete-id">ATHLETE ID</label>
+                    <input
+                      id="athlete-id"
+                      value={athleteId}
+                      onChange={(event) => setAthleteId(event.target.value)}
+                      required
+                    />
+                    <label htmlFor="participant-id">
+                      PARTICIPANT PUBLIC ID
+                    </label>
+                    <input
+                      id="participant-id"
+                      value={participantId}
+                      onChange={(event) => setParticipantId(event.target.value)}
+                      required
+                    />
+                    <button className="admin-button" type="submit">
+                      SAVE MAP
+                    </button>
+                  </form>
+                )}
+                {mappings.map((mapping) => (
+                  <div className="admin-row" key={mapping.id}>
+                    <strong>{mapping.athlete_id}</strong>
+                    <span>
+                      {mapping.participant.nickname ||
+                        mapping.participant.nik_masked}
+                    </span>
+                    <span>{mapping.mapped_by}</span>
+                    {mapping.participant.nik && (
+                      <span>NIK: {mapping.participant.nik}</span>
+                    )}
+                    {canMap && (
+                      <button
+                        className="admin-button"
+                        type="button"
+                        onClick={() => void toggleMapping(mapping)}
+                      >
+                        {mapping.active ? 'DISABLE' : 'REACTIVATE'}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </Panel>
+            )}
+            {tab === 'activities' && (
+              <Panel title="ACTIVITY MONITOR" icon="run.png">
+                <div className="admin-filter-grid">
+                  <AdminDateTimeFields
+                    idPrefix="activity-start"
+                    label="FROM DATE"
+                    date={reportStartDate}
+                    time=""
+                    onDateChange={setReportStartDate}
+                    onTimeChange={() => undefined}
+                    required={false}
+                    showTime={false}
+                  />
+                  <AdminDateTimeFields
+                    idPrefix="activity-end"
+                    label="TO DATE"
+                    date={reportEndDate}
+                    time=""
+                    onDateChange={setReportEndDate}
+                    onTimeChange={() => undefined}
+                    required={false}
+                    showTime={false}
+                  />
+                </div>
+                {activities.map((activity) => (
+                  <div className="admin-row" key={activity.id}>
+                    <strong>{activity.distance_km.toFixed(2)} KM</strong>
+                    <span>
+                      {activity.source_system} · {activity.status}
+                    </span>
+                    {activity.nik && <span>NIK: {activity.nik}</span>}
+                    <span>
+                      {new Date(activity.started_at).toLocaleString()}
+                    </span>
+                    {session.permissions.includes('activities.write') &&
+                      activity.status === 'accepted' && (
+                        <button
+                          className="admin-button danger"
+                          type="button"
+                          onClick={() => void invalidateActivity(activity)}
+                        >
+                          INVALIDATE
+                        </button>
+                      )}
+                  </div>
+                ))}
+              </Panel>
+            )}
+            {tab === 'reports' && (
+              <Panel title="STATISTICS AND REPORTS" icon="level.png">
+                <div className="admin-filter-grid">
+                  <AdminDateTimeFields
+                    idPrefix="report-start"
+                    label="FROM DATE"
+                    date={reportStartDate}
+                    time=""
+                    onDateChange={setReportStartDate}
+                    onTimeChange={() => undefined}
+                    required={false}
+                    showTime={false}
+                  />
+                  <AdminDateTimeFields
+                    idPrefix="report-end"
+                    label="TO DATE"
+                    date={reportEndDate}
+                    time=""
+                    onDateChange={setReportEndDate}
+                    onTimeChange={() => undefined}
+                    required={false}
+                    showTime={false}
+                  />
+                </div>
+                {dashboard && (
+                  <div className="admin-kpis">
                     <Kpi
                       label="ACTIVITIES"
                       value={dashboard.total_activities}
                     />
                     <Kpi
                       label="DISTANCE KM"
-                      value={dashboard.total_distance_km.toFixed(1)}
+                      value={dashboard.total_distance_km.toFixed(2)}
+                    />
+                    <Kpi
+                      label="ACTIVE PARTICIPANTS"
+                      value={dashboard.active_participants}
                     />
                     <Kpi label="GUILDS" value={dashboard.guild_count} />
-                  </>
+                  </div>
                 )}
-              </div>
-              <Panel title="SERVER STATUS" icon="level.png">
                 <Status kind="empty">
-                  Server-computed aggregates ·{' '}
-                  {dashboard?.generated_at
-                    ? new Date(dashboard.generated_at).toLocaleString()
-                    : 'loading'}
+                  Report values are calculated from canonical PostgreSQL
+                  activity data.
                 </Status>
               </Panel>
-            </>
-          )}
-          {tab === 'participants' && (
-            <Panel title="PARTICIPANT MANAGEMENT" icon="you.png">
-              {canWrite && (
-                <>
+            )}
+            {tab === 'quests' && (
+              <Panel title="QUEST AND REWARD CONFIGURATION" icon="quest.png">
+                {session.permissions.includes('quests.write') && (
                   <form
                     className="admin-inline-form"
-                    onSubmit={(event) => void createParticipant(event)}
+                    onSubmit={(event) => void createQuest(event)}
                   >
-                    <label htmlFor="new-nik">NIK</label>
+                    <label htmlFor="quest-name">QUEST NAME</label>
                     <input
-                      id="new-nik"
-                      value={newNik}
-                      onChange={(event) => setNewNik(event.target.value)}
+                      id="quest-name"
+                      value={questName}
+                      onChange={(event) => setQuestName(event.target.value)}
                       required
                     />
-                    <label htmlFor="new-nickname">NICKNAME</label>
-                    <input
-                      id="new-nickname"
-                      value={newNickname}
-                      onChange={(event) => setNewNickname(event.target.value)}
-                      required
-                    />
-                    <label htmlFor="new-pin">PIN</label>
-                    <input
-                      id="new-pin"
-                      type="password"
-                      value={newPin}
-                      onChange={(event) => setNewPin(event.target.value)}
-                      minLength={4}
-                      required
-                    />
-                    <label htmlFor="new-guild">GUILD</label>
+                    <label htmlFor="quest-type">QUEST TYPE</label>
                     <select
-                      id="new-guild"
-                      value={newGuild}
-                      onChange={(event) => setNewGuild(event.target.value)}
+                      id="quest-type"
+                      value={questType}
+                      onChange={(event) => setQuestType(event.target.value)}
                     >
-                      <option value="">NO GUILD</option>
-                      {guilds.map((guild) => (
-                        <option key={guild.id} value={guild.id}>
-                          {guild.display_name || guild.name}
+                      {[
+                        'DISTANCE',
+                        'RUN_COUNT',
+                        'TOTAL_RUNS',
+                        'RUN_DAYS',
+                        'SINGLE_RUN',
+                        'DURATION',
+                        'XP',
+                        'STREAK',
+                        'GUILD_DISTANCE',
+                      ].map((type) => (
+                        <option key={type} value={type}>
+                          {type}
                         </option>
                       ))}
                     </select>
-                    <button className="admin-button" type="submit">
-                      CREATE PARTICIPANT
-                    </button>
-                  </form>
-                  <form
-                    className="admin-inline-form"
-                    onSubmit={(event) => void createGuild(event)}
-                  >
-                    <label htmlFor="create-guild">NEW GUILD</label>
+                    <label htmlFor="quest-target">TARGET</label>
                     <input
-                      id="create-guild"
-                      value={newGuild}
-                      onChange={(event) => setNewGuild(event.target.value)}
+                      id="quest-target"
+                      type="number"
+                      min="0"
+                      step="0.001"
+                      value={questTarget}
+                      onChange={(event) => setQuestTarget(event.target.value)}
                       required
                     />
+                    <label htmlFor="quest-unit">UNIT</label>
+                    <input
+                      id="quest-unit"
+                      value={questUnit}
+                      onChange={(event) => setQuestUnit(event.target.value)}
+                      required
+                    />
+                    <label htmlFor="quest-reward">REWARD XP</label>
+                    <input
+                      id="quest-reward"
+                      type="number"
+                      min="0"
+                      value={questRewardXp}
+                      onChange={(event) => setQuestRewardXp(event.target.value)}
+                      required
+                    />
+                    <label htmlFor="quest-period">PERIOD</label>
+                    <select
+                      id="quest-period"
+                      value={questPeriod}
+                      onChange={(event) => setQuestPeriod(event.target.value)}
+                    >
+                      <option value="daily">DAILY</option>
+                      <option value="weekly">WEEKLY</option>
+                      <option value="monthly">MONTHLY</option>
+                    </select>
+                    <AdminDateTimeFields
+                      idPrefix="quest-start"
+                      label="START DATE (OPTIONAL)"
+                      date={questStartDate}
+                      time="00:00"
+                      onDateChange={setQuestStartDate}
+                      onTimeChange={() => undefined}
+                      required={false}
+                      showTime={false}
+                    />
+                    <AdminDateTimeFields
+                      idPrefix="quest-end"
+                      label="END DATE (OPTIONAL)"
+                      date={questEndDate}
+                      time="23:59"
+                      onDateChange={setQuestEndDate}
+                      onTimeChange={() => undefined}
+                      required={false}
+                      showTime={false}
+                    />
                     <button className="admin-button" type="submit">
-                      CREATE GUILD + DIVISION
+                      CREATE QUEST
                     </button>
                   </form>
-                </>
-              )}
-              <form
-                className="admin-inline-form"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void load();
-                }}
-              >
-                <label htmlFor="participant-search">SEARCH</label>
-                <input
-                  id="participant-search"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="NIK or nickname"
-                />
-                <label htmlFor="participant-status-filter">STATUS</label>
-                <select
-                  id="participant-status-filter"
-                  value={statusFilter}
-                  onChange={(event) => setStatusFilter(event.target.value)}
-                >
-                  <option value="">ALL</option>
-                  <option value="active">ACTIVE</option>
-                  <option value="inactive">INACTIVE</option>
-                  <option value="suspended">SUSPENDED</option>
-                </select>
-                <button className="admin-button" type="submit">
-                  SEARCH
-                </button>
-              </form>
-              <div className="admin-list">
-                {participants.map((person) => (
-                  <div className="admin-row" key={person.id}>
-                    <strong>{person.nickname || 'UNNAMED'}</strong>
+                )}
+                {quests.map((quest) => (
+                  <div className="admin-row" key={quest.id}>
+                    <strong>{quest.name}</strong>
                     <span>
-                      {person.nik_masked} · {person.guild || 'NO GUILD'} · LV{' '}
-                      {person.current_level}
+                      {quest.quest_type} · {quest.target_value} {quest.unit}
                     </span>
-                    {canWrite ? (
-                      <select
-                        className={`admin-status-select ${person.status.toLowerCase()}`}
-                        value={person.status.toLowerCase()}
-                        aria-label={`Status ${person.nickname || person.nik_masked}`}
-                        onChange={(event) =>
-                          void changeParticipantStatus(
-                            person.id,
-                            event.target.value as
-                              | 'active'
-                              | 'inactive'
-                              | 'suspended',
-                          )
-                        }
-                      >
-                        <option value="active">ACTIVE</option>
-                        <option value="inactive">INACTIVE</option>
-                        <option value="suspended">SUSPENDED</option>
-                      </select>
-                    ) : (
-                      <span
-                        className={`admin-status ${person.status.toLowerCase()}`}
-                      >
-                        {person.status}
-                      </span>
+                    <span>
+                      {quest.reward_xp} XP - {quest.period_type}
+                      {quest.starts_at
+                        ? ` - ${new Date(quest.starts_at).toLocaleDateString('id-ID')}`
+                        : ''}
+                    </span>
+                    {session.permissions.includes('quests.write') && (
+                      <>
+                        <button
+                          className="admin-button"
+                          type="button"
+                          onClick={() => void toggleQuest(quest)}
+                        >
+                          {quest.active ? 'DEACTIVATE' : 'REACTIVATE'}
+                        </button>
+                        <button
+                          className="admin-button"
+                          type="button"
+                          onClick={() => void duplicateQuest(quest)}
+                        >
+                          DUPLICATE
+                        </button>
+                      </>
                     )}
                   </div>
                 ))}
-              </div>
-            </Panel>
-          )}
-          {tab === 'import' && (
-            <Panel title="CSV / EXCEL IMPORT PREVIEW" icon="adventure.png">
-              <p>
-                Paste CSV content for preview. XLSX payloads are accepted by the
-                API as base64.
-              </p>
-              <textarea
-                className="admin-textarea"
-                value={csv}
-                onChange={(event) => setCsv(event.target.value)}
-                aria-label="Participant CSV content"
-              />
-              <div className="admin-actions">
-                <button
-                  className="admin-button"
-                  type="button"
-                  onClick={() => void previewImport()}
-                >
-                  PREVIEW VALIDATION
-                </button>
-                {preview && canWrite && (
-                  <button
-                    className="admin-button"
-                    type="button"
-                    onClick={() => void commitImport()}
-                    disabled={preview.error_count > 0}
-                  >
-                    COMMIT {preview.valid_count} ROWS
-                  </button>
+                <h3>QUEST / ATTENDANCE RECORDS</h3>
+                {attendance.slice(0, 20).map((record) => (
+                  <div className="admin-row" key={record.id}>
+                    <strong>{record.event_name}</strong>
+                    <span>{record.nickname || record.participant_id}</span>
+                    <span>
+                      {new Date(record.checked_in_at).toLocaleString()}
+                    </span>
+                    <span>{record.validation_status}</span>
+                  </div>
+                ))}
+              </Panel>
+            )}
+            {tab === 'events' && (
+              <Panel title="EVENTS AND QR ATTENDANCE" icon="location.png">
+                {eventQr && (
+                  <div className="admin-qr-preview">
+                    <h3>QR PREVIEW: {eventQr.name}</h3>
+                    <img
+                      src={eventQr.image}
+                      alt={`Attendance QR for ${eventQr.name}`}
+                    />
+                    <button
+                      className="admin-button"
+                      type="button"
+                      onClick={downloadQrPng}
+                    >
+                      DOWNLOAD QR PNG
+                    </button>
+                  </div>
                 )}
-              </div>
-              {preview && (
-                <Status kind={preview.error_count ? 'error' : 'empty'}>
-                  {preview.valid_count} valid · {preview.error_count} errors
-                </Status>
-              )}
-            </Panel>
-          )}
-          {tab === 'mapping' && (
-            <Panel title="STRAVA ATHLETE MAPPING" icon="guild.png">
-              <Status kind="empty">
-                {canMap
-                  ? 'Mapping writes require explicit server-side permission.'
-                  : 'Viewer mode: read-only mapping queue.'}
-              </Status>
-              {canMap && (
-                <form
-                  className="admin-inline-form"
-                  onSubmit={(event) => void saveMapping(event)}
-                >
-                  <label htmlFor="athlete-id">ATHLETE ID</label>
-                  <input
-                    id="athlete-id"
-                    value={athleteId}
-                    onChange={(event) => setAthleteId(event.target.value)}
-                    required
-                  />
-                  <label htmlFor="participant-id">PARTICIPANT PUBLIC ID</label>
-                  <input
-                    id="participant-id"
-                    value={participantId}
-                    onChange={(event) => setParticipantId(event.target.value)}
-                    required
-                  />
-                  <button className="admin-button" type="submit">
-                    SAVE MAP
-                  </button>
-                </form>
-              )}
-              {mappings.map((mapping) => (
-                <div className="admin-row" key={mapping.id}>
-                  <strong>{mapping.athlete_id}</strong>
-                  <span>
-                    {mapping.participant.nickname ||
-                      mapping.participant.nik_masked}
-                  </span>
-                  <span>{mapping.mapped_by}</span>
-                </div>
-              ))}
-            </Panel>
-          )}
-          {tab === 'activities' && (
-            <Panel title="ACTIVITY MONITOR" icon="run.png">
-              {activities.map((activity) => (
-                <div className="admin-row" key={activity.id}>
-                  <strong>{activity.distance_km.toFixed(2)} KM</strong>
-                  <span>
-                    {activity.source_system} · {activity.status}
-                  </span>
-                  <span>{new Date(activity.started_at).toLocaleString()}</span>
-                </div>
-              ))}
-            </Panel>
-          )}
-          {tab === 'quests' && (
-            <Panel title="QUEST AND REWARD CONFIGURATION" icon="quest.png">
-              {session.permissions.includes('quests.write') && (
-                <form
-                  className="admin-inline-form"
-                  onSubmit={(event) => void createQuest(event)}
-                >
-                  <label htmlFor="quest-name">QUEST NAME</label>
-                  <input
-                    id="quest-name"
-                    value={questName}
-                    onChange={(event) => setQuestName(event.target.value)}
-                    required
-                  />
-                  <label htmlFor="quest-type">QUEST TYPE</label>
-                  <select
-                    id="quest-type"
-                    value={questType}
-                    onChange={(event) => setQuestType(event.target.value)}
+                {session.permissions.includes('events.write') && (
+                  <form
+                    className="admin-inline-form"
+                    onSubmit={(event) => void createEvent(event)}
                   >
-                    {[
-                      'DISTANCE',
-                      'RUN_COUNT',
-                      'TOTAL_RUNS',
-                      'RUN_DAYS',
-                      'SINGLE_RUN',
-                      'DURATION',
-                      'XP',
-                      'STREAK',
-                      'GUILD_DISTANCE',
-                    ].map((type) => (
-                      <option key={type} value={type}>
-                        {type}
-                      </option>
-                    ))}
-                  </select>
-                  <label htmlFor="quest-target">TARGET</label>
-                  <input
-                    id="quest-target"
-                    type="number"
-                    min="0"
-                    step="0.001"
-                    value={questTarget}
-                    onChange={(event) => setQuestTarget(event.target.value)}
-                    required
-                  />
-                  <label htmlFor="quest-unit">UNIT</label>
-                  <input
-                    id="quest-unit"
-                    value={questUnit}
-                    onChange={(event) => setQuestUnit(event.target.value)}
-                    required
-                  />
-                  <label htmlFor="quest-reward">REWARD XP</label>
-                  <input
-                    id="quest-reward"
-                    type="number"
-                    min="0"
-                    value={questRewardXp}
-                    onChange={(event) => setQuestRewardXp(event.target.value)}
-                    required
-                  />
-                  <label htmlFor="quest-period">PERIOD</label>
-                  <select
-                    id="quest-period"
-                    value={questPeriod}
-                    onChange={(event) => setQuestPeriod(event.target.value)}
-                  >
-                    <option value="daily">DAILY</option>
-                    <option value="weekly">WEEKLY</option>
-                    <option value="monthly">MONTHLY</option>
-                  </select>
-                  <AdminDateTimeFields
-                    idPrefix="quest-start"
-                    label="START DATE (OPTIONAL)"
-                    date={questStartDate}
-                    time="00:00"
-                    onDateChange={setQuestStartDate}
-                    onTimeChange={() => undefined}
-                    required={false}
-                    showTime={false}
-                  />
-                  <AdminDateTimeFields
-                    idPrefix="quest-end"
-                    label="END DATE (OPTIONAL)"
-                    date={questEndDate}
-                    time="23:59"
-                    onDateChange={setQuestEndDate}
-                    onTimeChange={() => undefined}
-                    required={false}
-                    showTime={false}
-                  />
-                  <button className="admin-button" type="submit">
-                    CREATE QUEST
-                  </button>
-                </form>
-              )}
-              {quests.map((quest) => (
-                <div className="admin-row" key={quest.id}>
-                  <strong>{quest.name}</strong>
-                  <span>
-                    {quest.quest_type} · {quest.target_value} {quest.unit}
-                  </span>
-                  <span>
-                    {quest.reward_xp} XP - {quest.period_type}
-                    {quest.starts_at
-                      ? ` - ${new Date(quest.starts_at).toLocaleDateString('id-ID')}`
-                      : ''}
-                  </span>
-                </div>
-              ))}
-            </Panel>
-          )}
-          {tab === 'events' && (
-            <Panel title="EVENTS AND QR ATTENDANCE" icon="location.png">
-              {session.permissions.includes('events.write') && (
-                <form
-                  className="admin-inline-form"
-                  onSubmit={(event) => void createEvent(event)}
-                >
-                  <label htmlFor="event-name">EVENT NAME</label>
-                  <input
-                    id="event-name"
-                    value={eventName}
-                    onChange={(event) => setEventName(event.target.value)}
-                    required
-                  />
-                  <AdminDateTimeFields
-                    idPrefix="event-start"
-                    label="START"
-                    date={eventStartDate}
-                    time={eventStartTime}
-                    onDateChange={setEventStartDate}
-                    onTimeChange={setEventStartTime}
-                  />
-                  <AdminDateTimeFields
-                    idPrefix="event-end"
-                    label="END"
-                    date={eventEndDate}
-                    time={eventEndTime}
-                    onDateChange={setEventEndDate}
-                    onTimeChange={setEventEndTime}
-                  />
-                  <button className="admin-button" type="submit">
-                    CREATE EVENT + QR
-                  </button>
-                </form>
-              )}
-              {events.map((item) => (
-                <div className="admin-row" key={item.id}>
-                  <strong>{item.name}</strong>
-                  <span>{new Date(item.starts_at).toLocaleString()}</span>
-                  <span>{item.status}</span>
-                </div>
-              ))}
-            </Panel>
-          )}
-          {tab === 'master-data' && (
-            <>
-              <Panel title="LEVEL MASTER" icon="level.png">
-                {masterData?.levels.map((item) => (
-                  <div className="admin-row" key={item.level}>
-                    <strong>
-                      LV {item.level} · {item.name}
-                    </strong>
-                    <span>{item.required_total_xp} XP required</span>
-                  </div>
-                ))}
-              </Panel>
-              <Panel title="APPLICATION CONFIGURATION" icon="lock.png">
-                {masterData?.configurations.map((item) => (
-                  <div
-                    className="admin-row"
-                    key={`${item.key}-${item.version}`}
-                  >
-                    <strong>{item.key}</strong>
-                    <span>{item.value}</span>
-                    <span>
-                      v{item.version} · {item.data_type}
-                    </span>
-                  </div>
-                ))}
-              </Panel>
-              <Panel title="ATTENDANCE REWARD RULES" icon="adventure.png">
-                {masterData?.attendance_rewards.map((item) => (
+                    <label htmlFor="event-name">EVENT NAME</label>
+                    <input
+                      id="event-name"
+                      value={eventName}
+                      onChange={(event) => setEventName(event.target.value)}
+                      required
+                    />
+                    <AdminDateTimeFields
+                      idPrefix="event-start"
+                      label="START"
+                      date={eventStartDate}
+                      time={eventStartTime}
+                      onDateChange={setEventStartDate}
+                      onTimeChange={setEventStartTime}
+                    />
+                    <AdminDateTimeFields
+                      idPrefix="event-end"
+                      label="END"
+                      date={eventEndDate}
+                      time={eventEndTime}
+                      onDateChange={setEventEndDate}
+                      onTimeChange={setEventEndTime}
+                    />
+                    <button className="admin-button" type="submit">
+                      CREATE EVENT + QR
+                    </button>
+                  </form>
+                )}
+                {events.map((item) => (
                   <div className="admin-row" key={item.id}>
-                    <strong>{item.reward_type}</strong>
-                    <span>
-                      {item.event_name || 'GLOBAL'} · milestone {item.milestone}
-                    </span>
-                    <span>{item.xp_delta} XP</span>
+                    {editingEventId === item.id ? (
+                      <form
+                        className="admin-inline-form"
+                        onSubmit={(event) => void saveEventEdit(event)}
+                      >
+                        <label htmlFor={`edit-event-name-${item.id}`}>
+                          NAME
+                        </label>
+                        <input
+                          id={`edit-event-name-${item.id}`}
+                          value={editingEventName}
+                          onChange={(event) =>
+                            setEditingEventName(event.target.value)
+                          }
+                          required
+                        />
+                        <AdminDateTimeFields
+                          idPrefix={`edit-event-start-${item.id}`}
+                          label="START"
+                          date={editingEventStartDate}
+                          time={editingEventStartTime}
+                          onDateChange={setEditingEventStartDate}
+                          onTimeChange={setEditingEventStartTime}
+                        />
+                        <AdminDateTimeFields
+                          idPrefix={`edit-event-end-${item.id}`}
+                          label="END"
+                          date={editingEventEndDate}
+                          time={editingEventEndTime}
+                          onDateChange={setEditingEventEndDate}
+                          onTimeChange={setEditingEventEndTime}
+                        />
+                        <button className="admin-button" type="submit">
+                          SAVE EVENT
+                        </button>
+                        <button
+                          className="admin-button"
+                          type="button"
+                          onClick={() => setEditingEventId(null)}
+                        >
+                          CANCEL
+                        </button>
+                      </form>
+                    ) : (
+                      <>
+                        <strong>{item.name}</strong>
+                        <span>
+                          {new Date(item.starts_at).toLocaleString('id-ID')}
+                        </span>
+                        <span>{item.status}</span>
+                        {session.permissions.includes('events.write') && (
+                          <>
+                            <button
+                              className="admin-button"
+                              type="button"
+                              onClick={() => beginEditEvent(item)}
+                            >
+                              EDIT
+                            </button>
+                            <button
+                              className="admin-button"
+                              type="button"
+                              onClick={() => void updateEvent(item)}
+                            >
+                              {item.status === 'completed' ? 'REOPEN' : 'CLOSE'}
+                            </button>
+                            <button
+                              className="admin-button"
+                              type="button"
+                              onClick={() => void updateEvent(item, true)}
+                            >
+                              REGENERATE QR
+                            </button>
+                          </>
+                        )}
+                      </>
+                    )}
                   </div>
                 ))}
               </Panel>
-            </>
-          )}
-          {tab === 'audit' && (
-            <Panel title="AUDIT HISTORY" icon="trophy.png">
-              {audit.map((item) => (
-                <div className="admin-row" key={item.id}>
-                  <strong>{item.action}</strong>
-                  <span>
-                    {item.entity_type} · {item.result}
-                  </span>
-                  <span>{new Date(item.occurred_at).toLocaleString()}</span>
-                </div>
-              ))}
-            </Panel>
-          )}
-        </main>
+            )}
+            {tab === 'admin-users' && (
+              <Panel title="ADMIN USER MANAGEMENT" icon="lock.png">
+                {session.role === 'SUPER_ADMIN' && (
+                  <form
+                    className="admin-inline-form"
+                    onSubmit={(event) => void createAdmin(event)}
+                  >
+                    <label htmlFor="new-admin-username">USERNAME</label>
+                    <input
+                      id="new-admin-username"
+                      value={newAdminUsername}
+                      onChange={(event) =>
+                        setNewAdminUsername(event.target.value)
+                      }
+                      required
+                    />
+                    <label htmlFor="new-admin-password">
+                      TEMPORARY PASSWORD
+                    </label>
+                    <input
+                      id="new-admin-password"
+                      type="password"
+                      value={newAdminPassword}
+                      onChange={(event) =>
+                        setNewAdminPassword(event.target.value)
+                      }
+                      minLength={8}
+                      required
+                    />
+                    <label htmlFor="new-admin-role">ROLE</label>
+                    <select
+                      id="new-admin-role"
+                      value={newAdminRole}
+                      onChange={(event) => setNewAdminRole(event.target.value)}
+                    >
+                      <option value="ADMIN">ADMIN</option>
+                      <option value="VIEWER">VIEWER</option>
+                      <option value="SUPER_ADMIN">SUPER_ADMIN</option>
+                    </select>
+                    <button className="admin-button" type="submit">
+                      ADD ADMIN
+                    </button>
+                  </form>
+                )}
+                {adminUsers.map((user) => (
+                  <div className="admin-row" key={user.id}>
+                    <strong>{user.username}</strong>
+                    <select
+                      value={user.role}
+                      disabled={session.role !== 'SUPER_ADMIN'}
+                      onChange={(event) =>
+                        void updateAdmin(user.id, { role: event.target.value })
+                      }
+                      aria-label={`Role ${user.username}`}
+                    >
+                      <option value="SUPER_ADMIN">SUPER_ADMIN</option>
+                      <option value="ADMIN">ADMIN</option>
+                      <option value="VIEWER">VIEWER</option>
+                    </select>
+                    <span>{user.last_login_at || 'Never signed in'}</span>
+                    {session.role === 'SUPER_ADMIN' && (
+                      <>
+                        <button
+                          className="admin-button"
+                          type="button"
+                          onClick={() =>
+                            void updateAdmin(user.id, { active: !user.active })
+                          }
+                        >
+                          {user.active ? 'DEACTIVATE' : 'REACTIVATE'}
+                        </button>
+                        <button
+                          className="admin-button"
+                          type="button"
+                          onClick={() => {
+                            const password = window.prompt(
+                              'Enter a temporary password (8+ characters):',
+                            );
+                            if (password)
+                              void updateAdmin(user.id, { password });
+                          }}
+                        >
+                          RESET PASSWORD
+                        </button>
+                      </>
+                    )}
+                  </div>
+                ))}
+              </Panel>
+            )}
+            {tab === 'master-data' && (
+              <>
+                {session.permissions.includes('xp.adjust') && (
+                  <Panel title="XP ADJUSTMENT" icon="trophy.png">
+                    <form
+                      className="admin-inline-form"
+                      onSubmit={(event) => void previewXpAdjustment(event)}
+                    >
+                      <label htmlFor="xp-participant">
+                        PARTICIPANT PUBLIC ID
+                      </label>
+                      <input
+                        id="xp-participant"
+                        value={xpParticipantId}
+                        onChange={(event) =>
+                          setXpParticipantId(event.target.value)
+                        }
+                        required
+                      />
+                      <label htmlFor="xp-delta">XP DELTA</label>
+                      <input
+                        id="xp-delta"
+                        type="number"
+                        value={xpDelta}
+                        onChange={(event) => setXpDelta(event.target.value)}
+                        required
+                      />
+                      <label htmlFor="xp-reason">REASON</label>
+                      <input
+                        id="xp-reason"
+                        value={xpReason}
+                        onChange={(event) => setXpReason(event.target.value)}
+                        required
+                      />
+                      <button className="admin-button" type="submit">
+                        PREVIEW XP
+                      </button>
+                    </form>
+                    {xpPreview && (
+                      <div className="admin-actions">
+                        <Status kind="empty">
+                          {xpPreview.previous_xp} XP → {xpPreview.resulting_xp}{' '}
+                          XP · Level {xpPreview.resulting_level}
+                        </Status>
+                        <button
+                          className="admin-button"
+                          type="button"
+                          onClick={() => void commitXpAdjustment()}
+                        >
+                          CONFIRM ADJUSTMENT
+                        </button>
+                      </div>
+                    )}
+                  </Panel>
+                )}
+                <Panel title="LEVEL MASTER" icon="level.png">
+                  {session.permissions.includes('levels.write') && (
+                    <form
+                      className="admin-inline-form"
+                      onSubmit={(event) => void createLevel(event)}
+                    >
+                      <label htmlFor="master-level">LEVEL</label>
+                      <input
+                        id="master-level"
+                        type="number"
+                        min="1"
+                        value={newLevel}
+                        onChange={(event) => setNewLevel(event.target.value)}
+                        required
+                      />
+                      <label htmlFor="master-level-name">NAME</label>
+                      <input
+                        id="master-level-name"
+                        value={newLevelName}
+                        onChange={(event) =>
+                          setNewLevelName(event.target.value)
+                        }
+                        required
+                      />
+                      <label htmlFor="master-level-xp">REQUIRED XP</label>
+                      <input
+                        id="master-level-xp"
+                        type="number"
+                        min="0"
+                        value={newLevelXp}
+                        onChange={(event) => setNewLevelXp(event.target.value)}
+                        required
+                      />
+                      <button className="admin-button" type="submit">
+                        SAVE LEVEL
+                      </button>
+                    </form>
+                  )}
+                  {masterData?.levels.map((item) => (
+                    <div className="admin-row" key={item.level}>
+                      <strong>
+                        LV {item.level} · {item.name}
+                      </strong>
+                      <span>{item.required_total_xp} XP required</span>
+                    </div>
+                  ))}
+                </Panel>
+                <Panel title="APPLICATION CONFIGURATION" icon="lock.png">
+                  {session.permissions.includes('config.write') && (
+                    <form
+                      className="admin-inline-form"
+                      onSubmit={(event) => void createConfiguration(event)}
+                    >
+                      <label htmlFor="config-key">KEY</label>
+                      <input
+                        id="config-key"
+                        value={newConfigKey}
+                        onChange={(event) =>
+                          setNewConfigKey(event.target.value)
+                        }
+                        required
+                      />
+                      <label htmlFor="config-value">VALUE</label>
+                      <input
+                        id="config-value"
+                        value={newConfigValue}
+                        onChange={(event) =>
+                          setNewConfigValue(event.target.value)
+                        }
+                        required
+                      />
+                      <button className="admin-button" type="submit">
+                        SAVE CONFIG
+                      </button>
+                    </form>
+                  )}
+                  {masterData?.configurations.map((item) => (
+                    <div
+                      className="admin-row"
+                      key={`${item.key}-${item.version}`}
+                    >
+                      <strong>{item.key}</strong>
+                      <span>{item.value}</span>
+                      <span>
+                        v{item.version} · {item.data_type}
+                      </span>
+                    </div>
+                  ))}
+                </Panel>
+                <Panel title="ATTENDANCE REWARD RULES" icon="adventure.png">
+                  {session.permissions.includes('attendance.write') && (
+                    <form
+                      className="admin-inline-form"
+                      onSubmit={(event) => void createAttendanceReward(event)}
+                    >
+                      <label htmlFor="reward-type">TYPE</label>
+                      <input
+                        id="reward-type"
+                        value={newRewardType}
+                        onChange={(event) =>
+                          setNewRewardType(event.target.value)
+                        }
+                        required
+                      />
+                      <label htmlFor="reward-milestone">MILESTONE</label>
+                      <input
+                        id="reward-milestone"
+                        type="number"
+                        min="0"
+                        value={newRewardMilestone}
+                        onChange={(event) =>
+                          setNewRewardMilestone(event.target.value)
+                        }
+                        required
+                      />
+                      <label htmlFor="reward-xp">XP</label>
+                      <input
+                        id="reward-xp"
+                        type="number"
+                        min="0"
+                        value={newRewardXp}
+                        onChange={(event) => setNewRewardXp(event.target.value)}
+                        required
+                      />
+                      <button className="admin-button" type="submit">
+                        SAVE REWARD
+                      </button>
+                    </form>
+                  )}
+                  {masterData?.attendance_rewards.map((item) => (
+                    <div className="admin-row" key={item.id}>
+                      <strong>{item.reward_type}</strong>
+                      <span>
+                        {item.event_name || 'GLOBAL'} · milestone{' '}
+                        {item.milestone}
+                      </span>
+                      <span>{item.xp_delta} XP</span>
+                    </div>
+                  ))}
+                </Panel>
+              </>
+            )}
+            {tab === 'audit' && (
+              <Panel title="AUDIT HISTORY" icon="trophy.png">
+                {audit.map((item) => (
+                  <div className="admin-row" key={item.id}>
+                    <strong>{item.action}</strong>
+                    <span>
+                      {item.entity_type} · {item.result}
+                    </span>
+                    <span>{new Date(item.occurred_at).toLocaleString()}</span>
+                  </div>
+                ))}
+              </Panel>
+            )}
+          </main>
+        </div>
       </div>
     </div>
   );
@@ -948,6 +1932,15 @@ export default function AdminApplication() {
       <div className="admin-center">
         <Status kind="loading">Loading admin session...</Status>
       </div>
+    );
+  if (session?.must_change_password)
+    return (
+      <AdminPasswordChange
+        session={session}
+        onChanged={() => {
+          void api.adminMe().then((result) => setSession(result.data));
+        }}
+      />
     );
   return session ? (
     <AdminConsole session={session} onLogout={logout} />

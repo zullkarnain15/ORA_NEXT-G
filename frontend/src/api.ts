@@ -124,7 +124,53 @@ export const api = {
   adminLogout: () =>
     request<{ logged_out: boolean }>('/admin/auth/logout', { method: 'POST' }),
   adminMe: () => request<AdminSessionData>('/admin/auth/me'),
-  adminDashboard: () => request<AdminDashboardData>('/admin/dashboard'),
+  adminChangePassword: (payload: {
+    current_password: string;
+    new_password: string;
+  }) =>
+    request<{ changed: boolean }>('/admin/auth/password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminUsers: () =>
+    request<{
+      items: Array<{
+        id: string;
+        username: string;
+        role: string;
+        active: boolean;
+        must_change_password: boolean;
+        last_login_at: string | null;
+      }>;
+    }>('/admin/users'),
+  adminCreateUser: (payload: {
+    username: string;
+    temporary_password: string;
+    role: string;
+  }) =>
+    request<{ id: string }>('/admin/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminUpdateUser: (
+    id: string,
+    payload: { role?: string; active?: boolean; password?: string },
+  ) =>
+    request<{ id: string }>(`/admin/users/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminDashboard: (fromDate = '', toDate = '') =>
+    request<AdminDashboardData>(
+      `/admin/dashboard?from_date=${encodeURIComponent(fromDate)}&to_date=${encodeURIComponent(toDate)}`,
+    ),
+  adminReports: (fromDate = '', toDate = '') =>
+    request<AdminDashboardData>(
+      `/admin/reports?from_date=${encodeURIComponent(fromDate)}&to_date=${encodeURIComponent(toDate)}`,
+    ),
   adminMasterData: () =>
     request<{
       levels: Array<{
@@ -147,6 +193,65 @@ export const api = {
         xp_delta: number;
       }>;
     }>('/admin/master-data'),
+  adminCreateLevel: (payload: {
+    level: number;
+    name: string;
+    required_total_xp: number;
+    active?: boolean;
+  }) =>
+    request<{ level: number }>('/admin/levels', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminCreateConfiguration: (payload: {
+    key: string;
+    value: string;
+    data_type?: string;
+    description?: string;
+    active?: boolean;
+  }) =>
+    request<{ key: string; version: number }>('/admin/configuration', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminCreateAttendanceReward: (payload: {
+    event_id?: string;
+    reward_type: string;
+    milestone: number;
+    xp_delta: number;
+    status?: string;
+  }) =>
+    request<{ id: string }>('/admin/attendance-rewards', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminPreviewXpAdjustment: (payload: {
+    participant_id: string;
+    delta: number;
+    reason: string;
+  }) =>
+    request<{
+      previous_xp: number;
+      resulting_xp: number;
+      resulting_level: number;
+    }>('/admin/xp-adjustments/preview', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminCommitXpAdjustment: (payload: {
+    participant_id: string;
+    delta: number;
+    reason: string;
+  }) =>
+    request<unknown>('/admin/xp-adjustments', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
   adminParticipants: (query = '', status = '') =>
     request<{ items: AdminParticipant[]; count: number }>(
       `/admin/participants?q=${encodeURIComponent(query)}&status=${encodeURIComponent(status)}`,
@@ -167,12 +272,19 @@ export const api = {
         id: string;
         name: string;
         display_name: string | null;
+        description: string | null;
         status: string;
+        sort_order: number;
+        member_count: number;
+        total_xp: number;
+        total_distance_km: number;
       }>;
     }>('/admin/guilds'),
   adminCreateGuild: (payload: {
     name: string;
     display_name?: string;
+    description?: string;
+    sort_order?: number;
     division_name?: string;
   }) =>
     request<{ id: string; name: string; division_id: string }>(
@@ -206,6 +318,30 @@ export const api = {
       body: JSON.stringify({ filename, content }),
       headers: { 'Content-Type': 'application/json' },
     }),
+  adminUpdateGuild: (
+    id: string,
+    payload: {
+      name?: string;
+      display_name?: string;
+      description?: string;
+      sort_order?: number;
+      status?: string;
+      division_name?: string;
+    },
+  ) =>
+    request<unknown>(`/admin/guilds/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminDeleteGuild: (id: string) =>
+    request<{ deleted: boolean }>(`/admin/guilds/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+  adminGuildMembers: (id: string) =>
+    request<{ items: AdminParticipant[] }>(
+      `/admin/guilds/${encodeURIComponent(id)}/members`,
+    ),
   adminCommitImport: (filename: string, content: string) =>
     request<{ created_count: number; errors: Array<Record<string, unknown>> }>(
       '/admin/participants/import/commit',
@@ -217,6 +353,23 @@ export const api = {
     ),
   adminMappings: () =>
     request<{ items: AdminMappingData[] }>('/admin/strava/mappings'),
+  adminUpdateMapping: (
+    id: string,
+    payload: { active?: boolean; participant_id?: string },
+  ) =>
+    request<{ id: string; active: boolean }>(
+      `/admin/strava/mappings/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+        headers: { 'Content-Type': 'application/json' },
+      },
+    ),
+  adminDeleteMapping: (id: string) =>
+    request<{ id: string; active: boolean }>(
+      `/admin/strava/mappings/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+    ),
   adminMapAthlete: (payload: {
     athlete_id: string;
     participant_id: string;
@@ -228,8 +381,59 @@ export const api = {
       body: JSON.stringify(payload),
       headers: { 'Content-Type': 'application/json' },
     }),
-  adminActivities: () =>
-    request<{ items: ActivityData[] }>('/admin/activities'),
+  adminActivities: (fromDate = '', toDate = '') =>
+    request<{ items: ActivityData[] }>(
+      `/admin/activities?from_date=${encodeURIComponent(fromDate)}&to_date=${encodeURIComponent(toDate)}`,
+    ),
+  adminUpdateActivity: (id: string, status: string, reason: string) =>
+    request<ActivityData>(`/admin/activities/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status, reason }),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminAttendance: () =>
+    request<{
+      items: Array<{
+        id: string;
+        event_name: string;
+        participant_id: string;
+        nik_masked: string;
+        nickname: string | null;
+        checked_in_at: string;
+        validation_status: string;
+      }>;
+    }>('/admin/attendance'),
+  adminDivisions: () =>
+    request<{
+      items: Array<{
+        id: string;
+        code: string;
+        name: string;
+        active: boolean;
+      }>;
+    }>('/admin/divisions'),
+  adminCreateDivision: (payload: {
+    code: string;
+    name: string;
+    active?: boolean;
+  }) =>
+    request<{ id: string }>('/admin/divisions', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminUpdateDivision: (
+    id: string,
+    payload: { code?: string; name?: string; active?: boolean },
+  ) =>
+    request<{ id: string; active: boolean }>(
+      `/admin/divisions/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+        headers: { 'Content-Type': 'application/json' },
+      },
+    ),
   adminQuests: () =>
     request<{
       items: Array<{
@@ -260,6 +464,33 @@ export const api = {
       body: JSON.stringify(payload),
       headers: { 'Content-Type': 'application/json' },
     }),
+  adminUpdateQuest: (
+    id: string,
+    payload: {
+      name?: string;
+      quest_type?: string;
+      target_value?: number;
+      unit?: string;
+      reward_xp?: number;
+      period_type?: string;
+      starts_at?: string;
+      ends_at?: string;
+      active?: boolean;
+    },
+  ) =>
+    request<{ id: string; active: boolean }>(
+      `/admin/quests/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+        headers: { 'Content-Type': 'application/json' },
+      },
+    ),
+  adminDuplicateQuest: (id: string) =>
+    request<{ id: string }>(
+      `/admin/quests/${encodeURIComponent(id)}/duplicate`,
+      { method: 'POST' },
+    ),
   adminEvents: () =>
     request<{
       items: Array<{
@@ -277,11 +508,33 @@ export const api = {
     ends_at: string;
     count_for_streak: boolean;
   }) =>
-    request<{ id: string; qr_token: string }>('/admin/events', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-      headers: { 'Content-Type': 'application/json' },
-    }),
+    request<{ id: string; qr_token: string; qr_image: string }>(
+      '/admin/events',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+        headers: { 'Content-Type': 'application/json' },
+      },
+    ),
+  adminUpdateEvent: (
+    id: string,
+    payload: {
+      name?: string;
+      starts_at?: string;
+      ends_at?: string;
+      count_for_streak?: boolean;
+      status?: string;
+      regenerate_qr?: boolean;
+    },
+  ) =>
+    request<{ id: string; qr_image: string | null }>(
+      `/admin/events/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+        headers: { 'Content-Type': 'application/json' },
+      },
+    ),
   adminAudit: () =>
     request<{
       items: Array<{
