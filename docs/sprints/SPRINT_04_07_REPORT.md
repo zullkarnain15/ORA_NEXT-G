@@ -95,10 +95,11 @@ PIN: 1234
 
 ## CI, commit and risks
 
-Local CI-equivalent checks are green. GitHub Actions was not claimed before the
-final push; the resulting run URL and commit SHA must be added here after the
-push. The staged-file secret scan and `git diff --check` are required before
-commit.
+Local CI-equivalent checks are green. GitHub Actions run
+[51223881345](https://github.com/zullkarnain15/ORA_NEXT-G/actions/runs/51223881345)
+finished `success` for commit
+`3f3772289dec17a36291545f3d70bbcb232df55d`. The staged-file secret scan and
+`git diff --check` both passed before commit.
 
 Remaining risks are limited to: exact device GPS behavior and a durable offline
 queue require later acceptance on target mobile browsers; real legacy
