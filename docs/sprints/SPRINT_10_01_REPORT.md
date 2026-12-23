@@ -34,8 +34,8 @@ Administrative date fields accept keyboard input in `DD/MM/YYYY`, retain a nativ
 | UI/UX Pro Max | Applied; rendered desktop/mobile checks recorded above |
 | CodeGraph | Used before Admin route/service/component changes |
 | Context Mode | Doctor passed except existing update-available warning (2.2.17 → 2.2.24); not claimed clean |
-| GitHub Actions | Pending for this change set |
-| VPS deployment | Pending CI PASS; no deployment performed by this report yet |
+| GitHub Actions | PASS — run `51263884405` (backend, security, frontend, integration, browser smoke, PWA browser) |
+| VPS deployment | PASS — deployed once at commit `0aca3fcb15bd` after CI |
 
 All tests use synthetic data. No credentials, real participant data, live STRAVA_SYNC delivery, or legacy repository writes were used.
 
@@ -47,5 +47,15 @@ The following are not claimed as full Sprint 10.1 completion: dedicated Quest Pr
 
 - Participant: `https://lab-ora.web.id/login`
 - Admin Center: `https://lab-ora.web.id/admin/`
+
+Deployment verification: participant page, Admin Center, `/api/v1/health`, and
+`/api/v1/ready` returned HTTP 200. PostgreSQL schema readiness returned
+`ready`; migration `0003_admin_account_lifecycle` was applied after the normal
+remote backup (`ora-dev-20261223T061722Z.dump`). `ora-next-g-backend`, `nginx`,
+`postgresql@17-main`, `certbot.timer`, and `ora-next-g-backup.timer` were active.
+The deployed bundle contains the new Guild Management and `DD/MM/YYYY` strings;
+the PWA service worker cache is versioned as `ora-shell-48c38c8e3bf2`. The
+original `/local-ora-assets/app.png`, mascot, guild, quest, run, and profile
+icons returned `200 image/png`. STRAVA_SYNC delivery remains disabled.
 
 Ponytail FULL was applied with affected-callers inspection, focused tests, formatting/lint, build, and secret-safe staged-file review planned before commit. Skipped checks are limited to the remaining modules above and physical-device UAT; those are the residual risks.
