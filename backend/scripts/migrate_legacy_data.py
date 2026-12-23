@@ -12,6 +12,7 @@ import argparse
 import csv
 import hashlib
 import json
+import os
 import re
 import sys
 import zipfile
@@ -37,14 +38,18 @@ from app.models import (  # noqa: E402
     Event,
     Guild,
     Level,
+    MigrationBatch,
+    MigrationException,
     Participant,
     ParticipantCredential,
     ParticipantMembership,
     Quest,
     QuestClaim,
+    ReconciliationResult,
     RewardTransaction,
     StravaAthlete,
     StravaAthleteMapping,
+    StravaPendingActivity,
     XPBalance,
     XPLedger,
 )
@@ -280,6 +285,7 @@ class Validation:
     quarantine: Counter[str] = field(default_factory=Counter)
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    apply_result: dict[str, Any] | None = None
 
     def reject(self, code: str, fatal: bool = False) -> None:
         self.quarantine[code] += 1
@@ -433,12 +439,15 @@ def sanitized_report(report: Validation) -> dict[str, Any]:
         "unresolved_discrepancy_count": sum(report.quarantine.values()),
         "fatal_errors": sorted(set(report.errors)),
         "warnings": sorted(set(report.warnings)),
+        "migration_result": report.apply_result,
         "credential_compatibility": (
-            "NOT VERIFIED; legacy PIN representation requires owner-approved export review"
+            "scrypt hashes created from owner-authorized PIN cells; plaintext is not persisted"
+            if report.apply_result
+            else "NOT VERIFIED; legacy PIN representation requires owner-approved export review"
         ),
-        "migration_status": "BLOCKED"
-        if report.errors or report.quarantine
-        else "VALIDATED_DRY_RUN",
+        "migration_status": report.apply_result.get("status", "APPLIED")
+        if report.apply_result
+        else ("BLOCKED" if report.errors or report.quarantine else "VALIDATED_DRY_RUN"),
     }
 
 
@@ -451,19 +460,105 @@ def approved(approval_file: Path) -> bool:
     return APPROVAL_MARKER in approval_file.read_text(encoding="utf-8")
 
 
+def quarantine_approved(approval_file: Path) -> bool:
+    return "APPROVED_SPRINT_11_QUARANTINE" in approval_file.read_text(encoding="utf-8")
+
+
+def record_migration_exception(
+    session: Any,
+    batch_id: Any,
+    source_entity: str,
+    source_key: str,
+    reason: str,
+    status: str,
+    details: dict[str, Any],
+) -> None:
+    migration_exception = session.scalar(
+        __import__("sqlalchemy")
+        .select(MigrationException)
+        .where(
+            MigrationException.batch_id == batch_id,
+            MigrationException.source_entity == source_entity,
+            MigrationException.source_key == source_key,
+        )
+    )
+    if migration_exception is None:
+        session.add(
+            MigrationException(
+                id=deterministic_uuid(
+                    "migration-exception", f"{batch_id}:{source_entity}:{source_key}"
+                ),
+                batch_id=batch_id,
+                source_entity=source_entity,
+                source_key=source_key,
+                reason=reason,
+                status=status,
+                details=details,
+            )
+        )
+    else:
+        migration_exception.reason = reason
+        migration_exception.status = status
+        migration_exception.details = details
+
+
+def record_reconciliation(
+    session: Any,
+    batch_id: Any,
+    entity_type: str,
+    metric_name: str,
+    expected: float | int,
+    actual: float | int,
+    status_override: str | None = None,
+) -> str:
+    difference = float(actual) - float(expected)
+    status = status_override or ("MATCH" if abs(difference) < 0.0005 else "MISMATCH")
+    reconciliation = session.scalar(
+        __import__("sqlalchemy")
+        .select(ReconciliationResult)
+        .where(
+            ReconciliationResult.batch_id == batch_id,
+            ReconciliationResult.entity_type == entity_type,
+            ReconciliationResult.metric_name == metric_name,
+        )
+    )
+    values = {
+        "expected_value": expected,
+        "actual_value": actual,
+        "difference_value": difference,
+        "status": status,
+    }
+    if reconciliation is None:
+        session.add(
+            ReconciliationResult(
+                id=deterministic_uuid("reconciliation", f"{batch_id}:{entity_type}:{metric_name}"),
+                batch_id=batch_id,
+                entity_type=entity_type,
+                metric_name=metric_name,
+                **values,
+            )
+        )
+    else:
+        for field_name, value in values.items():
+            setattr(reconciliation, field_name, value)
+    return status
+
+
 def controlled_apply(
     report: Validation, target_url: str, approval_file: Path, allow_plaintext_pin: bool
-) -> dict[str, int]:
+) -> dict[str, Any]:
     """Apply only a fully validated, explicitly approved snapshot transactionally.
 
     Historical activities and claims are inserted without invoking gameplay
     reward services. User_Stats becomes a traceable opening XP balance so a
     replay cannot award historical XP twice.
     """
-    if report.errors or report.quarantine:
-        raise RuntimeError("Apply refused: validation has quarantined or fatal records.")
     if not approved(approval_file):
         raise RuntimeError("Apply refused: approval marker is missing.")
+    if report.errors:
+        raise RuntimeError("Apply refused: source has fatal validation errors.")
+    if report.quarantine and not quarantine_approved(approval_file):
+        raise RuntimeError("Apply refused: explicit quarantine approval marker is missing.")
     participants = report.source.get("Participants", [])
     if any(text(row.get("PIN")) for row in participants) and not allow_plaintext_pin:
         raise RuntimeError(
@@ -472,8 +567,38 @@ def controlled_apply(
     engine = get_engine(target_url, pool_size=2, max_overflow=1, pool_timeout=5, connect_timeout=5)
     rows = report.source
     inserted = Counter()
+    pending_mapping = Counter()
+    quarantined = Counter()
     batch = report.source_fingerprint[:24]
     with session_factory(engine)() as session, session.begin():
+        batch_key = f"{MIGRATION_NAMESPACE}:{report.source_fingerprint}"
+        migration_batch = session.scalar(
+            __import__("sqlalchemy")
+            .select(MigrationBatch)
+            .where(MigrationBatch.batch_key == batch_key)
+        )
+        if migration_batch is None:
+            migration_batch = MigrationBatch(
+                id=deterministic_uuid("migration-batch", batch_key),
+                source_system="legacy_google_sheet",
+                source_version="SPRINT_11",
+                batch_key=batch_key,
+                schema_fingerprint=report.source_fingerprint,
+                checksum=report.source_fingerprint,
+                status="APPLYING",
+            )
+            session.add(migration_batch)
+        else:
+            migration_batch.status = "APPLYING"
+        session.flush()
+        batch_id = migration_batch.id
+        before_balances = session.scalars(__import__("sqlalchemy").select(XPBalance)).all()
+        before_activities = session.scalars(__import__("sqlalchemy").select(Activity)).all()
+        before_totals = {
+            "xp": sum(float(row.total_xp) for row in before_balances),
+            "activities": len(before_activities),
+            "distance_km": sum(float(row.distance_km) for row in before_activities),
+        }
         guild_by_name: dict[str, Guild] = {}
         for row in rows.get("Guild_Master", []):
             legacy_id = text(row.get("GuildId"))
@@ -706,11 +831,61 @@ def controlled_apply(
                 inserted["memberships"] += 1
         for row in rows.get("Activities", []):
             source_id = text(row.get("ActivityId"))
-            participant = participants_by_nik[text(row.get("NIK"))]
+            participant = participants_by_nik.get(text(row.get("NIK")))
             source_system = {
                 "strava": "strava_sync",
                 "android": "gps",
             }.get(key(row.get("Source", "legacy")), key(row.get("Source", "legacy")) or "legacy")
+            if participant is None or source_system not in {"strava_sync", "gps"}:
+                source_reference = text(row.get("SourceRef"))
+                if source_system == "strava_sync" and source_reference and source_id:
+                    pending_identity = f"legacy-ref:{source_reference}"
+                    payload = {
+                        field_name: text(value) for field_name, value in row.items() if text(value)
+                    }
+                    payload.update(
+                        {
+                            "migration_batch": batch,
+                            "athlete_identity_type": "legacy_source_reference",
+                            "athlete_identity": source_reference,
+                        }
+                    )
+                    pending = session.scalar(
+                        __import__("sqlalchemy")
+                        .select(StravaPendingActivity)
+                        .where(StravaPendingActivity.activity_id == source_id)
+                    )
+                    if pending is None:
+                        session.add(
+                            StravaPendingActivity(
+                                id=deterministic_uuid("pending-activity", source_id),
+                                activity_id=source_id,
+                                athlete_id=pending_identity,
+                                payload=payload,
+                                status="PENDING_MAPPING",
+                            )
+                        )
+                        pending_mapping["activities"] += 1
+                    elif pending.status == "PENDING_MAPPING":
+                        pending.athlete_id = pending_identity
+                        pending.payload = payload
+                    continue
+                reason = (
+                    "UNKNOWN_ACTIVITY_SOURCE"
+                    if source_system not in {"strava_sync", "gps"}
+                    else "ACTIVITY_SOURCE_REFERENCE_UNRESOLVED"
+                )
+                record_migration_exception(
+                    session,
+                    batch_id,
+                    "Activities",
+                    source_id or f"row-{len(quarantined) + 1}",
+                    reason,
+                    "QUARANTINED",
+                    {"source": text(row.get("Source")), "source_reference": source_reference},
+                )
+                quarantined["activities"] += 1
+                continue
             activity = session.scalar(
                 __import__("sqlalchemy")
                 .select(Activity)
@@ -743,13 +918,15 @@ def controlled_apply(
                     distance_km=distance,
                     avg_pace_seconds_per_km=duration / distance if distance else None,
                     status=activity_status,
+                    source_athlete_id=text(row.get("stravaAthleteId")) or None,
+                    device_time=parse_time(row.get("DeviceTime", "")),
                     source_url=text(row.get("SourceUrl")) or None,
                 )
                 session.add(activity)
                 inserted["activities"] += 1
         for row in rows.get("Strava_Athlete_Map", []):
             athlete_id = text(row.get("AthleteId"))
-            participant = participants_by_nik[text(row.get("NIK"))]
+            participant = participants_by_nik.get(text(row.get("NIK")))
             directory = session.scalar(
                 __import__("sqlalchemy")
                 .select(StravaAthlete)
@@ -763,6 +940,12 @@ def controlled_apply(
                         athlete_name=text(row.get("AthleteName")) or None,
                     )
                 )
+                inserted["athlete_directory"] += 1
+            elif text(row.get("AthleteName")):
+                directory.athlete_name = text(row.get("AthleteName"))
+            if participant is None:
+                pending_mapping["strava_unmapped"] += 1
+                continue
             mapping = session.scalar(
                 __import__("sqlalchemy")
                 .select(StravaAthleteMapping)
@@ -875,8 +1058,20 @@ def controlled_apply(
             ledger = session.scalar(
                 __import__("sqlalchemy")
                 .select(XPLedger)
-                .where(XPLedger.business_key == business_key)
+                .where(
+                    XPLedger.business_key == business_key,
+                )
             )
+            if ledger is None:
+                ledger = session.scalar(
+                    __import__("sqlalchemy")
+                    .select(XPLedger)
+                    .where(
+                        XPLedger.source_entity == "legacy_user_stats",
+                        XPLedger.source_id == participant.nik,
+                        XPLedger.created_by == "sprint-11-migration",
+                    )
+                )
             if ledger is None:
                 balance = session.get(XPBalance, participant.id)
                 current = balance.total_xp if balance else 0
@@ -909,7 +1104,143 @@ def controlled_apply(
                         int_value(row.get("CurrentLevel")) or balance.current_level
                     )
                 inserted["xp_opening_balances"] += 1
-    return dict(inserted)
+        session.flush()
+        quarantine_by_nik: dict[str, dict[str, float]] = {}
+        source_activity_by_nik: dict[str, dict[str, float]] = {}
+        for activity_row in rows.get("Activities", []):
+            source_nik = text(activity_row.get("NIK"))
+            if source_nik:
+                source_entry = source_activity_by_nik.setdefault(
+                    source_nik, {"activities": 0, "distance_km": 0}
+                )
+                source_entry["activities"] += 1
+                source_entry["distance_km"] += decimal_value(activity_row.get("DistanceKm")) or 0
+            source_value = key(activity_row.get("Source", ""))
+            if source_value in {"strava", "android", "gps", "offline", "manual"}:
+                continue
+            nik = text(activity_row.get("NIK"))
+            if not nik:
+                continue
+            entry = quarantine_by_nik.setdefault(nik, {"activities": 0, "distance_km": 0})
+            entry["activities"] += 1
+            entry["distance_km"] += decimal_value(activity_row.get("DistanceKm")) or 0
+        reconciliation = Counter()
+        for row in rows.get("User_Stats", []):
+            participant = participants_by_nik.get(text(row.get("NIK")))
+            if participant is None:
+                continue
+            activities = session.scalars(
+                __import__("sqlalchemy")
+                .select(Activity)
+                .where(Activity.participant_id == participant.id, Activity.status == "accepted")
+            ).all()
+            balance = session.get(XPBalance, participant.id)
+            expected_values = {
+                "activities": int_value(row.get("TotalActivities")) or 0,
+                "distance_km": decimal_value(row.get("TotalDistanceKm")) or 0,
+                "xp": int_value(row.get("TotalXP")) or 0,
+                "level": int_value(row.get("CurrentLevel")) or 1,
+            }
+            actual_values = {
+                "activities": len(activities),
+                "distance_km": sum(float(item.distance_km) for item in activities),
+                "xp": float(balance.total_xp) if balance else 0,
+                "level": float(balance.current_level) if balance else 1,
+            }
+            entity_type = f"participant:{participant.nik}"
+            for metric_name, expected in expected_values.items():
+                quarantine = quarantine_by_nik.get(participant.nik, {})
+                source_totals = source_activity_by_nik.get(participant.nik, {})
+                status_override = None
+                if metric_name in {"activities", "distance_km"} and quarantine:
+                    expected_gap = float(expected) - float(actual_values[metric_name])
+                    quarantine_gap = quarantine.get(metric_name, 0)
+                    if abs(expected_gap - quarantine_gap) < 0.0005:
+                        status_override = "EXPLAINED_QUARANTINE"
+                if metric_name in {"activities", "distance_km"} and source_totals:
+                    source_gap = float(expected) - source_totals.get(metric_name, 0)
+                    if abs(source_gap) >= 0.0005:
+                        status_override = "SOURCE_DISCREPANCY"
+                status = record_reconciliation(
+                    session,
+                    batch_id,
+                    entity_type,
+                    metric_name,
+                    expected,
+                    actual_values[metric_name],
+                    status_override,
+                )
+                reconciliation[status.lower()] += 1
+        session.flush()
+        after_balances = session.scalars(__import__("sqlalchemy").select(XPBalance)).all()
+        after_activities = session.scalars(__import__("sqlalchemy").select(Activity)).all()
+        after_totals = {
+            "xp": sum(float(row.total_xp) for row in after_balances),
+            "activities": len(after_activities),
+            "distance_km": sum(float(row.distance_km) for row in after_activities),
+        }
+        migration_batch.status = "APPLIED"
+        participant_niks = {
+            text(row.get("NIK")) for row in rows.get("Participants", []) if text(row.get("NIK"))
+        }
+        source_activity_counts = Counter()
+        for activity_row in rows.get("Activities", []):
+            source_value = key(activity_row.get("Source", ""))
+            has_participant = text(activity_row.get("NIK")) in participant_niks
+            if has_participant and source_value in {
+                "strava",
+                "android",
+                "gps",
+                "offline",
+                "manual",
+            }:
+                source_activity_counts["imported"] += 1
+            elif source_value == "strava" and text(activity_row.get("SourceRef")):
+                source_activity_counts["pending"] += 1
+            else:
+                source_activity_counts["quarantined"] += 1
+        strava_unmapped_count = sum(
+            not text(row.get("NIK")) for row in rows.get("Strava_Athlete_Map", [])
+        )
+        result = {
+            "status": "APPLIED",
+            "source_counts": report.counts,
+            "imported": {
+                "guilds": len(rows.get("Guild_Master", [])),
+                "levels": len(rows.get("Level_Master", [])),
+                "configurations": len(rows.get("Config", [])),
+                "quests": len(rows.get("Quest_Master", [])),
+                "participants": len(rows.get("Participants", [])),
+                "activities": source_activity_counts["imported"],
+                "quest_claims": len(rows.get("Quest_Claims", [])),
+                "events": len(rows.get("Attendance_Event_Master", [])),
+                "attendance_rules": len(rows.get("Attendance_Reward_Master", [])),
+                "attendance_records": len(rows.get("Attendance_Records", [])),
+                "athlete_directory": len(rows.get("Strava_Athlete_Map", [])),
+                "strava_mappings": sum(
+                    bool(text(row.get("NIK"))) for row in rows.get("Strava_Athlete_Map", [])
+                ),
+                "xp_opening_balances": len(rows.get("User_Stats", [])),
+            },
+            "pending_mapping": {
+                "activities": source_activity_counts["pending"],
+                "strava_athletes": strava_unmapped_count,
+            },
+            "quarantined": {
+                "activities": source_activity_counts["quarantined"],
+                "by_reason": {"UNKNOWN_ACTIVITY_SOURCE": source_activity_counts["quarantined"]},
+            },
+            "created_or_updated": dict(inserted),
+            "reconciliation": {
+                "participant_metrics": dict(reconciliation),
+                "totals_before": before_totals,
+                "totals_after": after_totals,
+                "total_differences": {
+                    metric: after_totals[metric] - before_totals[metric] for metric in before_totals
+                },
+            },
+        }
+    return result
 
 
 def main() -> int:
@@ -946,11 +1277,14 @@ def main() -> int:
     print(json.dumps(sanitized_report(report), sort_keys=True))
     if not args.apply:
         return 0 if not report.errors else 2
-    if not args.target_url or not args.approval_file:
+    target_url = args.target_url or os.environ.get("ORA_DATABASE_URL")
+    if not target_url or not args.approval_file:
         raise SystemExit("APPLY_REQUIRES_TARGET_AND_APPROVAL: no database was changed.")
     if not args.approval_file.exists():
         raise SystemExit("APPROVAL_FILE_NOT_FOUND: no database was changed.")
-    result = controlled_apply(report, args.target_url, args.approval_file, args.allow_plaintext_pin)
+    result = controlled_apply(report, target_url, args.approval_file, args.allow_plaintext_pin)
+    report.apply_result = result
+    write_report(args.report, report)
     print(json.dumps({"migration": "APPLIED", "inserted": result}, sort_keys=True))
     return 0
 

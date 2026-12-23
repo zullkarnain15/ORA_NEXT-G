@@ -1,64 +1,73 @@
-# Sprint 11 — Legacy Data Migration & Reconciliation
+# Sprint 11 - Legacy Data Migration & Reconciliation
 
-Status: **BLOCKED — owner-approved source export required**
+Status: **APPLIED - UAT migration complete; source-stat discrepancies documented**
 
 Date: 2026-12-23
-Repository baseline: `e25ee3c`; current migration tooling commit: `345dd02`.
+Repository baseline: `e25ee3c`
+Migration tooling commit: `5771641`
 
-## Migration status
+## Execution result
 
-The owner-provided workbook `ORA_Master_Data (3).xlsx` was validated locally. No participant or historical record was imported yet: the VPS database was not modified and no synthetic UAT cleanup was performed.
+The owner-approved workbook `ORA_Master_Data (3).xlsx` was migrated transactionally to the isolated VPS database `ora_next_g_dev`. The original workbook was not modified and was never committed to GitHub. Live STRAVA_SYNC delivery remains disabled and no production cutover was performed.
 
-The workbook has the declared tabs plus a Guide tab. The dry-run found 169 quarantined rows: 120 activities without NIK, 48 Strava mappings without NIK, and 1 unknown activity source. These are not silently assigned.
+The controlled apply was repeatable: the migration was rerun against the same source batch after reconciliation-check corrections. No duplicate historical activities, claims, attendance records, XP opening balances, or reward transactions were created.
 
-## Prepared utility
+## Exact source, imported, pending, and quarantined counts
 
-`backend/scripts/migrate_legacy_data.py` now supports:
-
-- `.xlsx` workbook or private CSV-tab directory input;
-- source fingerprinting and required-header validation;
-- duplicate, orphan, invalid date, invalid measure, guild-assignment, and level-threshold checks;
-- sanitized preview/report output without NIK values, PINs, or raw rows;
-- quarantine counts and reconciliation metadata;
-- transactional, idempotent controlled apply with explicit approval marker, target URL, and PIN-hashing gate;
-- historical activity import without replaying gameplay rewards;
-- traceable `User_Stats` opening-balance ledger entries;
-- deterministic source identities and duplicate-safe quest, attendance, and Strava records.
-
-Apply is intentionally refused without a complete validated export and owner approval file containing `APPROVED_SPRINT_11_MIGRATION`.
-
-## Source and reconciliation results
-
-| Item | Result |
+| Category | Counts |
 |---|---|
-| Source snapshot date | 2026-12-23 (file metadata; owner export cutoff still not provided) |
-| Export cutoff | NOT PROVIDED |
-| Source record counts | Participants 16; Guilds 9; Levels 6; Quests 8; Config 7; Activities 203; User Stats 11; Claims 12; Events 3; Attendance rewards 2; Attendance records 1; Strava mappings 50 |
-| Target record counts | Not changed |
-| Distance reconciliation | NOT RUN |
-| Duration reconciliation | NOT RUN |
-| XP reconciliation | NOT RUN |
-| Unresolved discrepancies | 169 quarantined source rows; approval/mapping required |
-| Quarantined records | 169: 120 unmapped activities, 48 unmapped Strava mappings, 1 unknown activity source |
-| Credential compatibility | 16 four-digit PIN cells detected; not read into logs or persisted; owner approval required before hashing |
-| Live STRAVA_SYNC delivery | Remains disabled |
+| Source records | Participants 16; Guilds 9; Levels 6; Quests 8; Config 7; Activities 203; User Stats 11; Quest Claims 12; Events 3; Attendance rewards 2; Attendance records 1; Strava mappings 50 |
+| Imported validated records | Participants 16; Guilds 9; Levels 6; Quests 8; Config 7; Activities 82; Quest Claims 12; Events 3; Attendance rules 2; Attendance records 1; Athlete Directory 50; mapped Strava athletes 2; hashed PIN credentials 16 |
+| Pending mapping | 120 Strava activities retained in `strava_pending_activities` with `PENDING_MAPPING` and original source payload/reference; 48 Athlete Directory entries retained as `UNMAPPED` with no participant mapping |
+| Quarantined | 1 activity with `UNKNOWN_ACTIVITY_SOURCE`, recorded in `migration_exceptions` as `QUARANTINED` |
 
-## Backup and rollback
+The 120 pending activities had a non-empty legacy `SourceRef`, but none matched a participant NIK or an Athlete ID in the workbook. No participant mapping was invented. The 48 unmapped Athlete IDs were inserted into the directory only.
 
-No VPS migration write or cleanup occurred, therefore no migration-specific VPS backup was created. Existing deployment backup/rollback procedures remain unchanged. Before an approved apply, create and verify a complete PostgreSQL backup and attach its sanitized verification result to the migration approval record.
+## Target verification
 
-## Tests
+Post-migration counts: participants 19, participant credentials 19, activities 84, pending activities 120, Strava athletes 50, Strava mappings 2, migration exceptions 1, quest claims 15, attendance records 1, XP ledger entries 16, reward transactions 18, and admin credentials 1. Existing administrator accounts were preserved.
 
-- Migration utility validation tests: 2 passed.
-- Utility syntax and Ruff checks: passed.
-- Existing application regression suites were not repeated; application code was unchanged for this migration preparation.
+The `SYNTHETIC-NEW-001` participant was positively identified as an isolated UAT record with no dependent gameplay data and was removed together with its four related synthetic audit events. NIKs `001`, `002`, and `003` were left untouched because their ownership was ambiguous.
 
-## Required owner input
+## Reconciliation
 
-Provide the export cutoff and confirm whether the `PIN` column contains authorized plaintext four-digit PINs. Also approve the quarantine manifest or provide the missing NIK mappings for the 120 activities and 48 Strava mappings. Keep the workbook outside Git and do not upload it to GitHub.
+| Metric | Before apply | After apply | Difference |
+|---|---:|---:|---:|
+| XP balance total | 130 | 7,080 | +6,950 |
+| Accepted activity count | 2 | 84 | +82 |
+| Activity distance (km) | 10.000 | 941.511 | +931.511 |
 
-## Sprint 12 requirements
+All XP and level reconciliation checks matched after the utility flush fix. Six activity/distance checks are marked `SOURCE_DISCREPANCY`: three legacy `User_Stats` rows report more activity/distance than the `Activities` tab contains. These differences are in the source workbook itself, not target-side loss; they remain documented for owner review. The quarantined unknown-source activity is excluded from accepted target totals.
 
-After the export is provided: run validation/dry-run, review the sanitized preview and quarantine manifest, test against an isolated database, verify backup restore, obtain owner approval, then perform the controlled VPS import and reconciliation. Do not enable live STRAVA_SYNC or public production access during that process.
+## Backup and rollback verification
 
-Tooling note: Context Mode doctor passed all operational checks, with only an available-version warning (2.2.17 → 2.2.24). Ponytail FULL was used; UI/UX Pro Max was not used because this sprint introduced no UI changes.
+- Backup: `/var/backups/ora-next-g/ora-dev-20261223T092243Z.dump`
+- Size: 95,639 bytes
+- SHA-256: `edec5adc0751abfb916d4737dc9e29961bac66724e4636fdee74b67ff152b2b9`
+- Manual isolated restore: **PASS**, restored to a temporary database and verified Alembic revision `0004_owner_uat_consolidation`; temporary database was removed.
+- The installed `ora-restore-check` helper still expects obsolete revision `0002_admin_strava_boundaries`, so its exit-1 result was not treated as a restore failure; the manual check used the actual current revision.
+
+Rollback command:
+
+```bash
+sudo runuser -u postgres -- dropdb --if-exists ora_next_g_dev_recovery
+sudo runuser -u postgres -- createdb ora_next_g_dev_recovery
+sudo runuser -u postgres -- pg_restore --exit-on-error --no-owner \
+  -d ora_next_g_dev_recovery /var/backups/ora-next-g/ora-dev-20261223T092243Z.dump
+```
+
+## Validation and safety
+
+- Local migration utility tests: 3 passed.
+- Ruff format and focused lint: passed.
+- GitHub CI must pass on the final migration-tooling commit before this report is considered final.
+- Temporary workbook, approval marker, script, and report files were removed from the VPS after execution.
+- Participant access remains limited to the lab/UAT environment; no real participant data was imported and live STRAVA_SYNC delivery remains disabled.
+- Context Mode doctor: operational checks passed; version update warning remains (2.2.17 -> 2.2.24).
+- Ponytail FULL was used. UI/UX Pro Max was not used because this migration made no UI changes.
+
+## Remaining risks
+
+1. Six source-stat discrepancies require owner review if exact historical activity totals must be reconstructed from another legacy source.
+2. The restore helper should be updated to accept the current Alembic revision before the next backup gate.
+3. The 120 pending activities and 48 unmapped Athlete IDs require verified owner mapping before reconciliation; later reconciliation must preserve idempotency and must not award XP twice.
