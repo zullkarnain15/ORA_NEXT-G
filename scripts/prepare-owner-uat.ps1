@@ -30,6 +30,34 @@ function Invoke-Api {
   return Invoke-RestMethod @params
 }
 
+function ConvertTo-Utf8Base64([string]$Value) {
+  $encoding = New-Object System.Text.UTF8Encoding($false)
+  return [Convert]::ToBase64String($encoding.GetBytes($Value))
+}
+
+function Invoke-SshWithUtf8Stdin([string]$Arguments, [string]$Text) {
+  $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+  $startInfo.FileName = (Get-Command ssh.exe -ErrorAction Stop).Source
+  $startInfo.Arguments = $Arguments
+  $startInfo.UseShellExecute = $false
+  $startInfo.CreateNoWindow = $true
+  $startInfo.RedirectStandardInput = $true
+  $startInfo.RedirectStandardOutput = $true
+  $startInfo.RedirectStandardError = $true
+  $process = New-Object System.Diagnostics.Process
+  $process.StartInfo = $startInfo
+  [void]$process.Start()
+  $encoding = New-Object System.Text.UTF8Encoding($false)
+  $bytes = $encoding.GetBytes($Text.Replace("`r`n", "`n").Replace("`r", "`n"))
+  $process.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
+  $process.StandardInput.Close()
+  $stdout = $process.StandardOutput.ReadToEnd()
+  $null = $process.StandardError.ReadToEnd()
+  $process.WaitForExit()
+  if ($process.ExitCode -ne 0) { throw 'SSH operation failed.' }
+  return $stdout
+}
+
 $ownerUsername = Read-Host 'Owner SUPER_ADMIN username'
 $ownerPassword = Read-SecretText 'Owner SUPER_ADMIN password'
 $participantNik = Read-Host 'Synthetic participant NIK (UAT only)'
@@ -37,17 +65,52 @@ $participantPin = Read-SecretText 'Synthetic participant PIN (UAT only)'
 $participantNickname = Read-Host 'Synthetic participant nickname (1-8 alphanumeric)'
 
 try {
-  $remoteEnv = "ORA_ADMIN_USERNAME=$ownerUsername`nORA_ADMIN_PASSWORD=$ownerPassword`nORA_ADMIN_ROLE=SUPER_ADMIN`n"
-  $remoteEnv | & ssh -o BatchMode=yes $SshAlias "sudo -n tee /run/ora-owner-uat.env" *> $null
-  if ($LASTEXITCODE -ne 0) { throw 'Owner bootstrap secret transfer failed.' }
-  $bootstrapCommand = "sudo -n bash -c 'set -a; source /etc/ora-next-g/backend.env; source /run/ora-owner-uat.env; set +a; /srv/ora-next-g/venv/bin/python /srv/ora-next-g/current/backend/scripts/bootstrap_admin.py >/dev/null; code=`$?; rm -f /run/ora-owner-uat.env; exit `$code'"
-  & ssh -o BatchMode=yes $SshAlias $bootstrapCommand *> $null
-  if ($LASTEXITCODE -ne 0) { throw 'Owner account bootstrap failed.' }
-
   $ownerSession = New-Object Microsoft.PowerShell.Commands.WebRequestSession
-  $ownerLogin = Invoke-Api 'POST' '/api/v1/admin/auth/login' $ownerSession @{
-    username = $ownerUsername
-    password = $ownerPassword
+  $bootstrapNeeded = $true
+  try {
+    $ownerLogin = Invoke-Api 'POST' '/api/v1/admin/auth/login' $ownerSession @{
+      username = $ownerUsername
+      password = $ownerPassword
+    }
+    $bootstrapNeeded = $ownerLogin.data.role -ne 'SUPER_ADMIN'
+  } catch { $bootstrapNeeded = $true }
+
+  if ($bootstrapNeeded) {
+    $remoteNonce = [Guid]::NewGuid().ToString('N')
+    $remoteFile = "/run/ora-owner-uat-$remoteNonce.env"
+    $remoteTemp = "$remoteFile.tmp"
+    $remoteEnv = "ORA_ADMIN_USERNAME_B64=$(ConvertTo-Utf8Base64 $ownerUsername)`nORA_ADMIN_PASSWORD_B64=$(ConvertTo-Utf8Base64 $ownerPassword)`nORA_ADMIN_ROLE=SUPER_ADMIN`n"
+    & ssh -o BatchMode=yes $SshAlias "sudo -n install -o root -g root -m 600 /dev/null $remoteTemp" *> $null
+    if ($LASTEXITCODE -ne 0) { throw 'Owner bootstrap secret staging failed.' }
+    Invoke-SshWithUtf8Stdin "-o BatchMode=yes $SshAlias sudo -n tee $remoteTemp" $remoteEnv | Out-Null
+    & ssh -o BatchMode=yes $SshAlias "sudo -n mv -f $remoteTemp $remoteFile" *> $null
+    if ($LASTEXITCODE -ne 0) { throw 'Owner bootstrap secret staging failed.' }
+
+    $remoteScript = @'
+set -eu
+file=__REMOTE_FILE__
+trap 'rm -f "$file"' EXIT
+test "$(stat -c '%a' "$file")" = 600
+username_b64=$(sed -n 's/^ORA_ADMIN_USERNAME_B64=//p' "$file")
+password_b64=$(sed -n 's/^ORA_ADMIN_PASSWORD_B64=//p' "$file")
+username=$(printf '%s' "$username_b64" | base64 --decode)
+password=$(printf '%s' "$password_b64" | base64 --decode)
+set -a
+. /etc/ora-next-g/backend.env
+set +a
+cd /srv/ora-next-g/current/backend
+export PYTHONPATH=/srv/ora-next-g/current/backend
+runuser -u ora-next-g --preserve-environment -- env ORA_ADMIN_USERNAME="$username" ORA_ADMIN_PASSWORD="$password" ORA_ADMIN_ROLE=SUPER_ADMIN /srv/ora-next-g/venv/bin/python /srv/ora-next-g/current/backend/scripts/bootstrap_admin.py >/dev/null
+unset username password username_b64 password_b64
+'@.Replace('__REMOTE_FILE__', $remoteFile)
+    $remoteScriptB64 = ConvertTo-Utf8Base64 $remoteScript
+    & ssh -o BatchMode=yes $SshAlias "echo $remoteScriptB64 | base64 --decode | sudo -n bash" *> $null
+    if ($LASTEXITCODE -ne 0) { throw 'Owner account bootstrap failed.' }
+    $ownerSession = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+    $ownerLogin = Invoke-Api 'POST' '/api/v1/admin/auth/login' $ownerSession @{
+      username = $ownerUsername
+      password = $ownerPassword
+    }
   }
   if ($ownerLogin.data.role -ne 'SUPER_ADMIN') { throw 'Admin login did not return SUPER_ADMIN.' }
   $null = Invoke-Api 'GET' '/api/v1/admin/dashboard' $ownerSession
@@ -135,7 +198,13 @@ try {
   Write-Output 'Live STRAVA_SYNC delivery remains disabled.'
 }
 finally {
+  if ($remoteFile) { & ssh -o BatchMode=yes $SshAlias "sudo -n rm -f $remoteFile $remoteTemp" *> $null }
   $remoteEnv = $null
+  $remoteScript = $null
+  $remoteScriptB64 = $null
+  $remoteFile = $null
+  $remoteTemp = $null
+  $remoteNonce = $null
   $ownerUsername = $null
   $ownerPassword = $null
   $participantPin = $null
