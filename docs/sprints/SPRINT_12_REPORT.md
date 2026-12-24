@@ -264,6 +264,44 @@ Final verification and UAT results:
 - Automatic scheduler remains disabled (`enabled=false`). Owner approval is
   still required before cutover.
 
+## Strava Sync Progress Monitor UAT — 2026-12-24
+
+The Admin Center Sync Control now monitors the existing STRAVA_SYNC job rather
+than treating the initial request as the whole operation. It displays observed
+job stages, an indeterminate animated bar while work size is unknown, elapsed
+time, start time, lookback days, live counters when STRAVA_SYNC has persisted a
+partial summary, terminal completion metrics, and actionable
+`RUNNING`/`COMPLETED`/`FAILED`/`LOGIN REQUIRED`/`RECOVERING SESSION` states.
+No stage fraction or completion estimate is fabricated.
+
+- Active job IDs persist in browser storage and resume polling after an Admin
+  Center refresh. Polling uses the new ORA server-side proxy to the existing
+  `/scrape/status/{job_id}` and `/scrape/result/{job_id}` endpoints, stops at a
+  terminal state, prevents a second Sync Now request, and refreshes Athlete
+  Directory and Activity History after completion.
+- STRAVA_SYNC status now exposes only its stored summary and ORA outcome fields
+  during an active job; activity payloads remain excluded from the status
+  response. The deployed status endpoint returned a real `COMPLETED` job with
+  the expected summary keys.
+- ORA commit `7110c4ba221d` is deployed at
+  `/srv/ora-next-g/releases/7110c4ba221d`; STRAVA_SYNC commit `3306519d5b3d`
+  is installed in `/srv/strava-sync/current`. Both services are active and
+  ORA health returned HTTP 200.
+- The persistent Strava session remained `CONNECTED`/`active`, the configured
+  club feed remained
+  `https://www.strava.com/clubs/1267772/recent_activity`, and scheduler
+  settings remained `enabled=false`. PostgreSQL, the SQLite database, and the
+  authenticated Chromium profile were not recreated, cleared, or migrated.
+- Validation: frontend typecheck, lint, production build, and 7 unit tests
+  passed; STRAVA_SYNC API tests passed (6); ORA backend system tests passed
+  (10). PostgreSQL integration tests were not run because no disposable test
+  database URL was configured.
+- A temporary Windows-to-VPS staging transfer initially stripped Python line
+  endings and caused a transient STRAVA_SYNC restart loop. The pre-deploy file
+  was restored, the committed file was retransferred with preserved UTF-8
+  newlines, syntax-checked, and the service recovered. No browser session,
+  SQLite data, PostgreSQL data, or scheduler setting was affected.
+
 ## Tooling and audit record
 
 - CodeGraph was used before repository text search to trace the Admin Center,
