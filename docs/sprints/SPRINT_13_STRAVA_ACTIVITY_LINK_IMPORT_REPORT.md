@@ -36,6 +36,9 @@ existing authenticated browser session.
 - The live replay reached the mapping guard and remained in recovery as
   `FAILED` because Athlete ID `141522935` has no active ORA mapping. No
   participant identity was guessed and no activity/XP row was created.
+- The recovery replay now records Athlete Directory `141522935` (`Zulkarnain
+  Shiddiq`) as unmapped and Activity History entry `20958632032` as
+  `PENDING_MAPPING`, preserving the extracted payload for remapping.
 - Added secure Strava URL validation for direct and `strava.app.link` links.
 - Changed the participant action to submit the link immediately. ORA persists
   the link as `QUEUED` without opening the browser during the user request.
