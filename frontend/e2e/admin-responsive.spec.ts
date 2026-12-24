@@ -18,6 +18,7 @@ const session = {
     'xp.adjust',
     'activities.read',
     'activities.write',
+    'config.write',
   ],
   must_change_password: false,
 };

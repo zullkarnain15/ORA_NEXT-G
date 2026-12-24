@@ -649,6 +649,116 @@ def test_admin_roles_enforce_write_permissions(client, engine):
     )
 
 
+def test_run_feature_flags_enforce_participant_access_and_admin_rbac(client, engine):
+    suffix = uuid4().hex
+    owner_username = f"run-owner-{suffix}"
+    viewer_username = f"run-viewer-{suffix}"
+    with session_factory(engine)() as session:
+        seed_admin_catalog(session)
+        owner_role = session.query(AdminRole).filter_by(code="SUPER_ADMIN").one()
+        viewer_role = session.query(AdminRole).filter_by(code="VIEWER").one()
+        session.add_all(
+            [
+                AdminCredential(
+                    username=owner_username,
+                    credential_hash=hash_pin("run-owner-password"),
+                    role_id=owner_role.id,
+                    active=True,
+                ),
+                AdminCredential(
+                    username=viewer_username,
+                    credential_hash=hash_pin("run-viewer-password"),
+                    role_id=viewer_role.id,
+                    active=True,
+                ),
+            ]
+        )
+        session.commit()
+
+    login(client)
+    assert client.get("/api/v1/run/features").json()["data"]["verified"] is True
+    assert client.get("/api/v1/run/activity-history").status_code == 200
+
+    owner = TestClient(app)
+    assert owner.post(
+        "/api/v1/admin/auth/login",
+        json={"username": owner_username, "password": "run-owner-password"},
+    ).status_code == 200
+    viewer = TestClient(app)
+    assert viewer.post(
+        "/api/v1/admin/auth/login",
+        json={"username": viewer_username, "password": "run-viewer-password"},
+    ).status_code == 200
+    denied = viewer.post(
+        "/api/v1/admin/configuration",
+        json={"key": "LIVE_RUN_ENABLED", "value": "false", "data_type": "boolean"},
+    )
+    assert denied.status_code == 403
+
+    def set_feature(key: str, value: bool):
+        response = owner.post(
+            "/api/v1/admin/configuration",
+            json={
+                "key": key,
+                "value": str(value).lower(),
+                "data_type": "boolean",
+                "description": "Synthetic Run feature test",
+            },
+        )
+        assert response.status_code == 200, response.text
+
+    try:
+        set_feature("ACTIVITY_HISTORY_ENABLED", False)
+        assert client.get("/api/v1/run/activity-history").status_code == 403
+
+        set_feature("ATTENDANCE_ENABLED", False)
+        assert (
+            client.post("/api/v1/attendance/check-in", json={"qr_token": "synthetic"}).status_code
+            == 403
+        )
+
+        set_feature("LIVE_RUN_ENABLED", False)
+        activity = client.post(
+            "/api/v1/activities",
+            json={
+                "activity_id": f"RUN-FLAG-ACTIVITY-{suffix}",
+                "idempotency_key": f"RUN-FLAG-IDEMPOTENCY-{suffix}",
+                "source_system": "gps",
+                "started_at": "2026-12-24T06:00:00+00:00",
+                "ended_at": "2026-12-24T06:30:00+00:00",
+                "duration_seconds": 1800,
+                "distance_km": 5,
+            },
+        )
+        assert activity.status_code == 403
+
+        set_feature("ACTIVITY_IMPORT_ENABLED", False)
+        import_request = client.post(
+            "/api/v1/activity-import/submit",
+            json={"url": "https://strava.com/activities/synthetic"},
+        )
+        assert import_request.status_code == 403
+        assert client.get("/api/v1/run/features").json()["data"]["features"] == {
+            "LIVE_RUN_ENABLED": False,
+            "ACTIVITY_IMPORT_ENABLED": False,
+            "ATTENDANCE_ENABLED": False,
+            "ACTIVITY_HISTORY_ENABLED": False,
+            "OCR_SUBMISSION_ENABLED": False,
+        }
+    finally:
+        for key in (
+            "LIVE_RUN_ENABLED",
+            "ACTIVITY_IMPORT_ENABLED",
+            "ATTENDANCE_ENABLED",
+            "ACTIVITY_HISTORY_ENABLED",
+        ):
+            set_feature(key, True)
+
+    audit = owner.get("/api/v1/admin/audit")
+    assert audit.status_code == 200
+    assert any(item["action"] == "configuration.upsert" for item in audit.json()["data"]["items"])
+
+
 def test_admin_owner_uat_management_endpoints(client, engine):
     suffix = uuid4().hex
     username = f"owner-{suffix}"

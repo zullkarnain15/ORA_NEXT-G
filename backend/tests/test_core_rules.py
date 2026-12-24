@@ -2,7 +2,22 @@ from decimal import Decimal
 
 import pytest
 from app.security import hash_pin, verify_pin
-from app.services import DomainError, activity_xp, normalize_nickname
+from app.services import (
+    RUN_FEATURE_DEFAULTS,
+    DomainError,
+    activity_xp,
+    configuration_enabled,
+    normalize_nickname,
+    run_feature_flags,
+)
+
+
+class StubConfigurationSession:
+    def __init__(self, row=None):
+        self.row = row
+
+    def scalar(self, _query):
+        return self.row
 
 
 @pytest.mark.parametrize(
@@ -35,3 +50,13 @@ def test_nickname_validation_rejects_non_legacy_values(value):
 
 def test_nickname_validation_normalizes_legacy_value():
     assert normalize_nickname(" ab12 ") == "AB12"
+
+
+@pytest.mark.parametrize("value", ["true", "1", "enabled", "yes"])
+def test_run_feature_configuration_accepts_legacy_boolean_values(value):
+    row = type("ConfigurationRow", (), {"config_value": value})()
+    assert configuration_enabled(StubConfigurationSession(row), "RUN_FLAG") is True
+
+
+def test_run_feature_flags_keep_compatibility_defaults_when_rows_are_missing():
+    assert run_feature_flags(StubConfigurationSession()) == RUN_FEATURE_DEFAULTS

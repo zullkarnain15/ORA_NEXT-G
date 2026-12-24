@@ -83,6 +83,14 @@ export interface ActivityData {
   source_label?: string;
 }
 
+export interface RunFeatureFlags {
+  LIVE_RUN_ENABLED: boolean;
+  ACTIVITY_IMPORT_ENABLED: boolean;
+  ATTENDANCE_ENABLED: boolean;
+  ACTIVITY_HISTORY_ENABLED: boolean;
+  OCR_SUBMISSION_ENABLED: boolean;
+}
+
 export interface GuildData {
   status: string;
   guild: {

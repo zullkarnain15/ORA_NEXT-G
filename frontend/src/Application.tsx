@@ -1,13 +1,21 @@
 /* global HTMLVideoElement, MediaStream */
 
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
   type FormEvent,
   type ReactNode,
 } from 'react';
-import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import {
+  Link,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from 'react-router-dom';
 import { api } from './api';
 import { applyUpdate } from './pwa';
 import { syncQueued } from './offlineQueue';
@@ -29,10 +37,59 @@ import type {
   ParticipantData,
   ParticipantStats,
   QuestData,
+  RunFeatureFlags,
 } from './types';
 import './prototype/prototype.css';
 
 type Session = { participant: ParticipantData; stats: ParticipantStats };
+type RunFeatureState = {
+  flags: RunFeatureFlags | null;
+  loading: boolean;
+  error: string;
+  refresh: () => Promise<void>;
+};
+
+function useRunFeatures(
+  enabled: boolean,
+  runModuleOpen: boolean,
+): RunFeatureState {
+  const [state, setState] = useState<Omit<RunFeatureState, 'refresh'>>({
+    flags: null,
+    loading: false,
+    error: '',
+  });
+  const refresh = useCallback(async () => {
+    if (!enabled) return;
+    setState((current) => ({ ...current, loading: true, error: '' }));
+    try {
+      const result = await api.runFeatures();
+      if (!result.data.verified) {
+        throw new Error('Run features could not be verified. Try again.');
+      }
+      setState({ flags: result.data.features, loading: false, error: '' });
+    } catch (reason) {
+      setState({ flags: null, loading: false, error: messageOf(reason) });
+    }
+  }, [enabled]);
+  useEffect(() => {
+    if (!enabled) {
+      setState({ flags: null, loading: false, error: '' });
+      return undefined;
+    }
+    void refresh();
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') void refresh();
+    };
+    window.addEventListener('pageshow', refreshWhenVisible);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      window.removeEventListener('pageshow', refreshWhenVisible);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
+  }, [enabled, refresh, runModuleOpen]);
+  return { ...state, refresh };
+}
+
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : 'ORA request failed.';
 
@@ -387,7 +444,7 @@ function QrScanner({ onDetected }: { onDetected: (value: string) => void }) {
   );
 }
 
-function RunPage() {
+function RunPage({ featureState }: { featureState: RunFeatureState }) {
   const [activities, setActivities] = useState<ActivityData[]>([]);
   const [qrToken, setQrToken] = useState('');
   const [error, setError] = useState('');
@@ -409,24 +466,31 @@ function RunPage() {
   const [activityImportHistory, setActivityImportHistory] = useState<
     Awaited<ReturnType<typeof api.activityImportHistory>>['data']['items']
   >([]);
-  const load = async () => {
-    try {
-      setActivities((await api.activities()).data.activities);
-    } catch (reason) {
-      setError(messageOf(reason));
-    }
-  };
+  const featureFlags = featureState.flags;
   useEffect(() => {
-    void load();
-    void api
-      .activityImportHistory()
-      .then((result) => setActivityImportHistory(result.data.items))
-      .catch(() => undefined);
+    if (!featureFlags) return;
+    if (featureFlags.ACTIVITY_HISTORY_ENABLED) {
+      void api
+        .runActivityHistory()
+        .then((result) => setActivities(result.data.activities))
+        .catch((reason) => setError(messageOf(reason)));
+    } else {
+      setActivities([]);
+    }
+    if (featureFlags.ACTIVITY_IMPORT_ENABLED) {
+      void api
+        .activityImportHistory()
+        .then((result) => setActivityImportHistory(result.data.items))
+        .catch(() => undefined);
+    } else {
+      setActivityImportHistory([]);
+    }
     void syncQueued()
       .then((result) => setQueued(result.remaining))
       .catch(() => undefined);
-  }, []);
+  }, [featureFlags]);
   useEffect(() => {
+    if (!featureFlags?.ACTIVITY_IMPORT_ENABLED) return undefined;
     if (
       !activityImportHistory.some((item) =>
         ['QUEUED', 'PROCESSING', 'PENDING_REVIEW'].includes(item.status),
@@ -435,15 +499,20 @@ function RunPage() {
       return undefined;
     }
     const timer = window.setInterval(() => {
-      void Promise.all([api.activityImportHistory(), api.activities()])
+      void Promise.all([
+        api.activityImportHistory(),
+        featureFlags.ACTIVITY_HISTORY_ENABLED
+          ? api.runActivityHistory()
+          : Promise.resolve(null),
+      ])
         .then(([history, activityResult]) => {
           setActivityImportHistory(history.data.items);
-          setActivities(activityResult.data.activities);
+          if (activityResult) setActivities(activityResult.data.activities);
         })
         .catch(() => undefined);
     }, 5000);
     return () => window.clearInterval(timer);
-  }, [activityImportHistory]);
+  }, [activityImportHistory, featureFlags]);
   useEffect(() => {
     if (runState !== 'running') return undefined;
     const timer = window.setInterval(
@@ -497,146 +566,193 @@ function RunPage() {
       setActivityImportSubmitting(false);
     }
   }
+  const liveRunActive =
+    featureFlags?.LIVE_RUN_ENABLED === true ||
+    runState === 'running' ||
+    runState === 'paused';
+  const activeCardCount = featureFlags
+    ? Number(liveRunActive) +
+      Number(featureFlags.ACTIVITY_IMPORT_ENABLED) +
+      Number(featureFlags.ATTENDANCE_ENABLED) +
+      Number(featureFlags.ACTIVITY_HISTORY_ENABLED)
+    : 0;
   return (
     <>
       <header>
         <h1>RUN ADVENTURE</h1>
         <p>LIVE RUN, EVENT CHECK-IN, AND ACTIVITY HISTORY</p>
       </header>
-      <Panel title="LIVE RUN" icon="run.png">
-        <div className="live-run-metric">
-          {String(Math.floor(runSeconds / 60)).padStart(2, '0')}:
-          {String(runSeconds % 60).padStart(2, '0')}
-        </div>
-        <p className="form-hint">
-          Use the live run controls with supported GPS. Offline GPS activity
-          sync remains available when the connection returns.
-        </p>
-        {error && <Status kind="error">{error}</Status>}
-        {message && <Status kind="empty">{message}</Status>}
-        <div className="action-row">
-          {runState === 'idle' || runState === 'finished' ? (
-            <PixelButton
-              onClick={() => {
-                setRunSeconds(0);
-                setRunState('running');
-              }}
-            >
-              START ADVENTURE
-            </PixelButton>
-          ) : runState === 'running' ? (
-            <PixelButton secondary onClick={() => setRunState('paused')}>
-              PAUSE
-            </PixelButton>
-          ) : (
-            <PixelButton onClick={() => setRunState('running')}>
-              RESUME
-            </PixelButton>
-          )}
-          {(runState === 'running' || runState === 'paused') && (
-            <PixelButton
-              secondary
-              onClick={() => {
-                setRunState('finished');
-              }}
-            >
-              FINISH
-            </PixelButton>
-          )}
-        </div>
-      </Panel>
-      <Panel title="STRAVA ACTIVITY IMPORT" icon="adventure.png">
-        <label htmlFor="strava-activity-link">STRAVA ACTIVITY LINK</label>
-        <input
-          id="strava-activity-link"
-          value={activityImportUrl}
-          onChange={(event) => setActivityImportUrl(event.target.value)}
-          placeholder="https://strava.app.link/..."
-          inputMode="url"
-          autoComplete="off"
-          aria-describedby="strava-activity-link-hint"
-        />
-        <p className="form-hint" id="strava-activity-link-hint">
-          Paste the full Strava share text or just the link.
-        </p>
-        <PixelButton
-          secondary
-          onClick={() => void submitActivityImport()}
-          disabled={activityImportSubmitting}
-        >
-          {activityImportSubmitting ? 'SUBMITTING...' : 'SUBMIT ACTIVITY'}
-        </PixelButton>
-        {activityImportResult && (
-          <p
-            className={`activity-import-result ${activityImportResult.toLowerCase()}`}
-            role="status"
+      {!featureState.flags && featureState.loading && (
+        <Status kind="loading">Checking Run module features...</Status>
+      )}
+      {!featureState.flags && !featureState.loading && (
+        <Status kind="error">
+          {featureState.error || 'Run module features could not be verified.'}{' '}
+          <button
+            className="pixel-button secondary"
+            type="button"
+            onClick={() => void featureState.refresh()}
           >
-            {activityImportResult}
-          </p>
-        )}
-        {showActivityImport && activityImportMessage && (
-          <Status kind="empty">{activityImportMessage}</Status>
-        )}
-      </Panel>
-      <Panel title="EVENT CHECK-IN" icon="location.png">
-        <QrScanner onDetected={setQrToken} />
-        <form onSubmit={(event) => void checkIn(event)}>
-          <label htmlFor="qr-token">EVENT QR TOKEN</label>
-          <input
-            id="qr-token"
-            value={qrToken}
-            onChange={(event) => setQrToken(event.target.value)}
-            autoComplete="off"
-            required
-          />
-          <button className="pixel-button" type="submit" disabled={busy}>
-            {busy ? 'CHECKING...' : 'CHECK IN'}
+            RETRY
           </button>
-        </form>
-      </Panel>
-      <Panel title="STRAVA IMPORT HISTORY" icon="adventure.png">
-        {activityImportHistory.length === 0 ? (
-          <Status kind="empty">NO IMPORT SUBMISSIONS</Status>
-        ) : (
-          activityImportHistory.map((item) => (
-            <div className="activity-row" key={item.id}>
-              <strong>
-                {String(item.activity.activity_title || item.source_url)}
-              </strong>
-              <span
-                className={`activity-import-result ${
-                  ['APPROVED', 'DELIVERED', 'ALREADY_SYNCED'].includes(item.status)
-                    ? 'success'
-                    : ['FAILED', 'REJECTED'].includes(item.status)
-                      ? 'failed'
-                      : 'pending'
-                }`}
+        </Status>
+      )}
+      {featureFlags && (
+        <>
+          {error && <Status kind="error">{error}</Status>}
+          {message && <Status kind="empty">{message}</Status>}
+          {liveRunActive && (
+            <Panel title="LIVE RUN" icon="run.png">
+              <div className="live-run-metric">
+                {String(Math.floor(runSeconds / 60)).padStart(2, '0')}:
+                {String(runSeconds % 60).padStart(2, '0')}
+              </div>
+              <p className="form-hint">
+                Use the live run controls with supported GPS. Offline GPS
+                activity sync remains available when the connection returns.
+              </p>
+              <div className="action-row">
+                {runState === 'idle' || runState === 'finished' ? (
+                  <PixelButton
+                    onClick={() => {
+                      setRunSeconds(0);
+                      setRunState('running');
+                    }}
+                  >
+                    START ADVENTURE
+                  </PixelButton>
+                ) : runState === 'running' ? (
+                  <PixelButton secondary onClick={() => setRunState('paused')}>
+                    PAUSE
+                  </PixelButton>
+                ) : (
+                  <PixelButton onClick={() => setRunState('running')}>
+                    RESUME
+                  </PixelButton>
+                )}
+                {(runState === 'running' || runState === 'paused') && (
+                  <PixelButton
+                    secondary
+                    onClick={() => setRunState('finished')}
+                  >
+                    FINISH
+                  </PixelButton>
+                )}
+              </div>
+            </Panel>
+          )}
+          {featureFlags.ACTIVITY_IMPORT_ENABLED && (
+            <Panel title="STRAVA ACTIVITY IMPORT" icon="adventure.png">
+              <label htmlFor="strava-activity-link">STRAVA ACTIVITY LINK</label>
+              <input
+                id="strava-activity-link"
+                value={activityImportUrl}
+                onChange={(event) => setActivityImportUrl(event.target.value)}
+                placeholder="https://strava.app.link/..."
+                inputMode="url"
+                autoComplete="off"
+                aria-describedby="strava-activity-link-hint"
+              />
+              <p className="form-hint" id="strava-activity-link-hint">
+                Paste the full Strava share text or just the link.
+              </p>
+              <PixelButton
+                secondary
+                onClick={() => void submitActivityImport()}
+                disabled={activityImportSubmitting}
               >
-                {['APPROVED', 'DELIVERED', 'ALREADY_SYNCED'].includes(item.status)
-                  ? 'SUCCESS'
-                  : ['FAILED', 'REJECTED'].includes(item.status)
-                    ? 'FAILED'
-                    : 'PENDING'}
-              </span>
-            </div>
-          ))
-        )}
-      </Panel>
-      <Panel title="ACTIVITY HISTORY" icon="adventure.png">
-        {activities.length === 0 ? (
-          <Status kind="empty">No activities recorded yet.</Status>
-        ) : (
-          activities.map((activity) => (
-            <div className="activity-row" key={activity.id}>
-              <strong>{activity.distance_km.toFixed(2)} KM</strong>
-              <span>
-                {Math.round(activity.duration_seconds / 60)} MIN ·{' '}
-                {new Date(activity.started_at).toLocaleDateString()}
-              </span>
-            </div>
-          ))
-        )}
-      </Panel>
+                {activityImportSubmitting ? 'SUBMITTING...' : 'SUBMIT ACTIVITY'}
+              </PixelButton>
+              {activityImportResult && (
+                <p
+                  className={`activity-import-result ${activityImportResult.toLowerCase()}`}
+                  role="status"
+                >
+                  {activityImportResult}
+                </p>
+              )}
+              {showActivityImport && activityImportMessage && (
+                <Status kind="empty">{activityImportMessage}</Status>
+              )}
+            </Panel>
+          )}
+          {featureFlags.ATTENDANCE_ENABLED && (
+            <Panel title="EVENT CHECK-IN" icon="location.png">
+              <QrScanner onDetected={setQrToken} />
+              <form onSubmit={(event) => void checkIn(event)}>
+                <label htmlFor="qr-token">EVENT QR TOKEN</label>
+                <input
+                  id="qr-token"
+                  value={qrToken}
+                  onChange={(event) => setQrToken(event.target.value)}
+                  autoComplete="off"
+                  required
+                />
+                <button className="pixel-button" type="submit" disabled={busy}>
+                  {busy ? 'CHECKING...' : 'CHECK IN'}
+                </button>
+              </form>
+            </Panel>
+          )}
+          {featureFlags.ACTIVITY_IMPORT_ENABLED && (
+            <Panel title="STRAVA IMPORT HISTORY" icon="adventure.png">
+              {activityImportHistory.length === 0 ? (
+                <Status kind="empty">NO IMPORT SUBMISSIONS</Status>
+              ) : (
+                activityImportHistory.map((item) => (
+                  <div className="activity-row" key={item.id}>
+                    <strong>
+                      {String(item.activity.activity_title || item.source_url)}
+                    </strong>
+                    <span
+                      className={`activity-import-result ${
+                        ['APPROVED', 'DELIVERED', 'ALREADY_SYNCED'].includes(
+                          item.status,
+                        )
+                          ? 'success'
+                          : ['FAILED', 'REJECTED'].includes(item.status)
+                            ? 'failed'
+                            : 'pending'
+                      }`}
+                    >
+                      {['APPROVED', 'DELIVERED', 'ALREADY_SYNCED'].includes(
+                        item.status,
+                      )
+                        ? 'SUCCESS'
+                        : ['FAILED', 'REJECTED'].includes(item.status)
+                          ? 'FAILED'
+                          : 'PENDING'}
+                    </span>
+                  </div>
+                ))
+              )}
+            </Panel>
+          )}
+          {featureFlags.ACTIVITY_HISTORY_ENABLED && (
+            <Panel title="ACTIVITY HISTORY" icon="adventure.png">
+              {activities.length === 0 ? (
+                <Status kind="empty">No activities recorded yet.</Status>
+              ) : (
+                activities.map((activity) => (
+                  <div className="activity-row" key={activity.id}>
+                    <strong>{activity.distance_km.toFixed(2)} KM</strong>
+                    <span>
+                      {Math.round(activity.duration_seconds / 60)} MIN ·{' '}
+                      {new Date(activity.started_at).toLocaleDateString()}
+                    </span>
+                  </div>
+                ))
+              )}
+            </Panel>
+          )}
+          {activeCardCount === 0 && (
+            <Status kind="empty">
+              Run module features are currently inactive. Please check back
+              later.
+            </Status>
+          )}
+        </>
+      )}
       {queued > 0 && (
         <Status kind="offline">
           {queued} activity waiting for connection.
@@ -960,6 +1076,7 @@ function Screen({ slug, children }: { slug: string; children: ReactNode }) {
 }
 
 export default function Application() {
+  const location = useLocation();
   const navigate = useNavigate();
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [update, setUpdate] = useState(false);
@@ -969,6 +1086,10 @@ export default function Application() {
       .then((result) => setSession(result.data))
       .catch(() => setSession(null));
   }, []);
+  const runFeatures = useRunFeatures(
+    Boolean(session),
+    location.pathname === '/run',
+  );
   useEffect(() => {
     const notify = () => setUpdate(true);
     window.addEventListener('ora-update-available', notify);
@@ -1038,7 +1159,7 @@ export default function Application() {
           element={
             session ? (
               <Screen slug="run">
-                <RunPage />
+                <RunPage featureState={runFeatures} />
               </Screen>
             ) : (
               <Navigate to="/login" replace />

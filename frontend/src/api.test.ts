@@ -48,6 +48,40 @@ describe('API client', () => {
     });
   });
 
+  it('reads verified Run module feature flags from the backend', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            data: {
+              verified: true,
+              features: {
+                LIVE_RUN_ENABLED: true,
+                ACTIVITY_IMPORT_ENABLED: false,
+                ATTENDANCE_ENABLED: true,
+                ACTIVITY_HISTORY_ENABLED: false,
+                OCR_SUBMISSION_ENABLED: false,
+              },
+            },
+            meta: { request_id: 'test' },
+          }),
+          { status: 200 },
+        ),
+      ),
+    );
+
+    await expect(api.runFeatures()).resolves.toMatchObject({
+      data: {
+        verified: true,
+        features: {
+          ACTIVITY_IMPORT_ENABLED: false,
+          ACTIVITY_HISTORY_ENABLED: false,
+        },
+      },
+    });
+  });
+
   it('converts network failures into a user-safe API error', async () => {
     vi.stubGlobal(
       'fetch',

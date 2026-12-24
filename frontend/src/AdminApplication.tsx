@@ -45,6 +45,47 @@ type Tab =
   | 'admin-users'
   | 'audit';
 
+const RUN_FEATURES = [
+  {
+    key: 'LIVE_RUN_ENABLED',
+    name: 'Live Run',
+    description: 'Participant GPS run controls.',
+    defaultEnabled: true,
+  },
+  {
+    key: 'ACTIVITY_IMPORT_ENABLED',
+    name: 'Strava Activity Import',
+    description: 'Participant Strava activity submission.',
+    defaultEnabled: true,
+  },
+  {
+    key: 'ATTENDANCE_ENABLED',
+    name: 'Attendance',
+    description: 'Participant event QR check-in.',
+    defaultEnabled: true,
+  },
+  {
+    key: 'ACTIVITY_HISTORY_ENABLED',
+    name: 'Activity History',
+    description: 'Participant Run activity history.',
+    defaultEnabled: true,
+  },
+  {
+    key: 'OCR_SUBMISSION_ENABLED',
+    name: 'OCR Submission',
+    description: 'Reserved for a future OCR feature.',
+    defaultEnabled: false,
+  },
+] as const;
+
+function configurationEnabled(value: string | undefined, fallback: boolean) {
+  return value === undefined
+    ? fallback
+    : ['1', 'true', 'yes', 'on', 'enabled'].includes(
+        value.trim().toLowerCase(),
+      );
+}
+
 function messageOf(error: unknown) {
   return error instanceof Error ? error.message : 'Admin request failed.';
 }
@@ -598,6 +639,11 @@ function AdminConsole({
   const [masterData, setMasterData] = useState<
     Awaited<ReturnType<typeof api.adminMasterData>>['data'] | null
   >(null);
+  const [runFeatureBusy, setRunFeatureBusy] = useState<string | null>(null);
+  const [runFeatureFeedback, setRunFeatureFeedback] = useState<{
+    kind: 'success' | 'error';
+    message: string;
+  } | null>(null);
   const [audit, setAudit] = useState<
     Array<{
       id: string;
@@ -1181,6 +1227,34 @@ function AdminConsole({
       await load();
     } catch (reason) {
       setError(messageOf(reason));
+    }
+  }
+  async function toggleRunFeature(feature: (typeof RUN_FEATURES)[number]) {
+    const current = masterData?.configurations.find(
+      (item) => item.key === feature.key,
+    );
+    const enabled = configurationEnabled(
+      current?.value,
+      feature.defaultEnabled,
+    );
+    setRunFeatureBusy(feature.key);
+    setRunFeatureFeedback(null);
+    try {
+      await api.adminCreateConfiguration({
+        key: feature.key,
+        value: String(!enabled),
+        data_type: 'boolean',
+        description: feature.description,
+      });
+      await load();
+      setRunFeatureFeedback({
+        kind: 'success',
+        message: `${feature.name} is now ${!enabled ? 'active' : 'inactive'}.`,
+      });
+    } catch (reason) {
+      setRunFeatureFeedback({ kind: 'error', message: messageOf(reason) });
+    } finally {
+      setRunFeatureBusy(null);
     }
   }
   async function createAttendanceReward(event: FormEvent<HTMLFormElement>) {
@@ -3841,6 +3915,68 @@ function AdminConsole({
                       <span>{item.required_total_xp} XP required</span>
                     </div>
                   ))}
+                </Panel>
+                <Panel title="RUN MODULE" icon="run.png">
+                  <p>
+                    Control participant Run features without rebuilding the PWA.
+                    Changes are versioned in PostgreSQL and audited.
+                  </p>
+                  {runFeatureFeedback && (
+                    <Status
+                      kind={
+                        runFeatureFeedback.kind === 'error' ? 'error' : 'empty'
+                      }
+                    >
+                      {runFeatureFeedback.message}
+                    </Status>
+                  )}
+                  {RUN_FEATURES.map((feature) => {
+                    const current = masterData?.configurations.find(
+                      (item) => item.key === feature.key,
+                    );
+                    const enabled = configurationEnabled(
+                      current?.value,
+                      feature.defaultEnabled,
+                    );
+                    const reserved = feature.key === 'OCR_SUBMISSION_ENABLED';
+                    const canManage =
+                      session.permissions.includes('config.write');
+                    return (
+                      <div className="admin-feature-row" key={feature.key}>
+                        <div>
+                          <strong>{feature.name}</strong>
+                          <span>{feature.description}</span>
+                        </div>
+                        <span
+                          className={`admin-status ${enabled ? '' : 'inactive'}`}
+                          aria-label={`${feature.name} status`}
+                        >
+                          {enabled ? 'ACTIVE' : 'INACTIVE'}
+                        </span>
+                        {reserved ? (
+                          <span className="admin-status inactive">
+                            RESERVED
+                          </span>
+                        ) : canManage ? (
+                          <button
+                            className="admin-button"
+                            type="button"
+                            aria-pressed={enabled}
+                            disabled={runFeatureBusy !== null}
+                            onClick={() => void toggleRunFeature(feature)}
+                          >
+                            {runFeatureBusy === feature.key
+                              ? 'SAVING...'
+                              : enabled
+                                ? 'DISABLE'
+                                : 'ENABLE'}
+                          </button>
+                        ) : (
+                          <span className="admin-status">READ ONLY</span>
+                        )}
+                      </div>
+                    );
+                  })}
                 </Panel>
                 <Panel title="APPLICATION CONFIGURATION" icon="lock.png">
                   {session.permissions.includes('config.write') && (

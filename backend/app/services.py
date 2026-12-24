@@ -36,6 +36,14 @@ JAKARTA = ZoneInfo("Asia/Jakarta")
 DEFAULT_XP_PER_KM = Decimal("10")
 MIN_DISTANCE_VALID_RUN_KM = Decimal("1.0")
 
+RUN_FEATURE_DEFAULTS = {
+    "LIVE_RUN_ENABLED": True,
+    "ACTIVITY_IMPORT_ENABLED": True,
+    "ATTENDANCE_ENABLED": True,
+    "ACTIVITY_HISTORY_ENABLED": True,
+    "OCR_SUBMISSION_ENABLED": False,
+}
+
 
 class DomainError(Exception):
     def __init__(self, code: str, message: str, status_code: int = 400, fields=None):
@@ -141,6 +149,29 @@ def _config_decimal(session: Session, key: str, default: Decimal) -> Decimal:
     except Exception:
         return default
     return value if value >= 0 else default
+
+
+def configuration_enabled(session: Session, key: str, default: bool = False) -> bool:
+    row = session.scalar(
+        select(Configuration)
+        .where(Configuration.config_key == key, Configuration.active.is_(True))
+        .order_by(Configuration.version.desc())
+    )
+    if row is None:
+        return default
+    return row.config_value.strip().lower() in {"1", "true", "yes", "on", "enabled"}
+
+
+def run_feature_flags(session: Session) -> dict[str, bool]:
+    return {
+        key: configuration_enabled(session, key, default)
+        for key, default in RUN_FEATURE_DEFAULTS.items()
+    }
+
+
+def require_run_feature(session: Session, key: str) -> None:
+    if not configuration_enabled(session, key, RUN_FEATURE_DEFAULTS.get(key, False)):
+        raise DomainError("FEATURE_DISABLED", f"Feature {key} is currently disabled.", 403)
 
 
 def _normalize_quest_type(value: str) -> str:
@@ -420,6 +451,8 @@ def submit_activity(session: Session, participant: Participant, payload: dict) -
     )
     if existing:
         return {"status": "DUPLICATE", "activity_id": str(existing.id), "xp_awarded": 0}
+    if source_system in {"gps", "offline"}:
+        require_run_feature(session, "LIVE_RUN_ENABLED")
     activity = Activity(
         participant_id=participant.id,
         source_system=source_system,

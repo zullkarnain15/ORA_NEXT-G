@@ -372,6 +372,23 @@
   border-bottom: 2px solid var(--brown);
   align-items: center;
 }
+.admin-feature-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(100px, 0.7fr) auto;
+  gap: 12px;
+  padding: 13px 0;
+  border-bottom: 2px solid var(--brown);
+  align-items: center;
+}
+.admin-feature-row > div {
+  display: grid;
+  gap: 4px;
+}
+.admin-feature-row > div span {
+  color: var(--admin-text);
+  font-size: 13px;
+  opacity: 0.72;
+}
 .admin-status {
   font-weight: 900;
   color: var(--gold);
@@ -505,10 +522,12 @@
     display: block;
   }
   .admin-topbar,
-  .admin-row {
+  .admin-row,
+  .admin-feature-row {
     display: block;
   }
-  .admin-row > * {
+  .admin-row > *,
+  .admin-feature-row > * {
     display: block;
     margin-bottom: 5px;
   }

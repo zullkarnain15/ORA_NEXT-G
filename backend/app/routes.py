@@ -102,11 +102,13 @@ from .schemas import (
 )
 from .security import hash_qr_token
 from .services import (
+    RUN_FEATURE_DEFAULTS,
     DomainError,
     activity_history,
     activity_payload,
     check_in,
     claim_quest,
+    configuration_enabled,
     current_participant,
     guild_summary,
     leaderboard,
@@ -114,6 +116,8 @@ from .services import (
     logout,
     participant_context,
     quest_progress,
+    require_run_feature,
+    run_feature_flags,
     stats_payload,
     submit_activity,
     update_nickname,
@@ -291,21 +295,60 @@ def get_activities(
     return success(request, activity_history(session, participant, limit, offset))
 
 
+@router.get("/run/features")
+def get_run_features(
+    request: Request,
+    _: Participant = Depends(participant_dependency),
+    session: Session = Depends(get_db_session),
+):
+    return success(request, {"features": run_feature_flags(session), "verified": True})
+
+
+@router.get("/run/activity-history")
+def get_run_activity_history(
+    request: Request,
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    participant: Participant = Depends(participant_dependency),
+    session: Session = Depends(get_db_session),
+):
+    require_run_feature(session, "ACTIVITY_HISTORY_ENABLED")
+    return success(request, activity_history(session, participant, limit, offset))
+
+
 @router.get("/activity-import/capability")
 def activity_import_capability(
     request: Request,
     _: Participant = Depends(participant_dependency),
+    session: Session = Depends(get_db_session),
 ):
     """Expose the browser-based capability without exposing control credentials."""
-    enabled = bool(settings.strava_sync_control_url and settings.strava_sync_control_token)
+    feature_enabled = (
+        configuration_enabled(
+            session, "ACTIVITY_IMPORT_ENABLED", RUN_FEATURE_DEFAULTS["ACTIVITY_IMPORT_ENABLED"]
+        )
+        if hasattr(session, "scalar")
+        else RUN_FEATURE_DEFAULTS["ACTIVITY_IMPORT_ENABLED"]
+    )
+    enabled = feature_enabled and bool(
+        settings.strava_sync_control_url and settings.strava_sync_control_token
+    )
     return success(
         request,
         {
             "enabled": enabled,
             "status": "AVAILABLE" if enabled else "DISABLED",
-            "reason_code": None if enabled else "STRAVA_SYNC_NOT_CONFIGURED",
+            "reason_code": (
+                None
+                if enabled
+                else "FEATURE_DISABLED"
+                if not feature_enabled
+                else "STRAVA_SYNC_NOT_CONFIGURED"
+            ),
             "message": (
-                "Activity links are opened through the authenticated VPS browser profile."
+                "Activity Import is disabled by an administrator."
+                if not feature_enabled
+                else "Activity links are opened through the authenticated VPS browser profile."
                 if enabled
                 else "STRAVA_SYNC browser control is not configured on the ORA server."
             ),
@@ -410,6 +453,7 @@ def activity_import_preview(
     participant: Participant = Depends(participant_dependency),
     session: Session = Depends(get_db_session),
 ):
+    require_run_feature(session, "ACTIVITY_IMPORT_ENABLED")
     return success(request, _activity_import_preview(session, participant, payload.url))
 
 
@@ -432,6 +476,7 @@ def activity_import_submit(
     )
     if existing_submission:
         if existing_submission.status == "FAILED":
+            require_run_feature(session, "ACTIVITY_IMPORT_ENABLED")
             existing_submission.status = "QUEUED"
             existing_submission.failure_reason = None
             session.commit()
@@ -443,6 +488,7 @@ def activity_import_submit(
                 "activity": existing_submission.payload,
             },
         )
+    require_run_feature(session, "ACTIVITY_IMPORT_ENABLED")
     row = ActivityImportSubmission(
         participant_id=participant.id,
         activity_id=queue_key,
@@ -563,6 +609,7 @@ def post_attendance(
     participant: Participant = Depends(participant_dependency),
     session: Session = Depends(get_db_session),
 ):
+    require_run_feature(session, "ATTENDANCE_ENABLED")
     return success(request, check_in(session, participant, payload.qr_token))
 
 

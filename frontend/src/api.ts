@@ -12,6 +12,7 @@ import type {
   ParticipantStats,
   QuestData,
   ReadinessData,
+  RunFeatureFlags,
   VersionData,
 } from './types';
 import { ApiError } from './types';
@@ -133,6 +134,12 @@ export const api = {
   activities: (limit = 20) =>
     request<{ activities: ActivityData[]; total: number }>(
       `/activities?limit=${limit}`,
+    ),
+  runFeatures: () =>
+    request<{ features: RunFeatureFlags; verified: boolean }>('/run/features'),
+  runActivityHistory: (limit = 20) =>
+    request<{ activities: ActivityData[]; total: number }>(
+      `/run/activity-history?limit=${limit}`,
     ),
   activityImportCapability: () =>
     request<{
