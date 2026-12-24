@@ -210,3 +210,35 @@ for at least one real athlete before claiming mapped activity/XP success.
 Deployment status: **DEPLOYED / UAT PARTIAL**. Service health, queue replay,
 and duplicate protection passed; owner-confirmed remapping and authenticated
 Admin Center interaction remain required for final acceptance.
+
+## STRAVA Automatic Session Recovery Hotfix
+
+- STRAVA_SYNC commit `0278c92bade8` was pushed and deployed at
+  `/srv/strava-sync/releases/0278c92bade8`; the previous application release
+  was retained for rollback.
+- Automatic recovery now uses the persistent Chromium profile, clicks only a
+  visible Strava Google sign-in control, selects only an exactly matching
+  visible Google account, and stops for CAPTCHA, MFA, password, OTP, passkey,
+  account mismatch, timeout, or missing identity. Credentials and OTPs are not
+  automated or logged.
+- Successful recovery is followed by a fresh authenticated Strava feed check.
+  Scrape and activity-recovery jobs can safely replay once after recovery;
+  duplicate protection remains in the existing queue and ORA delivery path.
+- Local regression: 142 passed, 2 skipped. Frontend typecheck, lint, 7 tests,
+  and build passed.
+- Live VPS UAT after deployment: service health `online`; session check returned
+  `active`/`CONNECTED` on the configured OTO Running Club feed; Re-login Now
+  safely returned `CONNECTED`; scheduler setting remained disabled.
+- Live expired-session recovery was **NOT VERIFIED** because the current
+  authenticated Chromium profile was preserved and no cookies were cleared or
+  invalidated to manufacture an expiry. The VPS account settings currently have
+  no target Google email, automatic recovery disabled, and no trusted Strava
+  athlete binding. Enabling recovery without owner-confirmed identity would
+  incorrectly enter `WAITING_FOR_CONFIRMATION`, so configuration was left
+  unchanged.
+- Activity Import via Strava URL is not present in the current repositories;
+  this hotfix did not create that separate feature or expand scraping.
+
+Recovery status: **DEPLOYED / PARTIAL**. Active-session and safe no-op recovery
+passed live; genuine expired-session recovery, Google-account binding, and
+Activity Import integration remain owner/configuration blockers.
