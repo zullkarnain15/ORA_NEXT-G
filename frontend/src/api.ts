@@ -16,15 +16,47 @@ import type {
 } from './types';
 import { ApiError } from './types';
 
+export type StravaAccountResponse = {
+  account: {
+    target_google_email?: string | null;
+    auto_recovery_enabled?: boolean;
+    max_recovery_attempts?: number;
+    bound_strava_athlete_id?: string | null;
+    bound_strava_account_name?: string | null;
+    identity_verification_status?: string | null;
+    trusted_strava_account_status?: string | null;
+    google_identity_status?: string | null;
+    last_successful_authentication?: string | null;
+    config_version?: number;
+  };
+  session: Record<string, unknown>;
+};
+
+export type StravaRecoveryHistoryResponse = {
+  items: Array<{
+    changed_at?: string;
+    trigger?: string;
+    attempt_number?: number;
+    previous_session_status?: string;
+    resulting_session_status?: string;
+    result?: string;
+    sanitized_error?: string | null;
+    duration_seconds?: number;
+  }>;
+  offset?: number;
+  limit?: number;
+};
+
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '/api/v1';
 
 async function request<T>(
   path: string,
   init: RequestInit = {},
+  timeoutMs = 8000,
 ): Promise<ApiResponse<T>> {
   let response: Response;
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     response = await fetch(`${apiBaseUrl}${path}`, {
       credentials: 'same-origin',
@@ -469,6 +501,43 @@ export const api = {
     ),
   adminStravaControlStatus: () =>
     request<Record<string, unknown>>('/admin/strava/control/status'),
+  adminStravaControlAccount: () =>
+    request<StravaAccountResponse>('/admin/strava/control/account'),
+  adminStravaControlUpdateAccount: (payload: {
+    target_google_email?: string;
+    auto_recovery_enabled?: boolean;
+    max_recovery_attempts?: number;
+    config_version?: number;
+  }) =>
+    request<StravaAccountResponse>(
+      '/admin/strava/control/account',
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      15000,
+    ),
+  adminStravaControlCheckSession: () =>
+    request<StravaAccountResponse>(
+      '/admin/strava/control/session/check',
+      {
+        method: 'POST',
+      },
+      95000,
+    ),
+  adminStravaControlReconnect: () =>
+    request<StravaAccountResponse>(
+      '/admin/strava/control/session/reconnect',
+      {
+        method: 'POST',
+      },
+      95000,
+    ),
+  adminStravaControlRecoveryHistory: (limit = 10, offset = 0) =>
+    request<StravaRecoveryHistoryResponse>(
+      `/admin/strava/control/recovery-history?limit=${limit}&offset=${offset}`,
+    ),
   adminStravaControlSync: (lookback_days: number) =>
     request<Record<string, unknown>>('/admin/strava/control/sync', {
       method: 'POST',

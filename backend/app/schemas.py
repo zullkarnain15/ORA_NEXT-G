@@ -91,6 +91,13 @@ class AdminStravaSyncRequest(BaseModel):
     lookback_days: int = Field(default=2, ge=0, le=31)
 
 
+class AdminStravaAccountRequest(BaseModel):
+    target_google_email: str | None = None
+    auto_recovery_enabled: bool | None = None
+    max_recovery_attempts: int | None = Field(default=None, ge=1, le=2)
+    config_version: int | None = Field(default=None, ge=1)
+
+
 class AdminStravaSchedulerRequest(BaseModel):
     enabled: bool
     interval_minutes: int = Field(default=60, ge=30, le=1440)

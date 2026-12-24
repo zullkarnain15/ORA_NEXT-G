@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { api } from './api';
+import { api, type StravaAccountResponse } from './api';
 import { Panel, PixelButton, PixelDialog, Status } from './ui/Pixel';
 import {
   STRAVA_ACTIVE_JOB_STORAGE_KEY,
@@ -228,6 +228,10 @@ type StravaControlData = {
   active_job?: StravaJob | null;
 };
 
+type StravaRecoveryHistoryItem = Awaited<
+  ReturnType<typeof api.adminStravaControlRecoveryHistory>
+>['data']['items'][number];
+
 function displayValue(value: unknown, fallback = '—') {
   if (value === null || value === undefined || value === '') return fallback;
   return String(value);
@@ -236,14 +240,23 @@ function displayValue(value: unknown, fallback = '—') {
 function stravaSessionLabel(session: Record<string, unknown> | undefined) {
   const state = String(session?.state ?? '').toUpperCase();
   const authState = String(session?.auth_state ?? '').toLowerCase();
+  const lifecycle = String(session?.lifecycle_state ?? '').toUpperCase();
+  if (state === 'RECOVERING' || lifecycle === 'RECOVERING') return 'RECOVERING';
+  if (
+    state === 'CONNECTED' ||
+    state === 'ACTIVE' ||
+    lifecycle === 'CONNECTED'
+  ) {
+    return 'CONNECTED';
+  }
+  if (state === 'EXPIRED' || authState === 'expired') return 'EXPIRED';
   if (
     state === 'WAITING_FOR_LOGIN' ||
-    ['login-required', 'onboarding', 'expired', 'logged-out'].includes(
-      authState,
-    )
+    ['login-required', 'onboarding', 'logged-out'].includes(authState)
   ) {
-    return 'LOGIN REQUIRED';
+    return 'MANUAL LOGIN REQUIRED';
   }
+  if (state === 'FAILED' || state === 'ERROR') return 'FAILED';
   return displayValue(session?.state);
 }
 
@@ -464,6 +477,16 @@ function AdminConsole({
   const [stravaControl, setStravaControl] = useState<StravaControlData | null>(
     null,
   );
+  const [stravaAccount, setStravaAccount] =
+    useState<StravaAccountResponse | null>(null);
+  const [stravaGoogleEmail, setStravaGoogleEmail] = useState('');
+  const [stravaAutoRecovery, setStravaAutoRecovery] = useState(false);
+  const [stravaMaxRecoveryAttempts, setStravaMaxRecoveryAttempts] =
+    useState('2');
+  const [stravaAccountBusy, setStravaAccountBusy] = useState('');
+  const [stravaRecoveryHistory, setStravaRecoveryHistory] = useState<
+    StravaRecoveryHistoryItem[]
+  >([]);
   const [stravaScheduler, setStravaScheduler] = useState<Record<
     string,
     unknown
@@ -600,8 +623,13 @@ function AdminConsole({
   const canWrite = session.permissions.includes('participants.write');
   const canMap = session.permissions.includes('mapping.write');
   const canManageAdmins = session.permissions.includes('admin.users.read');
-  const stravaLoginRequired =
-    stravaSessionLabel(stravaControl?.session) === 'LOGIN REQUIRED';
+  const stravaCurrentSession = stravaAccount?.session ?? stravaControl?.session;
+  const stravaCurrentSessionLabel = stravaSessionLabel(stravaCurrentSession);
+  const stravaLoginRequired = [
+    'EXPIRED',
+    'MANUAL LOGIN REQUIRED',
+    'FAILED',
+  ].includes(stravaCurrentSessionLabel);
   const stravaJobActive = Boolean(
     stravaJobId && !isTerminalStravaJob(stravaJob?.status),
   );
@@ -614,6 +642,8 @@ function AdminConsole({
         athleteRows,
         historyRows,
         controlRows,
+        accountRow,
+        recoveryRows,
         schedulerRow,
         guildRows,
         rows,
@@ -643,6 +673,8 @@ function AdminConsole({
           stravaHistoryOffset,
         ),
         api.adminStravaControlStatus(),
+        api.adminStravaControlAccount(),
+        api.adminStravaControlRecoveryHistory(),
         api.adminStravaControlScheduler(),
         api.adminGuilds(),
         api.adminActivities(
@@ -676,6 +708,15 @@ function AdminConsole({
       setStravaHistory(historyRows.data.items);
       setStravaHistoryTotal(historyRows.data.total);
       setStravaControl(controlRows.data as StravaControlData);
+      setStravaAccount(accountRow.data);
+      setStravaGoogleEmail(accountRow.data.account.target_google_email ?? '');
+      setStravaAutoRecovery(
+        Boolean(accountRow.data.account.auto_recovery_enabled),
+      );
+      setStravaMaxRecoveryAttempts(
+        String(accountRow.data.account.max_recovery_attempts ?? 2),
+      );
+      setStravaRecoveryHistory(recoveryRows.data.items);
       const activeJob = (controlRows.data as StravaControlData).active_job;
       if (activeJob?.job_id && !isTerminalStravaJob(activeJob.status)) {
         setStravaJob(activeJob);
@@ -872,6 +913,65 @@ function AdminConsole({
       setError(messageOf(reason));
     } finally {
       setStravaSchedulerBusy(false);
+    }
+  }
+  function applyStravaAccount(data: StravaAccountResponse) {
+    setStravaAccount(data);
+    setStravaControl((current) =>
+      current ? { ...current, session: data.session } : current,
+    );
+    setStravaGoogleEmail(data.account.target_google_email ?? '');
+    setStravaAutoRecovery(Boolean(data.account.auto_recovery_enabled));
+    setStravaMaxRecoveryAttempts(
+      String(data.account.max_recovery_attempts ?? 2),
+    );
+  }
+  async function saveStravaAccountSettings() {
+    setStravaAccountBusy('save');
+    setError('');
+    try {
+      const response = await api.adminStravaControlUpdateAccount({
+        target_google_email: stravaGoogleEmail.trim(),
+        auto_recovery_enabled: stravaAutoRecovery,
+        max_recovery_attempts: Number(stravaMaxRecoveryAttempts),
+        config_version:
+          typeof stravaAccount?.account.config_version === 'number'
+            ? stravaAccount.account.config_version
+            : undefined,
+      });
+      applyStravaAccount(response.data);
+      const history = await api.adminStravaControlRecoveryHistory();
+      setStravaRecoveryHistory(history.data.items);
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setStravaAccountBusy('');
+    }
+  }
+  async function checkStravaSession() {
+    setStravaAccountBusy('check');
+    setError('');
+    try {
+      applyStravaAccount((await api.adminStravaControlCheckSession()).data);
+      const history = await api.adminStravaControlRecoveryHistory();
+      setStravaRecoveryHistory(history.data.items);
+    } catch (reason) {
+      setError(`Session check failed: ${messageOf(reason)}`);
+    } finally {
+      setStravaAccountBusy('');
+    }
+  }
+  async function reconnectStravaSession() {
+    setStravaAccountBusy('reconnect');
+    setError('');
+    try {
+      applyStravaAccount((await api.adminStravaControlReconnect()).data);
+      const history = await api.adminStravaControlRecoveryHistory();
+      setStravaRecoveryHistory(history.data.items);
+    } catch (reason) {
+      setError(`Re-login failed: ${messageOf(reason)}`);
+    } finally {
+      setStravaAccountBusy('');
     }
   }
   async function createParticipant(event: FormEvent<HTMLFormElement>) {
@@ -1516,9 +1616,7 @@ function AdminConsole({
                             void changeParticipantStatus(
                               person.id,
                               event.target.value as
-                                | 'active'
-                                | 'inactive'
-                                | 'suspended',
+                                'active' | 'inactive' | 'suspended',
                             )
                           }
                         >
@@ -1693,10 +1791,165 @@ function AdminConsole({
                     </div>
                     {stravaLoginRequired && (
                       <Status kind="error">
-                        LOGIN REQUIRED — complete manual Strava authentication
-                        in the secure VNC profile before syncing.
+                        {stravaCurrentSessionLabel === 'FAILED'
+                          ? 'Strava recovery failed. Review the recovery history and use Re-login Now or secure manual login.'
+                          : 'Manual Strava authentication is required before syncing.'}
                       </Status>
                     )}
+                    <section className="admin-strava-control-card admin-strava-account-card">
+                      <h3>ACCOUNT &amp; SESSION</h3>
+                      <p className="admin-field-hint">
+                        These settings are saved on the VPS STRAVA_SYNC service.
+                        They do not change the ROG deployment.
+                      </p>
+                      {session.permissions.includes('strava.sync') ? (
+                        <div className="admin-form-grid">
+                          <label htmlFor="strava-target-google-email">
+                            TARGET GOOGLE EMAIL
+                            <input
+                              id="strava-target-google-email"
+                              type="email"
+                              value={stravaGoogleEmail}
+                              onChange={(event) =>
+                                setStravaGoogleEmail(event.target.value)
+                              }
+                              autoComplete="off"
+                              placeholder="owner@example.com"
+                            />
+                          </label>
+                          <label htmlFor="strava-max-recovery-attempts">
+                            MAX RECOVERY ATTEMPTS
+                            <select
+                              id="strava-max-recovery-attempts"
+                              value={stravaMaxRecoveryAttempts}
+                              onChange={(event) =>
+                                setStravaMaxRecoveryAttempts(event.target.value)
+                              }
+                            >
+                              <option value="1">1 ATTEMPT</option>
+                              <option value="2">2 ATTEMPTS</option>
+                            </select>
+                          </label>
+                          <label
+                            className="admin-checkbox-label"
+                            htmlFor="strava-auto-recovery"
+                          >
+                            <input
+                              id="strava-auto-recovery"
+                              type="checkbox"
+                              checked={stravaAutoRecovery}
+                              onChange={(event) =>
+                                setStravaAutoRecovery(event.target.checked)
+                              }
+                            />
+                            AUTO RE-LOGIN
+                          </label>
+                          <div className="admin-actions">
+                            <button
+                              className="admin-button"
+                              type="button"
+                              onClick={() => void saveStravaAccountSettings()}
+                              disabled={stravaAccountBusy !== ''}
+                            >
+                              {stravaAccountBusy === 'save'
+                                ? 'SAVING...'
+                                : 'SAVE SETTINGS'}
+                            </button>
+                            <button
+                              className="admin-button secondary"
+                              type="button"
+                              onClick={() => void checkStravaSession()}
+                              disabled={stravaAccountBusy !== ''}
+                            >
+                              {stravaAccountBusy === 'check'
+                                ? 'CHECKING...'
+                                : 'CHECK SESSION'}
+                            </button>
+                            <button
+                              className="admin-button secondary"
+                              type="button"
+                              onClick={() => void reconnectStravaSession()}
+                              disabled={stravaAccountBusy !== ''}
+                            >
+                              {stravaAccountBusy === 'reconnect'
+                                ? 'RECOVERING...'
+                                : 'RE-LOGIN NOW'}
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="admin-field-hint">
+                          Read-only for this role. Account recovery settings
+                          require STRAVA_SYNC permission.
+                        </p>
+                      )}
+                      <div className="admin-strava-account-facts">
+                        <span>
+                          SESSION: <strong>{stravaCurrentSessionLabel}</strong>
+                        </span>
+                        <span>
+                          STRAVA ATHLETE:{' '}
+                          <strong>
+                            {displayValue(
+                              stravaAccount?.account.bound_strava_athlete_id ??
+                                stravaCurrentSession?.observed_athlete_id,
+                              'UNCONFIRMED',
+                            )}
+                          </strong>
+                        </span>
+                        <span>
+                          IDENTITY:{' '}
+                          <strong>
+                            {displayValue(
+                              stravaAccount?.account
+                                .identity_verification_status,
+                              'UNCONFIRMED',
+                            )}
+                          </strong>
+                        </span>
+                        <span>
+                          LAST SUCCESSFUL LOGIN:{' '}
+                          <strong>
+                            {displayValue(
+                              stravaAccount?.account
+                                .last_successful_authentication ??
+                                stravaCurrentSession?.last_successful_authentication,
+                            )}
+                          </strong>
+                        </span>
+                        <span>
+                          RECOVERY:{' '}
+                          <strong>
+                            {displayValue(stravaCurrentSession?.detail, 'Idle')}
+                          </strong>
+                        </span>
+                      </div>
+                      <details className="admin-strava-recovery-history">
+                        <summary>RECOVERY HISTORY</summary>
+                        {stravaRecoveryHistory.length ? (
+                          <ul>
+                            {stravaRecoveryHistory
+                              .slice(0, 5)
+                              .map((item, index) => (
+                                <li
+                                  key={`${item.changed_at ?? 'recovery'}-${index}`}
+                                >
+                                  <strong>{displayValue(item.result)}</strong>{' '}
+                                  {displayValue(item.changed_at)} —{' '}
+                                  {displayValue(
+                                    item.sanitized_error,
+                                    'No error',
+                                  )}
+                                </li>
+                              ))}
+                          </ul>
+                        ) : (
+                          <p className="admin-field-hint">
+                            No recovery attempts recorded.
+                          </p>
+                        )}
+                      </details>
+                    </section>
                     <div className="admin-strava-control-grid">
                       <section className="admin-strava-control-card">
                         <h3>SYNC OPERATIONS</h3>
@@ -2024,10 +2277,7 @@ function AdminConsole({
                   <>
                     <div className="admin-kpis">
                       <Kpi label="TOTAL ATHLETES" value={stravaAthleteTotal} />
-                      <Kpi
-                        label="MAPPED"
-                        value={stravaAthleteMappedCount}
-                      />
+                      <Kpi label="MAPPED" value={stravaAthleteMappedCount} />
                       <Kpi
                         label="UNMAPPED"
                         value={stravaAthleteUnmappedCount}
@@ -2139,7 +2389,8 @@ function AdminConsole({
                             {athlete.participant?.guild || '—'}
                           </span>
                           <span role="cell">
-                            <strong>{athlete.synced_activity_count}</strong> synced
+                            <strong>{athlete.synced_activity_count}</strong>{' '}
+                            synced
                             <br />
                             <span className="admin-field-hint">
                               {athlete.pending_activity_count} pending
@@ -2182,12 +2433,12 @@ function AdminConsole({
                         </div>
                       ))}
                     </div>
-                    <div className="admin-pagination" aria-label="Strava athlete pages">
+                    <div
+                      className="admin-pagination"
+                      aria-label="Strava athlete pages"
+                    >
                       <span>
-                        {stravaAthleteTotal
-                          ? stravaAthleteOffset + 1
-                          : 0}
-                        –
+                        {stravaAthleteTotal ? stravaAthleteOffset + 1 : 0}–
                         {Math.min(
                           stravaAthleteOffset + athletes.length,
                           stravaAthleteTotal,
@@ -2200,7 +2451,10 @@ function AdminConsole({
                         disabled={stravaAthleteOffset === 0}
                         onClick={() =>
                           setStravaAthleteOffset(
-                            Math.max(0, stravaAthleteOffset - stravaAthleteLimit),
+                            Math.max(
+                              0,
+                              stravaAthleteOffset - stravaAthleteLimit,
+                            ),
                           )
                         }
                       >
@@ -2274,7 +2528,9 @@ function AdminConsole({
                         >
                           <option value="">ALL</option>
                           <option value="SYNCED">SYNCED</option>
-                          <option value="PENDING_MAPPING">PENDING MAPPING</option>
+                          <option value="PENDING_MAPPING">
+                            PENDING MAPPING
+                          </option>
                           <option value="DUPLICATE">DUPLICATE</option>
                           <option value="FAILED">FAILED</option>
                         </select>
@@ -2290,7 +2546,10 @@ function AdminConsole({
                         >
                           <option value="">ALL GUILDS</option>
                           {guilds.map((guild) => (
-                            <option key={guild.id} value={guild.display_name || guild.name}>
+                            <option
+                              key={guild.id}
+                              value={guild.display_name || guild.name}
+                            >
                               {guild.display_name || guild.name}
                             </option>
                           ))}
@@ -2328,7 +2587,10 @@ function AdminConsole({
                         CLEAR FILTERS
                       </button>
                     </div>
-                    <div className="admin-filter-result-count" aria-live="polite">
+                    <div
+                      className="admin-filter-result-count"
+                      aria-live="polite"
+                    >
                       {stravaHistoryTotal} ACTIVITIES
                     </div>
                     <div
@@ -2336,40 +2598,45 @@ function AdminConsole({
                       role="table"
                       aria-label="Strava activity history"
                     >
-                    <div className="admin-table-head" role="row">
-                      <span role="columnheader">ATHLETE ID</span>
-                      <span role="columnheader">ACTIVITY</span>
-                      <span role="columnheader">PARTICIPANT</span>
-                      <span role="columnheader">DATE</span>
-                      <span role="columnheader">KM</span>
-                      <span role="columnheader">STATUS</span>
-                    </div>
-                    {stravaHistory.map((item) => (
-                      <div
-                        className="admin-row admin-data-row"
-                        role="row"
-                        key={item.id}
-                      >
-                        <span role="cell">{item.athlete_id || '—'}</span>
-                        <strong role="cell">{item.activity_id}</strong>
-                        <span role="cell">
-                          {item.participant_nickname ||
-                            item.participant_nik ||
-                            'PENDING MAPPING'}
-                        </span>
-                        <span role="cell">
-                          {item.started_at
-                            ? new Date(item.started_at).toLocaleString('id-ID')
-                            : '—'}
-                        </span>
-                        <span role="cell">{item.distance_km ?? '—'}</span>
-                        <span role="cell" className="admin-status">
-                          {item.status}
-                        </span>
+                      <div className="admin-table-head" role="row">
+                        <span role="columnheader">ATHLETE ID</span>
+                        <span role="columnheader">ACTIVITY</span>
+                        <span role="columnheader">PARTICIPANT</span>
+                        <span role="columnheader">DATE</span>
+                        <span role="columnheader">KM</span>
+                        <span role="columnheader">STATUS</span>
                       </div>
-                    ))}
+                      {stravaHistory.map((item) => (
+                        <div
+                          className="admin-row admin-data-row"
+                          role="row"
+                          key={item.id}
+                        >
+                          <span role="cell">{item.athlete_id || '—'}</span>
+                          <strong role="cell">{item.activity_id}</strong>
+                          <span role="cell">
+                            {item.participant_nickname ||
+                              item.participant_nik ||
+                              'PENDING MAPPING'}
+                          </span>
+                          <span role="cell">
+                            {item.started_at
+                              ? new Date(item.started_at).toLocaleString(
+                                  'id-ID',
+                                )
+                              : '—'}
+                          </span>
+                          <span role="cell">{item.distance_km ?? '—'}</span>
+                          <span role="cell" className="admin-status">
+                            {item.status}
+                          </span>
+                        </div>
+                      ))}
                     </div>
-                    <div className="admin-pagination" aria-label="Strava activity history pages">
+                    <div
+                      className="admin-pagination"
+                      aria-label="Strava activity history pages"
+                    >
                       <span>
                         {stravaHistoryTotal ? stravaHistoryOffset + 1 : 0}–
                         {Math.min(
@@ -2384,7 +2651,10 @@ function AdminConsole({
                         disabled={stravaHistoryOffset === 0}
                         onClick={() =>
                           setStravaHistoryOffset(
-                            Math.max(0, stravaHistoryOffset - stravaHistoryLimit),
+                            Math.max(
+                              0,
+                              stravaHistoryOffset - stravaHistoryLimit,
+                            ),
                           )
                         }
                       >

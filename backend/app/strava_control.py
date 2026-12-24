@@ -15,7 +15,12 @@ class StravaControlError(RuntimeError):
 
 
 def request_control(
-    settings: Settings, method: str, path: str, payload: dict[str, Any] | None = None
+    settings: Settings,
+    method: str,
+    path: str,
+    payload: dict[str, Any] | None = None,
+    *,
+    timeout_seconds: float = 5,
 ) -> dict[str, Any]:
     base = settings.strava_sync_control_url.rstrip("/")
     token = settings.strava_sync_control_token
@@ -28,7 +33,7 @@ def request_control(
         headers["Content-Type"] = "application/json"
     request = Request(f"{base}/{path.lstrip('/')}", data=body, headers=headers, method=method)
     try:
-        with urlopen(request, timeout=5) as response:
+        with urlopen(request, timeout=timeout_seconds) as response:
             result = json.loads(response.read().decode("utf-8"))
     except (HTTPError, URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
         raise StravaControlError(f"STRAVA_SYNC control unavailable: {type(exc).__name__}") from exc
@@ -38,9 +43,16 @@ def request_control(
 
 
 def request_configured_control(
-    settings: Settings, method: str, path: str, payload: dict[str, Any] | None = None
+    settings: Settings,
+    method: str,
+    path: str,
+    payload: dict[str, Any] | None = None,
+    *,
+    timeout_seconds: float = 5,
 ) -> dict[str, Any]:
-    result = request_control(settings, method, path, payload)
+    result = request_control(
+        settings, method, path, payload, timeout_seconds=timeout_seconds
+    )
     if result.get("status") == "NOT_CONFIGURED":
         raise StravaControlError("STRAVA_SYNC control is not configured.")
     return result

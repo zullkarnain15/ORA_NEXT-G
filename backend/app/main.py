@@ -13,6 +13,7 @@ from .database import database_status
 from .logging_config import configure_logging
 from .schemas import ErrorResponse, Meta, SuccessResponse
 from .services import DomainError
+from .strava_recovery_monitor import StravaRecoveryMonitor
 
 settings = get_settings()
 started_at = monotonic()
@@ -23,8 +24,13 @@ logger = logging.getLogger("ora_next_g")
 async def lifespan(_: FastAPI):
     configure_logging(settings.log_level)
     logger.info("application_started", extra={"request_id": "-"})
-    yield
-    logger.info("application_stopped", extra={"request_id": "-"})
+    monitor = StravaRecoveryMonitor(settings)
+    monitor.start()
+    try:
+        yield
+    finally:
+        await monitor.stop()
+        logger.info("application_stopped", extra={"request_id": "-"})
 
 
 app = FastAPI(

@@ -80,6 +80,7 @@ from .schemas import (
     AdminPasswordChangeRequest,
     AdminQuestRequest,
     AdminQuestUpdateRequest,
+    AdminStravaAccountRequest,
     AdminStravaSchedulerRequest,
     AdminStravaSyncRequest,
     AdminUserCreateRequest,
@@ -809,6 +810,94 @@ def admin_strava_control_status(request: Request, session: Session = Depends(get
         return success(request, request_control(settings, "GET", "/status"))
     except StravaControlError as exc:
         raise DomainError("STRAVA_SYNC_UNAVAILABLE", str(exc), 503) from exc
+
+
+@router.get("/admin/strava/control/account")
+def admin_strava_control_account(request: Request, session: Session = Depends(get_db_session)):
+    require_permission(session, admin_token_from_request(request), "strava.read")
+    try:
+        result = request_configured_control(settings, "GET", "/account", timeout_seconds=10)
+    except StravaControlError as exc:
+        raise DomainError("STRAVA_SYNC_UNAVAILABLE", str(exc), 503) from exc
+    return success(request, result)
+
+
+@router.put("/admin/strava/control/account")
+def admin_strava_control_account_update(
+    request: Request,
+    payload: AdminStravaAccountRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "strava.sync")
+    values = payload.model_dump(exclude_none=True)
+    if not values:
+        raise DomainError(
+            "INVALID_STRAVA_ACCOUNT_SETTINGS",
+            "At least one account setting is required.",
+        )
+    try:
+        result = request_configured_control(
+            settings, "PUT", "/account", values, timeout_seconds=10
+        )
+    except StravaControlError as exc:
+        raise DomainError("STRAVA_SYNC_UNAVAILABLE", str(exc), 503) from exc
+    from .admin_services import _audit
+
+    _audit(session, principal, "strava.account.update", "strava_sync", None, "SUCCESS")
+    session.commit()
+    return success(request, result)
+
+
+@router.post("/admin/strava/control/session/check")
+def admin_strava_control_session_check(
+    request: Request, session: Session = Depends(get_db_session)
+):
+    require_permission(session, admin_token_from_request(request), "strava.read")
+    try:
+        result = request_configured_control(
+            settings, "POST", "/account/session/check", timeout_seconds=90
+        )
+    except StravaControlError as exc:
+        raise DomainError("STRAVA_SYNC_UNAVAILABLE", str(exc), 503) from exc
+    return success(request, result)
+
+
+@router.post("/admin/strava/control/session/reconnect")
+def admin_strava_control_session_reconnect(
+    request: Request, session: Session = Depends(get_db_session)
+):
+    principal = require_permission(session, admin_token_from_request(request), "strava.sync")
+    try:
+        result = request_configured_control(
+            settings, "POST", "/account/session/reconnect", timeout_seconds=90
+        )
+    except StravaControlError as exc:
+        raise DomainError("STRAVA_SYNC_UNAVAILABLE", str(exc), 503) from exc
+    from .admin_services import _audit
+
+    _audit(session, principal, "strava.session.reconnect", "strava_sync", None, "SUCCESS")
+    session.commit()
+    return success(request, result)
+
+
+@router.get("/admin/strava/control/recovery-history")
+def admin_strava_control_recovery_history(
+    request: Request,
+    limit: int = Query(10, ge=1, le=50),
+    offset: int = Query(0, ge=0),
+    session: Session = Depends(get_db_session),
+):
+    require_permission(session, admin_token_from_request(request), "strava.read")
+    try:
+        result = request_configured_control(
+            settings,
+            "GET",
+            f"/account/recovery-history?limit={limit}&offset={offset}",
+            timeout_seconds=10,
+        )
+    except StravaControlError as exc:
+        raise DomainError("STRAVA_SYNC_UNAVAILABLE", str(exc), 503) from exc
+    return success(request, result)
 
 
 @router.post("/admin/strava/control/sync", status_code=202)

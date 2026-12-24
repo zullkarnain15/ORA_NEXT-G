@@ -46,6 +46,15 @@ class Settings(BaseSettings):
     strava_sync_control_token: str | None = Field(
         default=None, validation_alias="ORA_STRAVA_SYNC_CONTROL_TOKEN"
     )
+    strava_auto_recovery_monitor_enabled: bool = Field(
+        default=True, validation_alias="ORA_STRAVA_AUTO_RECOVERY_MONITOR_ENABLED"
+    )
+    strava_auto_recovery_monitor_interval_seconds: int = Field(
+        default=60,
+        validation_alias="ORA_STRAVA_AUTO_RECOVERY_MONITOR_INTERVAL_SECONDS",
+        ge=30,
+        le=300,
+    )
     admin_session_ttl_seconds: int = Field(
         default=28800, validation_alias="ORA_ADMIN_SESSION_TTL_SECONDS", ge=300, le=86400
     )
