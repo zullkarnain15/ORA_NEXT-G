@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from base64 import b64encode
 from datetime import datetime, timedelta
+from hashlib import sha256
+from urllib.parse import urlparse
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -369,6 +371,26 @@ def _activity_import_preview(
     }
 
 
+def _validate_activity_import_url(value: str) -> str:
+    url = value.strip()
+    parsed = urlparse(url)
+    if parsed.scheme.lower() != "https" or parsed.hostname not in {
+        "strava.com",
+        "www.strava.com",
+        "strava.app.link",
+    } or not parsed.path:
+        raise DomainError(
+            "INVALID_STRAVA_ACTIVITY_URL",
+            "Use a valid HTTPS Strava activity link.",
+            422,
+        )
+    return url
+
+
+def _activity_import_queue_key(url: str) -> str:
+    return f"LINK:{sha256(url.encode('utf-8')).hexdigest()}"
+
+
 @router.post("/activity-import/preview")
 def activity_import_preview(
     request: Request,
@@ -386,17 +408,29 @@ def activity_import_submit(
     participant: Participant = Depends(participant_dependency),
     session: Session = Depends(get_db_session),
 ):
-    preview = _activity_import_preview(session, participant, payload.url)
-    if preview["status"] == "ALREADY_SYNCED":
-        return success(request, preview)
-    activity = preview["activity"]
+    source_url = _validate_activity_import_url(payload.url)
+    queue_key = _activity_import_queue_key(source_url)
+    existing_submission = session.scalar(
+        select(ActivityImportSubmission).where(
+            ActivityImportSubmission.activity_id == queue_key
+        )
+    )
+    if existing_submission:
+        return success(
+            request,
+            {
+                "status": existing_submission.status,
+                "submission_id": str(existing_submission.id),
+                "activity": existing_submission.payload,
+            },
+        )
     row = ActivityImportSubmission(
         participant_id=participant.id,
-        activity_id=activity["activity_id"],
-        athlete_id=activity["athlete_id"],
-        source_url=payload.url.strip(),
-        payload=activity,
-        status="PENDING_REVIEW",
+        activity_id=queue_key,
+        athlete_id="PENDING",
+        source_url=source_url,
+        payload={"source_url": source_url, "queue_key": queue_key},
+        status="QUEUED",
     )
     session.add(row)
     try:
@@ -405,7 +439,7 @@ def activity_import_submit(
         session.rollback()
         row = session.scalar(
             select(ActivityImportSubmission).where(
-                ActivityImportSubmission.activity_id == activity["activity_id"]
+                ActivityImportSubmission.activity_id == queue_key
             )
         )
         if not row:
@@ -415,7 +449,7 @@ def activity_import_submit(
         {
             "status": row.status,
             "submission_id": str(row.id),
-            "activity": activity,
+            "activity": row.payload,
         },
     )
 
@@ -432,7 +466,10 @@ def activity_import_history(
         .order_by(ActivityImportSubmission.created_at.desc())
         .limit(50)
     ).all()
-    return success(request, {"items": [_activity_import_submission_payload(session, row) for row in rows]})
+    return success(
+        request,
+        {"items": [_activity_import_submission_payload(session, row) for row in rows]},
+    )
 
 
 @router.post("/activities")

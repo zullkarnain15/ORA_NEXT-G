@@ -637,7 +637,7 @@ function AdminConsole({
     Awaited<ReturnType<typeof api.adminActivityImports>>['data']['items']
   >([]);
   const [activityImportQuery, setActivityImportQuery] = useState('');
-  const [activityImportStatus, setActivityImportStatus] = useState('PENDING_REVIEW');
+  const [activityImportStatus, setActivityImportStatus] = useState('');
   const [csv, setCsv] = useState(
     'nik,nickname,pin,status\nSYNTHETIC-NEW-001,RUNNER2,1234,active',
   );
@@ -2891,21 +2891,41 @@ function AdminConsole({
             )}
             {tab === 'activities' && (
               <Panel title="ACTIVITY MONITOR" icon="run.png">
-                <section className="admin-activity-import-review" aria-labelledby="activity-import-review-title">
+                <section
+                  className="admin-activity-import-review"
+                  aria-labelledby="activity-import-review-title"
+                >
                   <div className="admin-toolbar">
                     <div>
-                      <h3 id="activity-import-review-title">STRAVA ACTIVITY REVIEW</h3>
-                      <p className="admin-field-hint">Browser-extracted links require manual approval before XP is applied.</p>
+                      <h3 id="activity-import-review-title">
+                        STRAVA ACTIVITY REVIEW
+                      </h3>
+                      <p className="admin-field-hint">
+                        Submitted links are processed one at a time. Approval is
+                        required before XP is applied.
+                      </p>
                     </div>
                     <div className="admin-filter-grid">
                       <label>
                         SEARCH ACTIVITY OR ATHLETE
-                        <input value={activityImportQuery} onChange={(event) => setActivityImportQuery(event.target.value)} />
+                        <input
+                          value={activityImportQuery}
+                          onChange={(event) =>
+                            setActivityImportQuery(event.target.value)
+                          }
+                        />
                       </label>
                       <label>
                         IMPORT STATUS
-                        <select value={activityImportStatus} onChange={(event) => setActivityImportStatus(event.target.value)}>
+                        <select
+                          value={activityImportStatus}
+                          onChange={(event) =>
+                            setActivityImportStatus(event.target.value)
+                          }
+                        >
                           <option value="PENDING_REVIEW">PENDING REVIEW</option>
+                          <option value="QUEUED">QUEUED</option>
+                          <option value="PROCESSING">PROCESSING</option>
                           <option value="APPROVED">APPROVED</option>
                           <option value="REJECTED">REJECTED</option>
                           <option value="ALREADY_SYNCED">ALREADY SYNCED</option>
@@ -2920,16 +2940,46 @@ function AdminConsole({
                   ) : (
                     activityImports.map((item) => (
                       <div className="admin-row" key={item.id}>
-                        <strong>{String(item.activity.activity_title || 'STRAVA ACTIVITY')}</strong>
-                        <span>{item.activity_id} · Athlete {item.athlete_id}</span>
-                        <span>{item.nik || 'NIK unavailable'} · {item.status}</span>
-                        <span>{String(item.activity.distance_km ?? '—')} KM</span>
-                        {session.permissions.includes('activities.write') && item.status === 'PENDING_REVIEW' && (
-                          <div className="admin-form-actions">
-                            <button className="admin-button" type="button" onClick={() => void approveActivityImport(item.id)}>APPROVE</button>
-                            <button className="admin-button danger" type="button" onClick={() => void rejectActivityImport(item.id)}>REJECT</button>
-                          </div>
-                        )}
+                        <strong>
+                          {String(
+                            item.activity.activity_title ||
+                              item.source_url ||
+                              'STRAVA ACTIVITY',
+                          )}
+                        </strong>
+                        <span>
+                          {item.activity_id} · Athlete{' '}
+                          {item.athlete_id || 'PENDING'}
+                        </span>
+                        <span>
+                          {item.nik || 'NIK unavailable'} · {item.status}
+                        </span>
+                        <span>
+                          {String(item.activity.distance_km ?? '—')} KM
+                        </span>
+                        {session.permissions.includes('activities.write') &&
+                          item.status === 'PENDING_REVIEW' && (
+                            <div className="admin-form-actions">
+                              <button
+                                className="admin-button"
+                                type="button"
+                                onClick={() =>
+                                  void approveActivityImport(item.id)
+                                }
+                              >
+                                APPROVE
+                              </button>
+                              <button
+                                className="admin-button danger"
+                                type="button"
+                                onClick={() =>
+                                  void rejectActivityImport(item.id)
+                                }
+                              >
+                                REJECT
+                              </button>
+                            </div>
+                          )}
                       </div>
                     ))
                   )}

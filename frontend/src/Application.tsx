@@ -400,12 +400,9 @@ function RunPage() {
   const [runSeconds, setRunSeconds] = useState(0);
   const [showActivityImport, setShowActivityImport] = useState(false);
   const [activityImportUrl, setActivityImportUrl] = useState('');
-  const [activityImportPreview, setActivityImportPreview] = useState<Awaited<ReturnType<typeof api.activityImportPreview>>['data'] | null>(null);
-  const [activityImportMessage, setActivityImportMessage] = useState(
-    '',
-  );
-  const [activityImportBusy, setActivityImportBusy] = useState(false);
-  const [activityImportSubmitting, setActivityImportSubmitting] = useState(false);
+  const [activityImportMessage, setActivityImportMessage] = useState('');
+  const [activityImportSubmitting, setActivityImportSubmitting] =
+    useState(false);
   const [activityImportHistory, setActivityImportHistory] = useState<
     Awaited<ReturnType<typeof api.activityImportHistory>>['data']['items']
   >([]);
@@ -426,6 +423,24 @@ function RunPage() {
       .then((result) => setQueued(result.remaining))
       .catch(() => undefined);
   }, []);
+  useEffect(() => {
+    if (
+      !activityImportHistory.some((item) =>
+        ['QUEUED', 'PROCESSING', 'PENDING_REVIEW'].includes(item.status),
+      )
+    ) {
+      return undefined;
+    }
+    const timer = window.setInterval(() => {
+      void Promise.all([api.activityImportHistory(), api.activities()])
+        .then(([history, activityResult]) => {
+          setActivityImportHistory(history.data.items);
+          setActivities(activityResult.data.activities);
+        })
+        .catch(() => undefined);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [activityImportHistory]);
   useEffect(() => {
     if (runState !== 'running') return undefined;
     const timer = window.setInterval(
@@ -453,42 +468,21 @@ function RunPage() {
       setBusy(false);
     }
   }
-  async function fetchActivityImport() {
+  async function submitActivityImport() {
     setShowActivityImport(true);
-    setActivityImportBusy(true);
+    setActivityImportSubmitting(true);
     setActivityImportMessage('');
-    setActivityImportPreview(null);
     try {
-      const result = await api.activityImportCapability();
-      if (!result.data.enabled) {
-        setActivityImportMessage(result.data.message);
-        return;
-      }
       if (!activityImportUrl.trim()) {
         setActivityImportMessage('Paste a Strava activity link first.');
         return;
       }
-      const preview = await api.activityImportPreview(activityImportUrl.trim());
-      setActivityImportPreview(preview.data);
-    } catch (reason) {
-      setActivityImportMessage(
-        messageOf(reason),
-      );
-    } finally {
-      setActivityImportBusy(false);
-    }
-  }
-  async function submitActivityImport() {
-    setActivityImportSubmitting(true);
-    setActivityImportMessage('');
-    try {
       const result = await api.activityImportSubmit(activityImportUrl.trim());
       setActivityImportMessage(
-        result.data.status === 'PENDING_REVIEW'
-          ? 'Submitted for admin review.'
-          : `Import status: ${result.data.status}`,
+        result.data.status === 'QUEUED'
+          ? 'Submit success. Your link is queued for organizer review.'
+          : `Import status: ${result.data.status.replaceAll('_', ' ')}`,
       );
-      setActivityImportPreview(null);
       setActivityImportUrl('');
       const history = await api.activityImportHistory();
       setActivityImportHistory(history.data.items);
@@ -548,8 +542,8 @@ function RunPage() {
       </Panel>
       <Panel title="STRAVA ACTIVITY IMPORT" icon="adventure.png">
         <p>
-          Paste a Strava activity link. ORA opens it through the authenticated
-          VPS browser session and validates the Athlete ID mapping.
+          Paste a Strava activity link and submit it. The VPS processes links
+          one at a time; the organizer reviews the result before XP is applied.
         </p>
         <label htmlFor="strava-activity-link">STRAVA ACTIVITY LINK</label>
         <input
@@ -560,24 +554,13 @@ function RunPage() {
           inputMode="url"
           autoComplete="off"
         />
-        <PixelButton secondary onClick={() => void fetchActivityImport()} disabled={activityImportBusy}>
-          {activityImportBusy ? 'FETCHING...' : 'FETCH ACTIVITY'}
+        <PixelButton
+          secondary
+          onClick={() => void submitActivityImport()}
+          disabled={activityImportSubmitting}
+        >
+          {activityImportSubmitting ? 'SUBMITTING...' : 'SUBMIT ACTIVITY'}
         </PixelButton>
-        {activityImportPreview && (
-          <div className="activity-import-preview" aria-live="polite">
-            <strong>{activityImportPreview.activity.activity_title || 'STRAVA ACTIVITY'}</strong>
-            <span>{activityImportPreview.activity.activity_type || 'RUN'}</span>
-            <span>{activityImportPreview.activity.distance_km ?? '—'} KM · {activityImportPreview.activity.duration_seconds ?? '—'} SEC</span>
-            <span>Athlete ID: {activityImportPreview.activity.athlete_id}</span>
-            {activityImportPreview.status === 'ALREADY_SYNCED' ? (
-              <Status kind="empty">ALREADY SYNCED — no duplicate reward will be created.</Status>
-            ) : (
-              <PixelButton onClick={() => void submitActivityImport()} disabled={activityImportSubmitting}>
-                {activityImportSubmitting ? 'SUBMITTING...' : 'SUBMIT FOR REVIEW'}
-              </PixelButton>
-            )}
-          </div>
-        )}
         {showActivityImport && activityImportMessage && (
           <Status kind="empty">{activityImportMessage}</Status>
         )}
@@ -604,8 +587,13 @@ function RunPage() {
         ) : (
           activityImportHistory.map((item) => (
             <div className="activity-row" key={item.id}>
-              <strong>{item.activity_id}</strong>
+              <strong>
+                {String(item.activity.activity_title || item.source_url)}
+              </strong>
               <span>{item.status.replaceAll('_', ' ')}</span>
+              {(item.failure_reason || item.rejection_reason) && (
+                <small>{item.failure_reason || item.rejection_reason}</small>
+              )}
             </div>
           ))
         )}

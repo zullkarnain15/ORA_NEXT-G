@@ -62,3 +62,20 @@ def test_flat_probe_uses_authoritative_persisted_session_snapshot(monkeypatch):
 
     assert result["session"]["state"] == "WAITING_FOR_CONFIRMATION"
     assert result["session"]["observed_athlete_id"] == "1310617363"
+
+
+def test_activity_import_submit_queues_only_valid_https_strava_links():
+    url = "https://strava.app.link/example"
+
+    assert routes._validate_activity_import_url(url) == url
+    assert routes._activity_import_queue_key(url).startswith("LINK:")
+    assert routes._activity_import_queue_key(url) == routes._activity_import_queue_key(url)
+
+
+def test_activity_import_submit_rejects_non_strava_urls():
+    try:
+        routes._validate_activity_import_url("https://example.com/activity/123")
+    except routes.DomainError as error:
+        assert error.code == "INVALID_STRAVA_ACTIVITY_URL"
+    else:
+        raise AssertionError("non-Strava URL must be rejected")

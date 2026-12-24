@@ -1,0 +1,161 @@
+"""Persistent, single-flight queue for browser-based Strava link imports."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import Any
+
+from sqlalchemy import select
+
+from .config import Settings
+from .database import configured_engine, session_factory
+from .models import Activity, ActivityImportSubmission, Participant, StravaAthleteMapping
+from .strava_control import StravaControlError, request_configured_control
+
+logger = logging.getLogger("ora_next_g.activity_import")
+
+
+class ActivityImportQueueWorker:
+    """Process queued links sequentially without becoming the scrape scheduler."""
+
+    def __init__(self, settings: Settings, poll_seconds: float = 5.0):
+        self.settings = settings
+        self.poll_seconds = poll_seconds
+        self._stop = asyncio.Event()
+        self._task: asyncio.Task[None] | None = None
+
+    def start(self) -> None:
+        if self._task is None or self._task.done():
+            self._stop = asyncio.Event()
+            self._task = asyncio.create_task(self._run(), name="activity-import-queue")
+
+    async def stop(self) -> None:
+        self._stop.set()
+        if self._task:
+            await self._task
+            self._task = None
+
+    async def _run(self) -> None:
+        while not self._stop.is_set():
+            processed = await asyncio.to_thread(self._process_one)
+            if processed:
+                continue
+            try:
+                await asyncio.wait_for(self._stop.wait(), timeout=self.poll_seconds)
+            except TimeoutError:
+                pass
+
+    def _process_one(self) -> bool:
+        engine = configured_engine()
+        if engine is None:
+            return False
+        session = session_factory(engine)()
+        try:
+            row = session.scalar(
+                select(ActivityImportSubmission)
+                .where(ActivityImportSubmission.status == "QUEUED")
+                .order_by(ActivityImportSubmission.created_at.asc())
+                .with_for_update(skip_locked=True)
+            )
+            if row is None:
+                return False
+            row.status = "PROCESSING"
+            row.failure_reason = None
+            session.commit()
+            self._resolve_one(session, row)
+            return True
+        finally:
+            session.close()
+
+    def _resolve_one(self, session, row: ActivityImportSubmission) -> None:
+        try:
+            raw = request_configured_control(
+                self.settings,
+                "POST",
+                "/activity/import/preview",
+                {"url": row.source_url},
+                timeout_seconds=90,
+            )
+            activity_id = str(raw.get("activity_id") or "").strip()
+            athlete_id = str(raw.get("athlete_id") or "").strip()
+            if not activity_id or not athlete_id:
+                raise ValueError("missing activity identity")
+
+            participant = session.get(Participant, row.participant_id)
+            mapping = session.scalar(
+                select(StravaAthleteMapping).where(
+                    StravaAthleteMapping.athlete_id == athlete_id,
+                    StravaAthleteMapping.active.is_(True),
+                )
+            )
+            if not participant or not mapping or mapping.participant_id != row.participant_id:
+                row.activity_id = activity_id
+                row.athlete_id = athlete_id
+                row.status = "FAILED"
+                row.failure_reason = "Strava Athlete ID is not mapped to this participant."
+                session.commit()
+                return
+
+            existing = session.scalar(
+                select(Activity).where(Activity.source_activity_id == activity_id)
+            )
+            if existing:
+                row.activity_id = activity_id
+                row.athlete_id = athlete_id
+                row.imported_activity_id = existing.id
+                row.status = "ALREADY_SYNCED"
+                session.commit()
+                return
+
+            other_submission = session.scalar(
+                select(ActivityImportSubmission).where(
+                    ActivityImportSubmission.activity_id == activity_id,
+                    ActivityImportSubmission.id != row.id,
+                )
+            )
+            if other_submission:
+                row.activity_id = activity_id
+                row.athlete_id = athlete_id
+                row.status = "ALREADY_SYNCED"
+                row.failure_reason = "This Strava activity is already in the import queue."
+                session.commit()
+                return
+
+            row.activity_id = activity_id
+            row.athlete_id = athlete_id
+            row.payload = self._activity_payload(raw, row.source_url)
+            row.status = "PENDING_REVIEW"
+            session.commit()
+        except Exception as exc:
+            session.rollback()
+            current = session.get(ActivityImportSubmission, row.id)
+            if current:
+                current.status = "FAILED"
+                current.failure_reason = (
+                    "VPS browser could not process this Strava link. "
+                    "Check the Strava session and retry later."
+                )
+                session.commit()
+            if isinstance(exc, StravaControlError):
+                logger.warning("activity_import_control_failed submission=%s", row.id)
+            else:
+                logger.exception("activity_import_processing_failed submission=%s", row.id)
+
+    @staticmethod
+    def _activity_payload(raw: dict[str, Any], source_url: str) -> dict[str, Any]:
+        return {
+            "activity_id": str(raw.get("activity_id") or ""),
+            "athlete_id": str(raw.get("athlete_id") or ""),
+            "athlete_name": raw.get("athlete"),
+            "activity_title": raw.get("activity_title"),
+            "activity_type": raw.get("activity_type"),
+            "start_date_utc": raw.get("start_date_utc"),
+            "activity_date": raw.get("activity_date"),
+            "distance_km": raw.get("distance"),
+            "duration_seconds": raw.get("duration"),
+            "elapsed_time_seconds": raw.get("elapsed_time"),
+            "pace_seconds_per_km": raw.get("pace"),
+            "elevation_gain_meters": raw.get("elevation_gain"),
+            "source_url": raw.get("activity_url") or raw.get("resolved_url") or source_url,
+        }

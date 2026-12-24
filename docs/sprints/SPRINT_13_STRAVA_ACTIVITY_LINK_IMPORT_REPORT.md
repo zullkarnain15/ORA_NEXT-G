@@ -29,8 +29,13 @@ existing authenticated browser session.
 - Added STRAVA_SYNC `POST /activity/import/preview`, reusing the existing
   `BrowserEngine` and `recover_activity()` path.
 - Added secure Strava URL validation for direct and `strava.app.link` links.
-- Added participant preview/submit-for-review UI and persistent submission
-  records.
+- Changed the participant action to submit the link immediately. ORA persists
+  the link as `QUEUED` without opening the browser during the user request.
+- Added a single-flight VPS queue worker that resolves links one at a time
+  through STRAVA_SYNC, then updates the submission to `PENDING_REVIEW`,
+  `ALREADY_SYNCED`, or `FAILED`.
+- Added user history polling so the final review and activity result appears in
+  the participant interface without a page refresh.
 - Added Admin Center review listing and approve/reject actions.
 - Approval reuses the existing activity ingestion/reward/idempotency service.
 - Scheduler, ROG, Chromium profile, and existing Strava session were not changed.
@@ -42,7 +47,8 @@ existing authenticated browser session.
 - Frontend unit tests: 9 passed.
 - Frontend typecheck: passed.
 - Frontend production build: passed.
-- Backend focused tests: 4 passed using `backend/.venv312`.
+- Backend focused tests: 6 passed using `backend/.venv312`.
+- Backend ruff: passed for the queue and route changes.
 - ORA deployed to VPS release `96742959ceab`; service health and readiness are
   both OK, including PostgreSQL/schema readiness.
 - STRAVA_SYNC deployed to VPS release `844aea0cf373`; service health is OK and

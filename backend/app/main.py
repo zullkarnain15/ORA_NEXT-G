@@ -8,6 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from .activity_import_worker import ActivityImportQueueWorker
 from .config import get_settings
 from .database import database_status
 from .logging_config import configure_logging
@@ -25,10 +26,13 @@ async def lifespan(_: FastAPI):
     configure_logging(settings.log_level)
     logger.info("application_started", extra={"request_id": "-"})
     monitor = StravaRecoveryMonitor(settings)
+    activity_import_worker = ActivityImportQueueWorker(settings)
     monitor.start()
+    activity_import_worker.start()
     try:
         yield
     finally:
+        await activity_import_worker.stop()
         await monitor.stop()
         logger.info("application_stopped", extra={"request_id": "-"})
 
