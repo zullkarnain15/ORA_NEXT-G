@@ -1,4 +1,6 @@
+import pytest
 from app import routes
+from app.activity_import_worker import ActivityImportQueueWorker
 
 
 def test_activity_import_capability_reports_browser_control_configuration():
@@ -79,3 +81,11 @@ def test_activity_import_submit_rejects_non_strava_urls():
         assert error.code == "INVALID_STRAVA_ACTIVITY_URL"
     else:
         raise AssertionError("non-Strava URL must be rejected")
+
+
+def test_activity_import_delivery_requires_timezone_aware_start_time():
+    assert ActivityImportQueueWorker._parse_activity_start(
+        "2026-12-23T06:00:00Z"
+    ).tzinfo is not None
+    with pytest.raises(ValueError):
+        ActivityImportQueueWorker._parse_activity_start("2026-12-23")

@@ -546,10 +546,6 @@ function RunPage() {
         </div>
       </Panel>
       <Panel title="STRAVA ACTIVITY IMPORT" icon="adventure.png">
-        <p>
-          Paste a Strava activity link and submit it. The VPS processes links
-          one at a time; the organizer reviews the result before XP is applied.
-        </p>
         <label htmlFor="strava-activity-link">STRAVA ACTIVITY LINK</label>
         <input
           id="strava-activity-link"
@@ -605,14 +601,14 @@ function RunPage() {
               </strong>
               <span
                 className={`activity-import-result ${
-                  ['APPROVED', 'ALREADY_SYNCED'].includes(item.status)
+                  ['APPROVED', 'DELIVERED', 'ALREADY_SYNCED'].includes(item.status)
                     ? 'success'
                     : ['FAILED', 'REJECTED'].includes(item.status)
                       ? 'failed'
                       : 'pending'
                 }`}
               >
-                {['APPROVED', 'ALREADY_SYNCED'].includes(item.status)
+                {['APPROVED', 'DELIVERED', 'ALREADY_SYNCED'].includes(item.status)
                   ? 'SUCCESS'
                   : ['FAILED', 'REJECTED'].includes(item.status)
                     ? 'FAILED'

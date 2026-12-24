@@ -43,14 +43,24 @@ existing authenticated browser session.
 - Changed the participant action to submit the link immediately. ORA persists
   the link as `QUEUED` without opening the browser during the user request.
 - Added a single-flight VPS queue worker that resolves links one at a time
-  through STRAVA_SYNC, then updates the submission to `PENDING_REVIEW`,
-  `ALREADY_SYNCED`, or `FAILED`.
+  through STRAVA_SYNC, then delivers mapped activities directly through the
+  existing ORA activity/XP/quest service. Successful delivery is `DELIVERED`,
+  idempotent replay is `ALREADY_SYNCED`, and extraction or delivery failures
+  remain `FAILED`.
 - Added user history polling so the final review and activity result appears in
   the participant interface without a page refresh.
-- Added Admin Center review listing and approve/reject actions.
+- Removed the participant-card explanatory paragraph and Admin Center
+  approve/reject controls. Admin Center now shows the automatic processing
+  queue; activities without a valid Athlete mapping remain in recovery as
+  `PENDING_MAPPING`.
 - Re-submitting the same FAILED link requeues that single submission without
   scraping a second time or creating a second reward.
-- Approval reuses the existing activity ingestion/reward/idempotency service.
+- Historical `PENDING_REVIEW` rows are replayed from their stored payload by
+  the worker, without scraping again. Delivery reuses the existing activity
+  ingestion/reward/idempotency service and validates the active mapping again.
+- Concurrent activity delivery now treats either the idempotency key or the
+  Strava source activity ID collision as `DUPLICATE`, preventing a second XP
+  grant.
 - Scheduler, ROG, Chromium profile, and existing Strava session were not changed.
 
 ## Validation
@@ -62,6 +72,12 @@ existing authenticated browser session.
 - Frontend production build: passed.
 - Backend focused tests: 6 passed using `backend/.venv312`.
 - Backend ruff: passed for the queue and route changes.
+- Follow-up backend contract/regression tests: 31 passed without a database;
+  backend ruff, frontend lint, typecheck, 9 frontend tests, and production
+  build passed.
+- Full PostgreSQL integration suite was not run because no disposable
+  `ORA_TEST_DATABASE_URL` was configured; no production database was used as a
+  substitute.
 - ORA deployed to VPS release `96742959ceab`; service health and readiness are
   both OK, including PostgreSQL/schema readiness.
 - STRAVA_SYNC deployed to VPS release `844aea0cf373`; service health is OK and
@@ -75,6 +91,7 @@ existing authenticated browser session.
 ## Remaining UAT
 
 Use a real link visible in the VPS Chromium session, verify the extracted
-Athlete ID, submit for review, approve once, then retry approval and confirm no
-second activity or XP ledger entry is created. An inaccessible/private page
-must remain a clear failure and must not create a submission.
+Athlete ID, submit it, and confirm that a valid mapped activity is delivered
+without manual approval. Replay the same link and confirm no second activity or
+XP ledger entry is created. An inaccessible/private page must remain a clear
+failure and must not create a submission.

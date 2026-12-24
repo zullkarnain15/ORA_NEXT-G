@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -11,13 +12,14 @@ from sqlalchemy import select
 from .config import Settings
 from .database import configured_engine, session_factory
 from .models import (
-    Activity,
     ActivityImportSubmission,
     Participant,
     StravaAthlete,
     StravaAthleteMapping,
     StravaPendingActivity,
+    utc_now,
 )
+from .services import submit_activity
 from .strava_control import StravaControlError, request_configured_control
 
 logger = logging.getLogger("ora_next_g.activity_import")
@@ -61,22 +63,50 @@ class ActivityImportQueueWorker:
         try:
             row = session.scalar(
                 select(ActivityImportSubmission)
-                .where(ActivityImportSubmission.status == "QUEUED")
+                .where(ActivityImportSubmission.status.in_(("QUEUED", "PENDING_REVIEW")))
                 .order_by(ActivityImportSubmission.created_at.asc())
                 .with_for_update(skip_locked=True)
             )
             if row is None:
                 return False
+            use_stored_payload = row.status == "PENDING_REVIEW"
             row.status = "PROCESSING"
             row.failure_reason = None
             session.commit()
-            self._resolve_one(session, row)
+            self._resolve_one(session, row, use_stored_payload=use_stored_payload)
             return True
         finally:
             session.close()
 
-    def _resolve_one(self, session, row: ActivityImportSubmission) -> None:
+    def _resolve_one(
+        self, session, row: ActivityImportSubmission, *, use_stored_payload: bool = False
+    ) -> None:
         try:
+            if use_stored_payload and row.activity_id and row.athlete_id != "PENDING":
+                participant = session.get(Participant, row.participant_id)
+                mapping = session.scalar(
+                    select(StravaAthleteMapping).where(
+                        StravaAthleteMapping.athlete_id == row.athlete_id,
+                        StravaAthleteMapping.active.is_(True),
+                    )
+                )
+                if (
+                    not participant
+                    or not mapping
+                    or mapping.participant_id != row.participant_id
+                ):
+                    row.status = "FAILED"
+                    row.failure_reason = "Strava Athlete ID is not mapped to this participant."
+                    session.commit()
+                    return
+                self._deliver_mapped_activity(
+                    session,
+                    row,
+                    participant,
+                    row.payload,
+                )
+                return
+
             raw = request_configured_control(
                 self.settings,
                 "POST",
@@ -116,6 +146,9 @@ class ActivityImportQueueWorker:
                 session.commit()
                 return
 
+            row.activity_id = activity_id
+            row.athlete_id = athlete_id
+            row.payload = activity_payload
             self._record_athlete_and_pending_activity(
                 session,
                 activity_id,
@@ -124,37 +157,7 @@ class ActivityImportQueueWorker:
                 activity_payload,
                 create_pending=False,
             )
-
-            existing = session.scalar(
-                select(Activity).where(Activity.source_activity_id == activity_id)
-            )
-            if existing:
-                row.activity_id = activity_id
-                row.athlete_id = athlete_id
-                row.imported_activity_id = existing.id
-                row.status = "ALREADY_SYNCED"
-                session.commit()
-                return
-
-            other_submission = session.scalar(
-                select(ActivityImportSubmission).where(
-                    ActivityImportSubmission.activity_id == activity_id,
-                    ActivityImportSubmission.id != row.id,
-                )
-            )
-            if other_submission:
-                row.activity_id = activity_id
-                row.athlete_id = athlete_id
-                row.status = "ALREADY_SYNCED"
-                row.failure_reason = "This Strava activity is already in the import queue."
-                session.commit()
-                return
-
-            row.activity_id = activity_id
-            row.athlete_id = athlete_id
-            row.payload = activity_payload
-            row.status = "PENDING_REVIEW"
-            session.commit()
+            self._deliver_mapped_activity(session, row, participant, activity_payload)
         except Exception as exc:
             session.rollback()
             current = session.get(ActivityImportSubmission, row.id)
@@ -177,6 +180,72 @@ class ActivityImportQueueWorker:
                     row.id,
                     extra={"request_id": "-"},
                 )
+
+    @staticmethod
+    def _parse_activity_start(value: Any) -> datetime:
+        if not value:
+            raise ValueError("missing activity timestamp")
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            raise ValueError("activity timestamp must include timezone")
+        return parsed
+
+    @staticmethod
+    def _deliver_mapped_activity(session, row, participant, payload: dict[str, Any]) -> None:
+        if participant is None:
+            row.status = "FAILED"
+            row.failure_reason = "The submitting participant no longer exists."
+            session.commit()
+            return
+
+        try:
+            started_at = ActivityImportQueueWorker._parse_activity_start(
+                payload.get("start_date_utc")
+            )
+        except ValueError:
+            row.status = "FAILED"
+            row.failure_reason = "Strava did not provide a usable activity timestamp."
+            session.commit()
+            return
+
+        duration = int(payload.get("duration_seconds") or 0)
+        result = submit_activity(
+            session,
+            participant,
+            {
+                "activity_id": row.activity_id,
+                "idempotency_key": f"strava:{row.activity_id}",
+                "source_system": "strava_import",
+                "athlete_id": row.athlete_id,
+                "started_at": started_at,
+                "ended_at": started_at + timedelta(seconds=duration),
+                "duration_seconds": duration,
+                "distance_km": payload.get("distance_km") or 0,
+                "source_url": payload.get("source_url") or row.source_url,
+            },
+        )
+        row.reviewed_by = "SYSTEM_QUEUE"
+        row.reviewed_at = utc_now()
+        row.imported_activity_id = result.get("activity_id")
+        row.failure_reason = None
+        if result.get("status") == "DUPLICATE":
+            row.status = "ALREADY_SYNCED"
+        elif result.get("status") == "SAVED":
+            row.status = "DELIVERED"
+        else:
+            row.status = "FAILED"
+            row.failure_reason = "Activity could not be delivered to ORA."
+
+        pending = session.scalar(
+            select(StravaPendingActivity).where(
+                StravaPendingActivity.activity_id == row.activity_id
+            )
+        )
+        if pending and row.status in {"DELIVERED", "ALREADY_SYNCED"}:
+            pending.status = "SYNCED"
+            pending.failure_reason = None
+            pending.processed_at = utc_now()
+        session.commit()
 
     @staticmethod
     def _record_athlete_and_pending_activity(

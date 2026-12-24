@@ -477,7 +477,12 @@ def submit_activity(session: Session, participant: Participant, payload: dict) -
     except IntegrityError:
         session.rollback()
         existing = session.scalar(
-            select(Activity).where(Activity.idempotency_key == idempotency_key)
+            select(Activity).where(
+                or_(
+                    Activity.idempotency_key == idempotency_key,
+                    Activity.source_activity_id == activity_id,
+                )
+            )
         )
         if existing:
             return {"status": "DUPLICATE", "activity_id": str(existing.id), "xp_awarded": 0}

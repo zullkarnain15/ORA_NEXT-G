@@ -1396,24 +1396,6 @@ function AdminConsole({
       setManualActivityBusy(false);
     }
   }
-  async function approveActivityImport(id: string) {
-    try {
-      await api.adminApproveActivityImport(id);
-      await load();
-    } catch (reason) {
-      setError(messageOf(reason));
-    }
-  }
-  async function rejectActivityImport(id: string) {
-    const reason = window.prompt('Reason for rejecting this Strava import:');
-    if (!reason?.trim()) return;
-    try {
-      await api.adminRejectActivityImport(id, reason.trim());
-      await load();
-    } catch (error) {
-      setError(messageOf(error));
-    }
-  }
   async function toggleQuest(quest: (typeof quests)[number]) {
     try {
       await api.adminUpdateQuest(quest.id, { active: !quest.active });
@@ -2898,11 +2880,11 @@ function AdminConsole({
                   <div className="admin-toolbar">
                     <div>
                       <h3 id="activity-import-review-title">
-                        STRAVA ACTIVITY REVIEW
+                        STRAVA ACTIVITY QUEUE
                       </h3>
                       <p className="admin-field-hint">
-                        Submitted links are processed one at a time. Approval is
-                        required before XP is applied.
+                        Valid mapped activities are processed automatically.
+                        Unmapped athletes remain available for recovery.
                       </p>
                     </div>
                     <div className="admin-filter-grid">
@@ -2923,11 +2905,10 @@ function AdminConsole({
                             setActivityImportStatus(event.target.value)
                           }
                         >
-                          <option value="PENDING_REVIEW">PENDING REVIEW</option>
                           <option value="QUEUED">QUEUED</option>
                           <option value="PROCESSING">PROCESSING</option>
+                          <option value="DELIVERED">DELIVERED</option>
                           <option value="APPROVED">APPROVED</option>
-                          <option value="REJECTED">REJECTED</option>
                           <option value="ALREADY_SYNCED">ALREADY SYNCED</option>
                           <option value="FAILED">FAILED</option>
                           <option value="">ALL</option>
@@ -2957,29 +2938,6 @@ function AdminConsole({
                         <span>
                           {String(item.activity.distance_km ?? '—')} KM
                         </span>
-                        {session.permissions.includes('activities.write') &&
-                          item.status === 'PENDING_REVIEW' && (
-                            <div className="admin-form-actions">
-                              <button
-                                className="admin-button"
-                                type="button"
-                                onClick={() =>
-                                  void approveActivityImport(item.id)
-                                }
-                              >
-                                APPROVE
-                              </button>
-                              <button
-                                className="admin-button danger"
-                                type="button"
-                                onClick={() =>
-                                  void rejectActivityImport(item.id)
-                                }
-                              >
-                                REJECT
-                              </button>
-                            </div>
-                          )}
                       </div>
                     ))
                   )}
