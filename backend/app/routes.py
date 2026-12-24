@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from base64 import b64encode
 from datetime import datetime, timedelta
 from hashlib import sha256
@@ -316,6 +317,7 @@ def activity_import_capability(
 def _activity_import_preview(
     session: Session, participant: Participant, url: str
 ) -> dict:
+    url = _validate_activity_import_url(url)
     try:
         raw = request_configured_control(
             settings,
@@ -372,19 +374,29 @@ def _activity_import_preview(
 
 
 def _validate_activity_import_url(value: str) -> str:
-    url = value.strip()
-    parsed = urlparse(url)
-    if parsed.scheme.lower() != "https" or parsed.hostname not in {
-        "strava.com",
-        "www.strava.com",
-        "strava.app.link",
-    } or not parsed.path:
-        raise DomainError(
-            "INVALID_STRAVA_ACTIVITY_URL",
-            "Use a valid HTTPS Strava activity link.",
-            422,
-        )
-    return url
+    candidates = re.findall(
+        r"https://(?:www\.)?strava\.com[^\s<>\"']*|https://strava\.app\.link[^\s<>\"']*",
+        value or "",
+        flags=re.IGNORECASE,
+    )
+    for candidate in candidates:
+        url = candidate.rstrip(".,;:!?)]}")
+        parsed = urlparse(url)
+        if (
+            parsed.scheme.lower() == "https"
+            and parsed.hostname
+            and parsed.hostname.lower()
+            in {"strava.com", "www.strava.com", "strava.app.link"}
+            and parsed.path
+            and not parsed.username
+            and not parsed.password
+        ):
+            return url
+    raise DomainError(
+        "INVALID_STRAVA_ACTIVITY_URL",
+        "Use a valid HTTPS Strava activity link.",
+        422,
+    )
 
 
 def _activity_import_queue_key(url: str) -> str:

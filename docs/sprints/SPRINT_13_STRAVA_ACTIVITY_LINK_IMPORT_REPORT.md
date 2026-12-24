@@ -40,6 +40,9 @@ existing authenticated browser session.
   Shiddiq`) as unmapped and Activity History entry `20958632032` as
   `PENDING_MAPPING`, preserving the extracted payload for remapping.
 - Added secure Strava URL validation for direct and `strava.app.link` links.
+- Share text copied from Strava is also accepted, for example
+  `Check out my run on Strava: https://strava.app.link/...`; ORA extracts and
+  validates the HTTPS Strava URL before queueing it.
 - Changed the participant action to submit the link immediately. ORA persists
   the link as `QUEUED` without opening the browser during the user request.
 - Added a single-flight VPS queue worker that resolves links one at a time
@@ -75,6 +78,7 @@ existing authenticated browser session.
 - Follow-up backend contract/regression tests: 31 passed without a database;
   backend ruff, frontend lint, typecheck, 9 frontend tests, and production
   build passed.
+- Share-text URL regression coverage is included in the backend contract tests.
 - Full PostgreSQL integration suite was not run because no disposable
   `ORA_TEST_DATABASE_URL` was configured; no production database was used as a
   substitute.

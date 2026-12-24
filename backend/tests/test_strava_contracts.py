@@ -74,6 +74,17 @@ def test_activity_import_submit_queues_only_valid_https_strava_links():
     assert routes._activity_import_queue_key(url) == routes._activity_import_queue_key(url)
 
 
+def test_activity_import_accepts_strava_share_text_and_normalizes_url():
+    text = "Check out my run on Strava: https://strava.app.link/ybPJQAdW78b"
+
+    assert routes._validate_activity_import_url(text) == (
+        "https://strava.app.link/ybPJQAdW78b"
+    )
+    assert routes._validate_activity_import_url(
+        "https://strava.app.link/ybPJQAdW78b."
+    ) == "https://strava.app.link/ybPJQAdW78b"
+
+
 def test_activity_import_submit_rejects_non_strava_urls():
     try:
         routes._validate_activity_import_url("https://example.com/activity/123")
