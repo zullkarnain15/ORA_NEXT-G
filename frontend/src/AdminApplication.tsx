@@ -222,6 +222,20 @@ function displayValue(value: unknown, fallback = '—') {
   return String(value);
 }
 
+function stravaSessionLabel(session: Record<string, unknown> | undefined) {
+  const state = String(session?.state ?? '').toUpperCase();
+  const authState = String(session?.auth_state ?? '').toLowerCase();
+  if (
+    state === 'WAITING_FOR_LOGIN' ||
+    ['login-required', 'onboarding', 'expired', 'logged-out'].includes(
+      authState,
+    )
+  ) {
+    return 'LOGIN REQUIRED';
+  }
+  return displayValue(session?.state);
+}
+
 function ParticipantLookup({
   id,
   value,
@@ -535,6 +549,8 @@ function AdminConsole({
   const canWrite = session.permissions.includes('participants.write');
   const canMap = session.permissions.includes('mapping.write');
   const canManageAdmins = session.permissions.includes('admin.users.read');
+  const stravaLoginRequired =
+    stravaSessionLabel(stravaControl?.session) === 'LOGIN REQUIRED';
   const load = useCallback(async () => {
     setError('');
     try {
@@ -1458,7 +1474,7 @@ function AdminConsole({
                       />
                       <Kpi
                         label="SESSION"
-                        value={displayValue(stravaControl?.session?.state)}
+                        value={stravaSessionLabel(stravaControl?.session)}
                       />
                       <Kpi
                         label="ORA DELIVERY"
@@ -1471,6 +1487,12 @@ function AdminConsole({
                         value={stravaControl?.scheduler?.enabled ? 'ON' : 'OFF'}
                       />
                     </div>
+                    {stravaLoginRequired && (
+                      <Status kind="error">
+                        LOGIN REQUIRED — complete manual Strava authentication
+                        in the secure VNC profile before syncing.
+                      </Status>
+                    )}
                     <div className="admin-strava-control-grid">
                       <section className="admin-strava-control-card">
                         <h3>SYNC OPERATIONS</h3>
@@ -1499,7 +1521,7 @@ function AdminConsole({
                             className="admin-button"
                             type="button"
                             onClick={() => void syncStravaNow()}
-                            disabled={stravaSyncBusy}
+                            disabled={stravaSyncBusy || stravaLoginRequired}
                           >
                             {stravaSyncBusy ? 'SYNCING...' : 'SYNC NOW'}
                           </button>
