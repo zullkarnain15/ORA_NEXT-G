@@ -29,3 +29,25 @@ def test_existing_strava_account_envelope_is_not_replaced(monkeypatch):
     }
 
     assert routes._strava_account_envelope(payload) is payload
+
+
+def test_flat_probe_uses_authoritative_persisted_session_snapshot(monkeypatch):
+    monkeypatch.setattr(
+        routes,
+        "request_configured_control",
+        lambda *args, **kwargs: {
+            "account": {"bound_strava_athlete_id": "1310617363"},
+            "session": {
+                "state": "WAITING_FOR_CONFIRMATION",
+                "auth_state": "active",
+                "observed_athlete_id": "1310617363",
+            },
+        },
+    )
+
+    result = routes._strava_account_envelope(
+        {"state": "active", "auth_state": "active"}
+    )
+
+    assert result["session"]["state"] == "WAITING_FOR_CONFIRMATION"
+    assert result["session"]["observed_athlete_id"] == "1310617363"

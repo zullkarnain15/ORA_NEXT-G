@@ -125,7 +125,10 @@ def _strava_account_envelope(result: dict) -> dict:
     if isinstance(result.get("account"), dict) and isinstance(result.get("session"), dict):
         return result
     snapshot = request_configured_control(settings, "GET", "/account", timeout_seconds=10)
-    return {"account": snapshot.get("account", {}), "session": result}
+    return {
+        "account": snapshot.get("account", {}),
+        "session": snapshot.get("session") or result,
+    }
 
 
 def _xp_adjustment_values(payload: AdminXpAdjustmentRequest) -> tuple[str | None, str | None, int]:
@@ -887,6 +890,25 @@ def admin_strava_control_session_reconnect(
     from .admin_services import _audit
 
     _audit(session, principal, "strava.session.reconnect", "strava_sync", None, "SUCCESS")
+    session.commit()
+    return success(request, result)
+
+
+@router.post("/admin/strava/control/account/confirm")
+def admin_strava_control_account_confirm(
+    request: Request, session: Session = Depends(get_db_session)
+):
+    principal = require_permission(session, admin_token_from_request(request), "strava.sync")
+    try:
+        result = request_configured_control(
+            settings, "POST", "/account/confirm", timeout_seconds=30
+        )
+        result = _strava_account_envelope(result)
+    except StravaControlError as exc:
+        raise DomainError("STRAVA_SYNC_UNAVAILABLE", str(exc), 503) from exc
+    from .admin_services import _audit
+
+    _audit(session, principal, "strava.account.confirm", "strava_sync", None, "SUCCESS")
     session.commit()
     return success(request, result)
 

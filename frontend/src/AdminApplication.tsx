@@ -298,24 +298,42 @@ function displayValue(value: unknown, fallback = '—') {
 function stravaSessionLabel(session: Record<string, unknown> | undefined) {
   const state = String(session?.state ?? '').toUpperCase();
   const authState = String(session?.auth_state ?? '').toLowerCase();
-  const lifecycle = String(session?.lifecycle_state ?? '').toUpperCase();
-  if (state === 'RECOVERING' || lifecycle === 'RECOVERING') return 'RECOVERING';
+  const lifecycle = String(
+    session?.lifecycle_state ?? session?.state ?? '',
+  ).toUpperCase();
+  if (lifecycle === 'RECOVERING') return 'RECOVERING';
+  if (lifecycle === 'CONNECTED') return 'CONNECTED';
+  if (lifecycle === 'EXPIRED' || authState === 'expired') return 'EXPIRED';
   if (
-    state === 'CONNECTED' ||
-    state === 'ACTIVE' ||
-    lifecycle === 'CONNECTED'
-  ) {
-    return 'CONNECTED';
-  }
-  if (state === 'EXPIRED' || authState === 'expired') return 'EXPIRED';
-  if (
-    state === 'WAITING_FOR_LOGIN' ||
+    [
+      'WAITING_FOR_LOGIN',
+      'WAITING_FOR_CONFIRMATION',
+      'ACCOUNT_MISMATCH',
+    ].includes(lifecycle) ||
     ['login-required', 'onboarding', 'logged-out'].includes(authState)
   ) {
-    return 'MANUAL LOGIN REQUIRED';
+    return lifecycle === 'WAITING_FOR_CONFIRMATION'
+      ? 'WAITING FOR CONFIRMATION'
+      : lifecycle === 'ACCOUNT_MISMATCH'
+        ? 'ACCOUNT MISMATCH'
+        : 'MANUAL LOGIN REQUIRED';
   }
-  if (state === 'FAILED' || state === 'ERROR') return 'FAILED';
-  return displayValue(session?.state);
+  if (['FAILED', 'ERROR'].includes(lifecycle)) return 'FAILED';
+  if (state === 'active') return 'CHECK REQUIRED';
+  return displayValue(lifecycle);
+}
+
+function stravaAuthenticationLabel(
+  session: Record<string, unknown> | undefined,
+) {
+  const authState = String(session?.auth_state ?? '').toLowerCase();
+  const authStatus = String(session?.strava_auth_status ?? '').toUpperCase();
+  if (authState === 'active' || authStatus === 'CONNECTED') return 'CONNECTED';
+  if (authState === 'expired' || authStatus === 'EXPIRED') return 'EXPIRED';
+  if (['login-required', 'onboarding', 'logged-out'].includes(authState)) {
+    return 'LOGIN REQUIRED';
+  }
+  return displayValue(session?.state, 'UNKNOWN');
 }
 
 function readSavedStravaJobId() {
@@ -554,6 +572,9 @@ function AdminConsole({
     readSavedStravaJobId,
   );
   const [stravaJob, setStravaJob] = useState<StravaJob | null>(null);
+  const [stravaJobCheckPending, setStravaJobCheckPending] = useState(() =>
+    Boolean(readSavedStravaJobId()),
+  );
   const [stravaSyncBusy, setStravaSyncBusy] = useState(false);
   const [stravaClock, setStravaClock] = useState(() => Date.now());
   const [stravaRetryBusy, setStravaRetryBusy] = useState('');
@@ -686,11 +707,17 @@ function AdminConsole({
   const stravaLoginRequired = [
     'EXPIRED',
     'MANUAL LOGIN REQUIRED',
+    'WAITING FOR CONFIRMATION',
+    'ACCOUNT MISMATCH',
     'FAILED',
   ].includes(stravaCurrentSessionLabel);
-  const stravaJobActive = Boolean(
-    stravaJobId && !isTerminalStravaJob(stravaJob?.status),
-  );
+  const stravaJobActive =
+    Boolean(stravaJob && !isTerminalStravaJob(stravaJob.status)) ||
+    (stravaJobCheckPending && stravaCurrentSessionLabel !== 'CONNECTED');
+  const stravaCanConfirm =
+    session.permissions.includes('strava.sync') &&
+    stravaCurrentSessionLabel === 'WAITING FOR CONFIRMATION' &&
+    Boolean(stravaCurrentSession?.observed_athlete_id);
   const load = useCallback(async () => {
     setError('');
     try {
@@ -857,6 +884,7 @@ function AdminConsole({
           if (disposed) return;
           setStravaJob(completedJob);
           setStravaSyncBusy(false);
+          setStravaJobCheckPending(false);
           saveStravaJobId(null);
           setStravaJobId(null);
           void load();
@@ -867,6 +895,13 @@ function AdminConsole({
         timer = window.setTimeout(() => void poll(), 1500);
       } catch (reason) {
         if (disposed) return;
+        if (stravaCurrentSessionLabel === 'CONNECTED') {
+          setStravaJobCheckPending(false);
+          setStravaSyncBusy(false);
+          saveStravaJobId(null);
+          setStravaJobId(null);
+          return;
+        }
         setError(`Unable to refresh Strava sync status: ${messageOf(reason)}`);
         timer = window.setTimeout(() => void poll(), 3000);
       }
@@ -876,7 +911,7 @@ function AdminConsole({
       disposed = true;
       if (timer !== undefined) window.clearTimeout(timer);
     };
-  }, [load, stravaJobId]);
+  }, [load, stravaCurrentSessionLabel, stravaJobId]);
   useEffect(() => {
     if (!stravaJobId && !stravaJob?.started_at) return;
     const timer = window.setInterval(() => setStravaClock(Date.now()), 1000);
@@ -1035,6 +1070,18 @@ function AdminConsole({
       setStravaRecoveryHistory(history.data.items);
     } catch (reason) {
       setError(`Re-login failed: ${messageOf(reason)}`);
+    } finally {
+      setStravaAccountBusy('');
+    }
+  }
+  async function confirmStravaAccount() {
+    setStravaAccountBusy('confirm');
+    setError('');
+    try {
+      applyStravaAccount((await api.adminStravaControlConfirmAccount()).data);
+      await load();
+    } catch (reason) {
+      setError(`Account confirmation failed: ${messageOf(reason)}`);
     } finally {
       setStravaAccountBusy('');
     }
@@ -1858,9 +1905,14 @@ function AdminConsole({
                     </div>
                     {stravaLoginRequired && (
                       <Status kind="error">
-                        {stravaCurrentSessionLabel === 'FAILED'
-                          ? 'Strava recovery failed. Review the recovery history and use Re-login Now or secure manual login.'
-                          : 'Manual Strava authentication is required before syncing.'}
+                        {stravaCurrentSessionLabel ===
+                        'WAITING FOR CONFIRMATION'
+                          ? 'Strava authentication is active, but the trusted athlete is not confirmed. Review the observed athlete and confirm the account before syncing.'
+                          : stravaCurrentSessionLabel === 'ACCOUNT MISMATCH'
+                            ? 'The authenticated Strava athlete does not match the trusted account. Sync is blocked until the account is reviewed.'
+                            : stravaCurrentSessionLabel === 'FAILED'
+                              ? 'Strava recovery failed. Review the recovery history and use Re-login Now or secure manual login.'
+                              : 'Manual Strava authentication is required before syncing.'}
                       </Status>
                     )}
                     <section className="admin-strava-control-card admin-strava-account-card">
@@ -1912,6 +1964,18 @@ function AdminConsole({
                             AUTO RE-LOGIN
                           </label>
                           <div className="admin-actions">
+                            {stravaCanConfirm && (
+                              <button
+                                className="admin-button"
+                                type="button"
+                                onClick={() => void confirmStravaAccount()}
+                                disabled={stravaAccountBusy !== ''}
+                              >
+                                {stravaAccountBusy === 'confirm'
+                                  ? 'CONFIRMING...'
+                                  : 'CONFIRM ACCOUNT'}
+                              </button>
+                            )}
                             <button
                               className="admin-button"
                               type="button"
@@ -1952,7 +2016,26 @@ function AdminConsole({
                       )}
                       <div className="admin-strava-account-facts">
                         <span>
-                          SESSION: <strong>{stravaCurrentSessionLabel}</strong>
+                          LIFECYCLE:{' '}
+                          <strong>{stravaCurrentSessionLabel}</strong>
+                        </span>
+                        <span>
+                          AUTHENTICATION:{' '}
+                          <strong>
+                            {stravaAuthenticationLabel(stravaCurrentSession)}
+                          </strong>
+                        </span>
+                        <span>
+                          TRUSTED IDENTITY:{' '}
+                          <strong>
+                            {displayValue(
+                              stravaAccount?.account
+                                .trusted_strava_account_status ??
+                                stravaAccount?.account
+                                  .identity_verification_status,
+                              'UNCONFIRMED',
+                            )}
+                          </strong>
                         </span>
                         <span>
                           STRAVA ATHLETE:{' '}

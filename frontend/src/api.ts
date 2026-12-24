@@ -544,6 +544,14 @@ export const api = {
       },
       95000,
     ),
+  adminStravaControlConfirmAccount: () =>
+    request<StravaAccountPayload>(
+      '/admin/strava/control/account/confirm',
+      {
+        method: 'POST',
+      },
+      30000,
+    ),
   adminStravaControlRecoveryHistory: (limit = 10, offset = 0) =>
     request<StravaRecoveryHistoryResponse>(
       `/admin/strava/control/recovery-history?limit=${limit}&offset=${offset}`,

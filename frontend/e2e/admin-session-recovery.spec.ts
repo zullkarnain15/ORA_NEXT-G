@@ -47,12 +47,33 @@ async function fulfill(route: Route, data: unknown, status = 200) {
 
 async function installApi(
   page: Page,
-  options: { loginRequired?: boolean } = {},
+  options: { loginRequired?: boolean; waitingForConfirmation?: boolean } = {},
 ) {
   let loggedIn = !options.loginRequired;
+  let confirmed = !options.waitingForConfirmation;
   let checkMode: 'success' | 'error' = 'success';
   let reconnectMode: 'success' | 'error' = 'success';
   let savedPayload: Record<string, unknown> | null = null;
+  let jobStatusChecks = 0;
+  const sessionSnapshot = () => ({
+    state: confirmed ? 'CONNECTED' : 'WAITING_FOR_CONFIRMATION',
+    lifecycle_state: confirmed ? 'CONNECTED' : 'WAITING_FOR_CONFIRMATION',
+    auth_state: 'active',
+    strava_auth_status: 'CONNECTED',
+    observed_athlete_id: '1310617363',
+    last_successful_authentication: '2026-12-24T12:05:00Z',
+  });
+  const accountSnapshot = () => ({
+    account: {
+      ...account,
+      bound_strava_athlete_id: confirmed
+        ? account.bound_strava_athlete_id
+        : null,
+      identity_verification_status: confirmed ? 'VERIFIED' : 'UNCONFIRMED',
+      trusted_strava_account_status: confirmed ? 'VERIFIED' : 'UNCONFIRMED',
+    },
+    session: sessionSnapshot(),
+  });
 
   await page.route('**/api/v1/admin/**', async (route) => {
     const url = new URL(route.request().url());
@@ -73,6 +94,9 @@ async function installApi(
         return fulfill(route, { message: 'Session probe unavailable.' }, 503);
       }
       await new Promise((resolve) => setTimeout(resolve, 150));
+      if (options.waitingForConfirmation && !confirmed) {
+        return fulfill(route, accountSnapshot());
+      }
       return fulfill(route, {
         state: 'CONNECTED',
         auth_state: 'active',
@@ -85,27 +109,80 @@ async function installApi(
       }
       return fulfill(route, { state: 'CONNECTED', auth_state: 'active' });
     }
+    if (path.endsWith('/strava/control/account/confirm')) {
+      confirmed = true;
+      return fulfill(route, accountSnapshot());
+    }
     if (path.endsWith('/strava/control/account') && method === 'PUT') {
       savedPayload = JSON.parse(route.request().postData() ?? '{}') as Record<
         string,
         unknown
       >;
-      return fulfill(route, { account, session: { state: 'CONNECTED' } });
+      return fulfill(route, accountSnapshot());
     }
     if (path.endsWith('/strava/control/account')) {
-      return fulfill(route, {
-        account,
-        session: { state: 'CONNECTED', auth_state: 'active' },
-      });
+      return fulfill(route, accountSnapshot());
     }
     if (path.endsWith('/strava/control/status')) {
       return fulfill(route, {
         server: 'online',
-        session: { state: 'CONNECTED', auth_state: 'active' },
+        session: sessionSnapshot(),
         sync: { PENDING: 0, SYNCED: 0, UNMAPPED: 0, FAILED: 0 },
         scheduler: { enabled: false, interval_minutes: 120, config_version: 1 },
         ora: { connection_status: 'CONNECTED' },
         active_job: null,
+      });
+    }
+    if (path.endsWith('/strava/control/sync') && method === 'POST') {
+      return fulfill(route, {
+        job_id: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        status: 'PENDING',
+        phase: 'QUEUED',
+        created_at: '2026-12-24T12:10:00Z',
+      });
+    }
+    if (
+      path.endsWith('/strava/control/jobs/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
+    ) {
+      jobStatusChecks += 1;
+      if (jobStatusChecks === 1) {
+        return fulfill(route, {
+          job_id: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+          status: 'RUNNING',
+          phase: 'EXTRACTING_FEED',
+          started_at: '2026-12-24T12:10:00Z',
+        });
+      }
+      return fulfill(route, {
+        job_id: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        status: 'COMPLETED',
+        phase: 'COMPLETED',
+        started_at: '2026-12-24T12:10:00Z',
+        completed_at: '2026-12-24T12:10:01Z',
+        result: {
+          summary: {
+            feed_items_found: 1,
+            unique_activities: 1,
+            new_records_saved: 1,
+            execution_duration_seconds: 1,
+          },
+          ora: { inserted: 1, statuses: [{ status: 'NEW' }] },
+        },
+      });
+    }
+    if (
+      path.endsWith(
+        '/strava/control/jobs/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/result',
+      )
+    ) {
+      return fulfill(route, {
+        summary: {
+          feed_items_found: 1,
+          unique_activities: 1,
+          new_records_saved: 1,
+          execution_duration_seconds: 1,
+        },
+        ora: { inserted: 1, statuses: [{ status: 'NEW' }] },
       });
     }
     if (path.endsWith('/strava/control/recovery-history')) {
@@ -208,7 +285,7 @@ test('check session keeps the page visible and normalizes a flat probe response'
   await expect(
     page.getByRole('button', { name: 'CHECK SESSION' }),
   ).toBeVisible();
-  await expect(page.getByText('SESSION:')).toBeVisible();
+  await expect(page.getByText('LIFECYCLE:')).toBeVisible();
   expect(api.loginRequired).toBe(false);
   expect(errors).toEqual([]);
 });
@@ -253,5 +330,29 @@ test('session API errors are shown in the Admin Center instead of a blank screen
   await expect(
     page.getByRole('heading', { name: 'ACCOUNT & SESSION' }),
   ).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('owner completes Check, Confirm, Settings, Sync Now, extraction and ORA delivery without refresh', async ({
+  page,
+}) => {
+  const errors: unknown[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+  await installApi(page, { waitingForConfirmation: true });
+  await login(page);
+  await page.getByRole('button', { name: 'CHECK SESSION' }).click();
+  await expect(
+    page.getByText('LIFECYCLE: WAITING FOR CONFIRMATION'),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'CONFIRM ACCOUNT' }).click();
+  await expect(page.getByText('LIFECYCLE: CONNECTED')).toBeVisible();
+  await page.getByRole('button', { name: 'SAVE SETTINGS' }).click();
+  await page.getByRole('button', { name: 'SYNC NOW' }).click();
+  await expect(page.getByRole('button', { name: 'SYNCING...' })).toBeVisible();
+  await expect(page.getByText('COMPLETION SUMMARY')).toBeVisible({
+    timeout: 10000,
+  });
+  await expect(page.getByText('DISCOVERED')).toBeVisible();
+  await expect(page.getByText('DELIVERED')).toBeVisible();
   expect(errors).toEqual([]);
 });
