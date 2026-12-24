@@ -1083,7 +1083,7 @@ def list_strava_athletes(
     synced_counts = dict(
         session.execute(
             select(Activity.source_athlete_id, func.count(Activity.id))
-            .where(Activity.source_system == "strava_sync")
+            .where(Activity.source_system.in_(("strava_sync", "strava_import")))
             .group_by(Activity.source_athlete_id)
         ).all()
     )
@@ -1145,7 +1145,7 @@ def list_strava_activity_history(
 ) -> dict:
     rows = session.scalars(
         select(Activity)
-        .where(Activity.source_system == "strava_sync")
+            .where(Activity.source_system.in_(("strava_sync", "strava_import")))
         .order_by(Activity.started_at.desc())
     ).all()
     items = []
