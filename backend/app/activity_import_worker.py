@@ -90,14 +90,6 @@ class ActivityImportQueueWorker:
                 raise ValueError("missing activity identity")
 
             activity_payload = self._activity_payload(raw, row.source_url)
-            self._record_athlete_and_pending_activity(
-                session,
-                activity_id,
-                athlete_id,
-                raw,
-                activity_payload,
-                create_pending=False,
-            )
 
             participant = session.get(Participant, row.participant_id)
             mapping = session.scalar(
@@ -123,6 +115,15 @@ class ActivityImportQueueWorker:
                 row.failure_reason = "Strava Athlete ID is not mapped to this participant."
                 session.commit()
                 return
+
+            self._record_athlete_and_pending_activity(
+                session,
+                activity_id,
+                athlete_id,
+                raw,
+                activity_payload,
+                create_pending=False,
+            )
 
             existing = session.scalar(
                 select(Activity).where(Activity.source_activity_id == activity_id)
