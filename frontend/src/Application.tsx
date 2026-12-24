@@ -554,7 +554,11 @@ function RunPage() {
           placeholder="https://strava.app.link/..."
           inputMode="url"
           autoComplete="off"
+          aria-describedby="strava-activity-link-hint"
         />
+        <p className="form-hint" id="strava-activity-link-hint">
+          Paste the full Strava share text or just the link.
+        </p>
         <PixelButton
           secondary
           onClick={() => void submitActivityImport()}

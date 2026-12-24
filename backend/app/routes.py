@@ -375,7 +375,7 @@ def _activity_import_preview(
 
 def _validate_activity_import_url(value: str) -> str:
     candidates = re.findall(
-        r"https://(?:www\.)?strava\.com[^\s<>\"']*|https://strava\.app\.link[^\s<>\"']*",
+        r"https://(?:www\.)?strava\.com[^\s<>\[\]()\"']*|https://strava\.app\.link[^\s<>\[\]()\"']*",
         value or "",
         flags=re.IGNORECASE,
     )
