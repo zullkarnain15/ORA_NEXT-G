@@ -949,6 +949,19 @@
 .status-message[data-kind='error'] {
   border-color: var(--red);
 }
+.activity-import-result {
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.activity-import-result.success {
+  color: var(--success);
+}
+.activity-import-result.failed {
+  color: var(--red);
+}
+.activity-import-result.pending {
+  color: var(--gold);
+}
 .pwa-update {
   position: fixed;
   z-index: 10;

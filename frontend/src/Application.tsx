@@ -401,6 +401,9 @@ function RunPage() {
   const [showActivityImport, setShowActivityImport] = useState(false);
   const [activityImportUrl, setActivityImportUrl] = useState('');
   const [activityImportMessage, setActivityImportMessage] = useState('');
+  const [activityImportResult, setActivityImportResult] = useState<
+    'SUCCESS' | 'FAILED' | null
+  >(null);
   const [activityImportSubmitting, setActivityImportSubmitting] =
     useState(false);
   const [activityImportHistory, setActivityImportHistory] = useState<
@@ -472,22 +475,24 @@ function RunPage() {
     setShowActivityImport(true);
     setActivityImportSubmitting(true);
     setActivityImportMessage('');
+    setActivityImportResult(null);
     try {
       if (!activityImportUrl.trim()) {
         setActivityImportMessage('Paste a Strava activity link first.');
         return;
       }
       const result = await api.activityImportSubmit(activityImportUrl.trim());
-      setActivityImportMessage(
-        result.data.status === 'QUEUED'
-          ? 'Submit success. Your link is queued for organizer review.'
-          : `Import status: ${result.data.status.replaceAll('_', ' ')}`,
+      setActivityImportResult(
+        ['FAILED', 'REJECTED'].includes(result.data.status)
+          ? 'FAILED'
+          : 'SUCCESS',
       );
       setActivityImportUrl('');
       const history = await api.activityImportHistory();
       setActivityImportHistory(history.data.items);
-    } catch (reason) {
-      setActivityImportMessage(messageOf(reason));
+    } catch {
+      setActivityImportResult('FAILED');
+      setActivityImportMessage('Submit failed.');
     } finally {
       setActivityImportSubmitting(false);
     }
@@ -561,6 +566,14 @@ function RunPage() {
         >
           {activityImportSubmitting ? 'SUBMITTING...' : 'SUBMIT ACTIVITY'}
         </PixelButton>
+        {activityImportResult && (
+          <p
+            className={`activity-import-result ${activityImportResult.toLowerCase()}`}
+            role="status"
+          >
+            {activityImportResult}
+          </p>
+        )}
         {showActivityImport && activityImportMessage && (
           <Status kind="empty">{activityImportMessage}</Status>
         )}
@@ -590,10 +603,21 @@ function RunPage() {
               <strong>
                 {String(item.activity.activity_title || item.source_url)}
               </strong>
-              <span>{item.status.replaceAll('_', ' ')}</span>
-              {(item.failure_reason || item.rejection_reason) && (
-                <small>{item.failure_reason || item.rejection_reason}</small>
-              )}
+              <span
+                className={`activity-import-result ${
+                  ['APPROVED', 'ALREADY_SYNCED'].includes(item.status)
+                    ? 'success'
+                    : ['FAILED', 'REJECTED'].includes(item.status)
+                      ? 'failed'
+                      : 'pending'
+                }`}
+              >
+                {['APPROVED', 'ALREADY_SYNCED'].includes(item.status)
+                  ? 'SUCCESS'
+                  : ['FAILED', 'REJECTED'].includes(item.status)
+                    ? 'FAILED'
+                    : 'PENDING'}
+              </span>
             </div>
           ))
         )}
