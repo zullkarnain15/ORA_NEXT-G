@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -182,13 +182,15 @@ class ActivityImportQueueWorker:
                 )
 
     @staticmethod
-    def _parse_activity_start(value: Any) -> datetime:
-        if not value:
-            raise ValueError("missing activity timestamp")
-        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-        if parsed.tzinfo is None:
-            raise ValueError("activity timestamp must include timezone")
-        return parsed
+    def _parse_activity_start(payload: dict[str, Any]) -> datetime:
+        value = payload.get("start_date_utc")
+        if value:
+            parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                raise ValueError("activity timestamp must include timezone")
+            return parsed
+        activity_date = date.fromisoformat(str(payload.get("activity_date") or ""))
+        return datetime.combine(activity_date, datetime.min.time(), tzinfo=UTC)
 
     @staticmethod
     def _deliver_mapped_activity(session, row, participant, payload: dict[str, Any]) -> None:
@@ -199,12 +201,10 @@ class ActivityImportQueueWorker:
             return
 
         try:
-            started_at = ActivityImportQueueWorker._parse_activity_start(
-                payload.get("start_date_utc")
-            )
+            started_at = ActivityImportQueueWorker._parse_activity_start(payload)
         except ValueError:
             row.status = "FAILED"
-            row.failure_reason = "Strava did not provide a usable activity timestamp."
+            row.failure_reason = "Strava did not provide a usable activity date or timestamp."
             session.commit()
             return
 

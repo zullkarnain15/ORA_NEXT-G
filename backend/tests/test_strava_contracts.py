@@ -85,7 +85,10 @@ def test_activity_import_submit_rejects_non_strava_urls():
 
 def test_activity_import_delivery_requires_timezone_aware_start_time():
     assert ActivityImportQueueWorker._parse_activity_start(
-        "2026-12-23T06:00:00Z"
+        {"start_date_utc": "2026-12-23T06:00:00Z"}
     ).tzinfo is not None
+    assert ActivityImportQueueWorker._parse_activity_start(
+        {"activity_date": "2026-12-23"}
+    ).isoformat() == "2026-12-23T00:00:00+00:00"
     with pytest.raises(ValueError):
-        ActivityImportQueueWorker._parse_activity_start("2026-12-23")
+        ActivityImportQueueWorker._parse_activity_start({})
