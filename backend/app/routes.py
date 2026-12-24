@@ -416,6 +416,10 @@ def activity_import_submit(
         )
     )
     if existing_submission:
+        if existing_submission.status == "FAILED":
+            existing_submission.status = "QUEUED"
+            existing_submission.failure_reason = None
+            session.commit()
         return success(
             request,
             {

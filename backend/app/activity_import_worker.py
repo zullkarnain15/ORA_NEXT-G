@@ -138,9 +138,17 @@ class ActivityImportQueueWorker:
                 )
                 session.commit()
             if isinstance(exc, StravaControlError):
-                logger.warning("activity_import_control_failed submission=%s", row.id)
+                logger.warning(
+                    "activity_import_control_failed submission=%s",
+                    row.id,
+                    extra={"request_id": "-"},
+                )
             else:
-                logger.exception("activity_import_processing_failed submission=%s", row.id)
+                logger.exception(
+                    "activity_import_processing_failed submission=%s",
+                    row.id,
+                    extra={"request_id": "-"},
+                )
 
     @staticmethod
     def _activity_payload(raw: dict[str, Any], source_url: str) -> dict[str, Any]:

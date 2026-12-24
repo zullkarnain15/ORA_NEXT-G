@@ -28,6 +28,8 @@ existing authenticated browser session.
 
 - Added STRAVA_SYNC `POST /activity/import/preview`, reusing the existing
   `BrowserEngine` and `recover_activity()` path.
+- Added deepview fallback for `strava.app.link` pages that embed the official
+  Activity ID in JavaScript instead of issuing an HTTP redirect.
 - Added secure Strava URL validation for direct and `strava.app.link` links.
 - Changed the participant action to submit the link immediately. ORA persists
   the link as `QUEUED` without opening the browser during the user request.
@@ -37,6 +39,8 @@ existing authenticated browser session.
 - Added user history polling so the final review and activity result appears in
   the participant interface without a page refresh.
 - Added Admin Center review listing and approve/reject actions.
+- Re-submitting the same FAILED link requeues that single submission without
+  scraping a second time or creating a second reward.
 - Approval reuses the existing activity ingestion/reward/idempotency service.
 - Scheduler, ROG, Chromium profile, and existing Strava session were not changed.
 
