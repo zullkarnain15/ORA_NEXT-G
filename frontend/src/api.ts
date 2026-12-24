@@ -463,6 +463,14 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ lookback_days }),
     }),
+  adminStravaControlJobStatus: (jobId: string) =>
+    request<Record<string, unknown>>(
+      `/admin/strava/control/jobs/${encodeURIComponent(jobId)}`,
+    ),
+  adminStravaControlJobResult: (jobId: string) =>
+    request<Record<string, unknown>>(
+      `/admin/strava/control/jobs/${encodeURIComponent(jobId)}/result`,
+    ),
   adminStravaControlScheduler: () =>
     request<Record<string, unknown>>('/admin/strava/control/scheduler'),
   adminStravaControlRetry: (mode: 'pending' | 'unmapped') =>

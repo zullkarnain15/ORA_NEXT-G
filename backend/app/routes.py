@@ -825,6 +825,48 @@ def admin_strava_control_sync(
     return success(request, result)
 
 
+def _validated_strava_job_id(job_id: str) -> str:
+    if len(job_id) != 32 or any(character not in "0123456789abcdef" for character in job_id.lower()):
+        raise DomainError("INVALID_STRAVA_JOB_ID", "Invalid STRAVA_SYNC job identifier.")
+    return job_id
+
+
+@router.get("/admin/strava/control/jobs/{job_id}")
+def admin_strava_control_job_status(
+    request: Request,
+    job_id: str,
+    session: Session = Depends(get_db_session),
+):
+    require_permission(session, admin_token_from_request(request), "strava.read")
+    try:
+        result = request_configured_control(
+            settings,
+            "GET",
+            f"/scrape/status/{_validated_strava_job_id(job_id)}",
+        )
+    except StravaControlError as exc:
+        raise DomainError("STRAVA_SYNC_UNAVAILABLE", str(exc), 503) from exc
+    return success(request, result)
+
+
+@router.get("/admin/strava/control/jobs/{job_id}/result")
+def admin_strava_control_job_result(
+    request: Request,
+    job_id: str,
+    session: Session = Depends(get_db_session),
+):
+    require_permission(session, admin_token_from_request(request), "strava.read")
+    try:
+        result = request_configured_control(
+            settings,
+            "GET",
+            f"/scrape/result/{_validated_strava_job_id(job_id)}",
+        )
+    except StravaControlError as exc:
+        raise DomainError("STRAVA_SYNC_UNAVAILABLE", str(exc), 503) from exc
+    return success(request, result)
+
+
 @router.get("/admin/strava/control/scheduler")
 def admin_strava_control_scheduler(request: Request, session: Session = Depends(get_db_session)):
     require_permission(session, admin_token_from_request(request), "strava.read")

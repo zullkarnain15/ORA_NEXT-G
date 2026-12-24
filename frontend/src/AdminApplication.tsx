@@ -1,6 +1,17 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api } from './api';
 import { Panel, PixelButton, PixelDialog, Status } from './ui/Pixel';
+import {
+  STRAVA_ACTIVE_JOB_STORAGE_KEY,
+  STRAVA_STAGES,
+  isTerminalStravaJob,
+  numericValue,
+  stravaJobStatusLabel,
+  stravaResultCounters,
+  stravaStageKey,
+  stravaStageLabel,
+  type StravaJob,
+} from './stravaProgress';
 import type {
   AdminDashboardData,
   AdminParticipant,
@@ -214,7 +225,7 @@ type StravaControlData = {
   sync?: Record<string, unknown>;
   scheduler?: Record<string, unknown>;
   ora?: Record<string, unknown>;
-  active_job?: Record<string, unknown> | null;
+  active_job?: StravaJob | null;
 };
 
 function displayValue(value: unknown, fallback = '—') {
@@ -234,6 +245,24 @@ function stravaSessionLabel(session: Record<string, unknown> | undefined) {
     return 'LOGIN REQUIRED';
   }
   return displayValue(session?.state);
+}
+
+function readSavedStravaJobId() {
+  try {
+    return window.localStorage.getItem(STRAVA_ACTIVE_JOB_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function saveStravaJobId(jobId: string | null) {
+  try {
+    if (jobId)
+      window.localStorage.setItem(STRAVA_ACTIVE_JOB_STORAGE_KEY, jobId);
+    else window.localStorage.removeItem(STRAVA_ACTIVE_JOB_STORAGE_KEY);
+  } catch {
+    // Monitoring continues in memory when browser storage is unavailable.
+  }
 }
 
 function ParticipantLookup({
@@ -423,7 +452,12 @@ function AdminConsole({
     unknown
   > | null>(null);
   const [stravaLookbackDays, setStravaLookbackDays] = useState('2');
+  const [stravaJobId, setStravaJobId] = useState<string | null>(
+    readSavedStravaJobId,
+  );
+  const [stravaJob, setStravaJob] = useState<StravaJob | null>(null);
   const [stravaSyncBusy, setStravaSyncBusy] = useState(false);
+  const [stravaClock, setStravaClock] = useState(() => Date.now());
   const [stravaRetryBusy, setStravaRetryBusy] = useState('');
   const [stravaSchedulerBusy, setStravaSchedulerBusy] = useState(false);
   const [stravaSchedulerEnabled, setStravaSchedulerEnabled] = useState(false);
@@ -551,6 +585,9 @@ function AdminConsole({
   const canManageAdmins = session.permissions.includes('admin.users.read');
   const stravaLoginRequired =
     stravaSessionLabel(stravaControl?.session) === 'LOGIN REQUIRED';
+  const stravaJobActive = Boolean(
+    stravaJobId && !isTerminalStravaJob(stravaJob?.status),
+  );
   const load = useCallback(async () => {
     setError('');
     try {
@@ -604,6 +641,12 @@ function AdminConsole({
       setAthletes(athleteRows.data.items);
       setStravaHistory(historyRows.data.items);
       setStravaControl(controlRows.data as StravaControlData);
+      const activeJob = (controlRows.data as StravaControlData).active_job;
+      if (activeJob?.job_id && !isTerminalStravaJob(activeJob.status)) {
+        setStravaJob(activeJob);
+        setStravaJobId(activeJob.job_id);
+        saveStravaJobId(activeJob.job_id);
+      }
       setStravaScheduler(schedulerRow.data);
       if (typeof schedulerRow.data.enabled === 'boolean') {
         setStravaSchedulerEnabled(schedulerRow.data.enabled);
@@ -639,6 +682,60 @@ function AdminConsole({
   useEffect(() => {
     void load();
   }, [load]);
+  useEffect(() => {
+    if (!stravaJobId) return;
+    let disposed = false;
+    let timer: number | undefined;
+    const poll = async () => {
+      try {
+        const statusResponse =
+          await api.adminStravaControlJobStatus(stravaJobId);
+        if (disposed) return;
+        const nextJob = statusResponse.data as StravaJob;
+        if (isTerminalStravaJob(nextJob.status)) {
+          let completedJob = nextJob;
+          if (String(nextJob.status).toUpperCase() === 'COMPLETED') {
+            try {
+              const resultResponse =
+                await api.adminStravaControlJobResult(stravaJobId);
+              completedJob = {
+                ...nextJob,
+                result: resultResponse.data as StravaJob['result'],
+              };
+            } catch (reason) {
+              setError(
+                `Sync completed, but its summary could not be loaded: ${messageOf(reason)}`,
+              );
+            }
+          }
+          if (disposed) return;
+          setStravaJob(completedJob);
+          setStravaSyncBusy(false);
+          saveStravaJobId(null);
+          setStravaJobId(null);
+          void load();
+          return;
+        }
+        setStravaJob(nextJob);
+        setStravaSyncBusy(true);
+        timer = window.setTimeout(() => void poll(), 1500);
+      } catch (reason) {
+        if (disposed) return;
+        setError(`Unable to refresh Strava sync status: ${messageOf(reason)}`);
+        timer = window.setTimeout(() => void poll(), 3000);
+      }
+    };
+    void poll();
+    return () => {
+      disposed = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [load, stravaJobId]);
+  useEffect(() => {
+    if (!stravaJobId && !stravaJob?.started_at) return;
+    const timer = window.setInterval(() => setStravaClock(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [stravaJob?.started_at, stravaJobId]);
   async function previewImport() {
     try {
       setPreview((await api.adminPreviewImport('participants.csv', csv)).data);
@@ -674,15 +771,27 @@ function AdminConsole({
     }
   }
   async function syncStravaNow() {
+    if (stravaJobActive || stravaLoginRequired) return;
     setStravaSyncBusy(true);
     setError('');
+    let accepted = false;
     try {
-      await api.adminStravaControlSync(Number(stravaLookbackDays));
+      const response = await api.adminStravaControlSync(
+        Number(stravaLookbackDays),
+      );
+      const job = response.data as StravaJob;
+      if (!job.job_id) {
+        throw new Error('STRAVA_SYNC did not return a job identifier.');
+      }
+      accepted = true;
+      setStravaJob(job);
+      setStravaJobId(job.job_id);
+      saveStravaJobId(job.job_id);
       await load();
     } catch (reason) {
       setError(messageOf(reason));
     } finally {
-      setStravaSyncBusy(false);
+      if (!accepted) setStravaSyncBusy(false);
     }
   }
   async function retryStrava(mode: 'pending' | 'unmapped') {
@@ -1116,6 +1225,54 @@ function AdminConsole({
     ['admin-users', 'ADMIN USERS'],
     ['audit', 'AUDIT'],
   ];
+  const monitoredJob = stravaJob ?? stravaControl?.active_job ?? null;
+  const monitorStatus = stravaJobStatusLabel(
+    monitoredJob?.status,
+    stravaControl?.session?.state,
+  );
+  const monitorStageKey = stravaStageKey(
+    monitoredJob?.phase,
+    monitoredJob?.status,
+    stravaControl?.session?.state,
+  );
+  const monitorStageLabel = stravaStageLabel(
+    monitoredJob?.phase,
+    monitoredJob?.status,
+    stravaControl?.session?.state,
+  );
+  const monitorStageIndex = STRAVA_STAGES.findIndex(
+    (stage) => stage.key === monitorStageKey,
+  );
+  const monitorCounters = stravaResultCounters(
+    monitoredJob?.result ??
+      (monitoredJob?.summary
+        ? { summary: monitoredJob.summary, ora: monitoredJob.ora }
+        : null),
+  );
+  const monitorStartedAt = monitoredJob?.started_at ?? monitoredJob?.created_at;
+  const monitorCompletedAt = monitoredJob?.completed_at;
+  const monitorStartMillis = monitorStartedAt
+    ? new Date(monitorStartedAt).getTime()
+    : null;
+  const monitorEndMillis = monitorCompletedAt
+    ? new Date(monitorCompletedAt).getTime()
+    : null;
+  const monitorElapsedSeconds =
+    monitorStartMillis !== null && Number.isFinite(monitorStartMillis)
+      ? Math.max(
+          0,
+          Math.round(
+            ((monitorEndMillis !== null && Number.isFinite(monitorEndMillis)
+              ? monitorEndMillis
+              : stravaClock) -
+              monitorStartMillis) /
+              1000,
+          ),
+        )
+      : monitorCounters.durationSeconds;
+  const monitorLookback = numericValue(monitoredJob?.request?.lookback_days);
+  const monitorHasJob = Boolean(monitoredJob?.job_id);
+  const monitorTerminal = isTerminalStravaJob(monitoredJob?.status);
   return (
     <div className="admin-center">
       <div className="admin-shell">
@@ -1497,8 +1654,8 @@ function AdminConsole({
                       <section className="admin-strava-control-card">
                         <h3>SYNC OPERATIONS</h3>
                         <p className="admin-field-hint">
-                          Starts one controlled scrape job. The job ID and
-                          current status are shown by the service response.
+                          Starts one controlled scrape job. Progress is read
+                          from the existing STRAVA_SYNC job status.
                         </p>
                         <label htmlFor="strava-lookback-days">
                           LOOKBACK DAYS
@@ -1521,9 +1678,16 @@ function AdminConsole({
                             className="admin-button"
                             type="button"
                             onClick={() => void syncStravaNow()}
-                            disabled={stravaSyncBusy || stravaLoginRequired}
+                            disabled={
+                              stravaSyncBusy ||
+                              stravaJobActive ||
+                              stravaLoginRequired ||
+                              monitorStatus === 'LOGIN REQUIRED'
+                            }
                           >
-                            {stravaSyncBusy ? 'SYNCING...' : 'SYNC NOW'}
+                            {stravaSyncBusy || stravaJobActive
+                              ? 'SYNCING...'
+                              : 'SYNC NOW'}
                           </button>
                           {session.permissions.includes('strava.retry') && (
                             <>
@@ -1644,13 +1808,168 @@ function AdminConsole({
                         </div>
                       </section>
                     </div>
-                    {stravaControl?.active_job && (
-                      <Status kind="empty">
-                        ACTIVE JOB{' '}
-                        {displayValue(stravaControl.active_job.job_id)} Â·{' '}
-                        {displayValue(stravaControl.active_job.status)} Â·{' '}
-                        {displayValue(stravaControl.active_job.phase)}
-                      </Status>
+                    {monitorHasJob && (
+                      <section
+                        className="admin-strava-progress"
+                        aria-label="Strava synchronization progress"
+                      >
+                        <div className="admin-strava-progress-heading">
+                          <div>
+                            <h3>SYNC PROGRESS</h3>
+                            <p className="admin-field-hint">
+                              Job {displayValue(monitoredJob?.job_id)}
+                            </p>
+                          </div>
+                          <span
+                            className={`admin-strava-job-status ${monitorStatus
+                              .toLowerCase()
+                              .replaceAll(' ', '-')}`}
+                            role="status"
+                            aria-live="polite"
+                          >
+                            {monitorStatus}
+                          </span>
+                        </div>
+                        <div
+                          className={`admin-strava-progress-bar ${
+                            monitorTerminal ? 'complete' : 'indeterminate'
+                          }`}
+                          role="progressbar"
+                          aria-label="Strava synchronization progress"
+                          aria-valuetext={`${monitorStatus}: ${monitorStageLabel}`}
+                          {...(monitorTerminal ? { 'aria-valuenow': 100 } : {})}
+                        >
+                          <span />
+                        </div>
+                        <div className="admin-strava-job-facts">
+                          <span>
+                            STAGE: <strong>{monitorStageLabel}</strong>
+                          </span>
+                          <span>
+                            STARTED:{' '}
+                            <strong>
+                              {monitorStartedAt
+                                ? new Date(monitorStartedAt).toLocaleString()
+                                : '—'}
+                            </strong>
+                          </span>
+                          <span>
+                            ELAPSED:{' '}
+                            <strong>
+                              {monitorElapsedSeconds === null
+                                ? '—'
+                                : `${monitorElapsedSeconds}s`}
+                            </strong>
+                          </span>
+                          <span>
+                            LOOKBACK:{' '}
+                            <strong>
+                              {monitorLookback === null
+                                ? '—'
+                                : `${monitorLookback} day${monitorLookback === 1 ? '' : 's'}`}
+                            </strong>
+                          </span>
+                        </div>
+                        <ol
+                          className="admin-strava-stage-list"
+                          aria-label="Synchronization stages"
+                        >
+                          {STRAVA_STAGES.map((stage, index) => {
+                            const state =
+                              monitorStageIndex >= 0 &&
+                              index < monitorStageIndex
+                                ? 'complete'
+                                : index === monitorStageIndex
+                                  ? 'current'
+                                  : 'pending';
+                            return (
+                              <li
+                                className={`admin-strava-stage ${state}`}
+                                key={stage.key}
+                              >
+                                <span aria-hidden="true">
+                                  {state === 'complete'
+                                    ? '✓'
+                                    : state === 'current'
+                                      ? '◆'
+                                      : '○'}
+                                </span>
+                                {stage.label}
+                              </li>
+                            );
+                          })}
+                        </ol>
+                        {monitorStatus === 'LOGIN REQUIRED' && (
+                          <Status kind="error">
+                            LOGIN REQUIRED — authenticate manually in the secure
+                            Chromium profile, then refresh session status before
+                            starting another sync.
+                          </Status>
+                        )}
+                        {monitorStatus === 'FAILED' && (
+                          <Status kind="error">
+                            {displayValue(
+                              monitoredJob?.error,
+                              'Synchronization failed. Check STRAVA_SYNC logs and session status before retrying.',
+                            )}
+                          </Status>
+                        )}
+                        {monitorStatus === 'CANCELLED' && (
+                          <Status kind="error">
+                            Synchronization was cancelled. Review the job state
+                            before retrying.
+                          </Status>
+                        )}
+                        {(monitorStatus === 'COMPLETED' ||
+                          monitorCounters.discovered !== null ||
+                          monitorCounters.unique !== null ||
+                          monitorCounters.delivered !== null) && (
+                          <>
+                            <div className="admin-strava-completion-heading">
+                              <h4>
+                                {monitorTerminal
+                                  ? 'COMPLETION SUMMARY'
+                                  : 'LIVE COUNTERS'}
+                              </h4>
+                              <span>
+                                {monitorTerminal && monitorCompletedAt
+                                  ? `COMPLETED ${new Date(monitorCompletedAt).toLocaleString()}`
+                                  : monitorTerminal
+                                    ? 'COMPLETED'
+                                    : 'UPDATED FROM JOB STATUS'}
+                              </span>
+                            </div>
+                            <dl className="admin-strava-completion-grid">
+                              {[
+                                ['DISCOVERED', monitorCounters.discovered],
+                                ['UNIQUE', monitorCounters.unique],
+                                ['NEW', monitorCounters.newActivities],
+                                [
+                                  'DUPLICATES SKIPPED',
+                                  monitorCounters.duplicates,
+                                ],
+                                ['DELIVERED', monitorCounters.delivered],
+                                [
+                                  'PENDING MAPPING',
+                                  monitorCounters.pendingMapping,
+                                ],
+                                ['FAILED RECORDS', monitorCounters.failed],
+                                [
+                                  'DURATION',
+                                  monitorCounters.durationSeconds === null
+                                    ? null
+                                    : `${monitorCounters.durationSeconds}s`,
+                                ],
+                              ].map(([label, value]) => (
+                                <div key={label}>
+                                  <dt>{label}</dt>
+                                  <dd>{displayValue(value)}</dd>
+                                </div>
+                              ))}
+                            </dl>
+                          </>
+                        )}
+                      </section>
                     )}
                   </div>
                 ) : stravaSubtab === 'athletes' ? (

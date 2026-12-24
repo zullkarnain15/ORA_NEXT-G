@@ -1239,6 +1239,153 @@
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
+.admin-strava-progress {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--admin-border);
+  border-radius: 8px;
+  background: var(--admin-header);
+}
+.admin-strava-progress-heading,
+.admin-strava-completion-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.admin-strava-progress-heading h3,
+.admin-strava-completion-heading h4 {
+  margin: 0;
+  color: var(--admin-accent);
+  font-size: 15px;
+}
+.admin-strava-job-status {
+  padding: 5px 8px;
+  border: 1px solid var(--admin-border);
+  border-radius: 999px;
+  color: var(--admin-accent);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.admin-strava-job-status.failed,
+.admin-strava-job-status.login-required,
+.admin-strava-job-status.cancelled {
+  color: var(--admin-danger, #e47c72);
+}
+.admin-strava-job-status.completed {
+  color: var(--admin-success, #8cc36b);
+}
+.admin-strava-progress-bar {
+  position: relative;
+  height: 10px;
+  overflow: hidden;
+  border: 1px solid var(--admin-border);
+  border-radius: 999px;
+  background: var(--admin-input);
+}
+.admin-strava-progress-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--admin-accent);
+}
+.admin-strava-progress-bar.complete span {
+  width: 100%;
+}
+.admin-strava-progress-bar.indeterminate span {
+  width: 38%;
+  animation: admin-strava-progress 1.25s ease-in-out infinite;
+}
+@keyframes admin-strava-progress {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(290%);
+  }
+}
+.admin-strava-job-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  color: var(--admin-text);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.admin-strava-job-facts span,
+.admin-strava-completion-grid div {
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid var(--admin-border);
+  border-radius: 6px;
+  background: var(--admin-input);
+}
+.admin-strava-job-facts strong {
+  display: block;
+  margin-top: 4px;
+  color: var(--admin-accent);
+  overflow-wrap: anywhere;
+}
+.admin-strava-stage-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.admin-strava-stage {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--admin-border);
+  border-radius: 6px;
+  color: var(--admin-text);
+  font-size: 11px;
+}
+.admin-strava-stage span {
+  color: var(--admin-text);
+  font-size: 14px;
+}
+.admin-strava-stage.current {
+  border-color: var(--admin-accent);
+  color: var(--admin-accent);
+}
+.admin-strava-stage.current span,
+.admin-strava-stage.complete span {
+  color: var(--admin-accent);
+}
+.admin-strava-stage.pending {
+  opacity: 0.65;
+}
+.admin-strava-completion-heading span {
+  color: var(--admin-text);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.admin-strava-completion-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.admin-strava-completion-grid dt {
+  color: var(--admin-text);
+  font-size: 10px;
+  font-weight: 800;
+}
+.admin-strava-completion-grid dd {
+  margin: 4px 0 0;
+  color: var(--admin-accent);
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
 .admin-center .admin-date-fields {
   min-width: 0;
   padding: 0;
@@ -1295,7 +1442,10 @@
     grid-template-columns: 1fr;
   }
   .admin-strava-control-grid,
-  .admin-strava-metrics {
+  .admin-strava-metrics,
+  .admin-strava-job-facts,
+  .admin-strava-stage-list,
+  .admin-strava-completion-grid {
     grid-template-columns: 1fr;
   }
   .admin-table-head,
