@@ -85,14 +85,24 @@ existing authenticated browser session.
   authentication contract.
 - Local ORA and STRAVA_SYNC working trees are clean and both commits are pushed
   to `origin/main`.
-- No live Strava import UAT was run yet; it requires an owner-visible activity
-  link and a confirmed participant mapping.
+- Live owner-link UAT completed for activity `20958632032` after the timestamp
+  fix; the active mapping was confirmed from PostgreSQL.
 - Follow-up automatic-delivery patch plus the final queue UI cleanup deployed to
   VPS release `322ceb4d2b68`; ORA backend and STRAVA_SYNC are active and ORA readiness
   reports application, PostgreSQL, and schema `ready`.
-- Live recovery data remains unchanged: activity `20958632032` is still held
-  for Athlete ID `141522935` because no participant mapping is available. No
-  activity or XP was created for that unmapped submission.
+- Before the final replay, activity `20958632032` was held in recovery because
+  the detail payload had no usable date/timestamp; the active Athlete mapping
+  was verified and no participant identity was guessed.
+- Final live diagnosis found the mapping was active; the actual blocker was a
+  Strava detail page that exposed only `Thursday, November 12, 2026` and no
+  start timestamp. STRAVA_SYNC now captures that page date, and ORA uses a
+  date-only UTC-midnight normalization when no start time is available.
+- Controlled replay of the owner-provided link completed with submission
+  `DELIVERED`, one PostgreSQL activity (`source_system=strava_import`), one XP
+  ledger entry, one reward transaction, and the recovery record marked
+  `SYNCED`. No duplicate activity was created.
+- Admin Strava Activity History now includes both `strava_sync` and
+  `strava_import` activities.
 
 ## Remaining UAT
 
