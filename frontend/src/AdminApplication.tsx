@@ -2908,7 +2908,6 @@ function AdminConsole({
                           <option value="QUEUED">QUEUED</option>
                           <option value="PROCESSING">PROCESSING</option>
                           <option value="DELIVERED">DELIVERED</option>
-                          <option value="APPROVED">APPROVED</option>
                           <option value="ALREADY_SYNCED">ALREADY SYNCED</option>
                           <option value="FAILED">FAILED</option>
                           <option value="">ALL</option>
