@@ -87,6 +87,12 @@ existing authenticated browser session.
   to `origin/main`.
 - No live Strava import UAT was run yet; it requires an owner-visible activity
   link and a confirmed participant mapping.
+- Follow-up automatic-delivery patch deployed to VPS release
+  `c35c5878e092`; ORA backend and STRAVA_SYNC are active and ORA readiness
+  reports application, PostgreSQL, and schema `ready`.
+- Live recovery data remains unchanged: activity `20958632032` is still held
+  for Athlete ID `141522935` because no participant mapping is available. No
+  activity or XP was created for that unmapped submission.
 
 ## Remaining UAT
 
