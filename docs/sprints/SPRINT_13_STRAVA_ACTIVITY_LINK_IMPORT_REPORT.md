@@ -43,6 +43,13 @@ existing authenticated browser session.
 - Frontend typecheck: passed.
 - Frontend production build: passed.
 - Backend focused tests: 4 passed using `backend/.venv312`.
+- ORA deployed to VPS release `96742959ceab`; service health and readiness are
+  both OK, including PostgreSQL/schema readiness.
+- STRAVA_SYNC deployed to VPS release `844aea0cf373`; service health is OK and
+  `POST /activity/import/preview` is protected by the existing API
+  authentication contract.
+- Local ORA and STRAVA_SYNC working trees are clean and both commits are pushed
+  to `origin/main`.
 - No live Strava import UAT was run yet; it requires an owner-visible activity
   link and a confirmed participant mapping.
 
