@@ -89,3 +89,20 @@ a participant would require an owner-approved identity decision, so no mapping
 was invented during this sprint.
 
 No automatic scheduler cutover was performed.
+
+## ROG external delivery readiness
+
+- Public ORA ingestion endpoint: `https://lab-ora.web.id/api/v1/integrations/strava/activities`.
+- HTTPS health was verified externally and from the VPS with HTTP 200. The ROG-device
+  network path still requires the owner to run the Termux curl check below because
+  the ROG service is currently stopped.
+- The configured Bearer token was verified without a database write: the endpoint
+  accepted authentication and returned `INVALID_SOURCE` for an intentionally invalid
+  source-system probe. No token value is recorded here.
+- No second token was provisioned. The current ORA contract has one ingestion token,
+  and the existing VPS adapter is already authenticated with it; rotating it would
+  risk the working VPS delivery path.
+- The controlled ROG test is queue-only: start the service with scheduler disabled,
+  call `POST /ora/retry-pending` using existing SQLite rows, repeat once for replay
+  protection, and compare PostgreSQL activity, XP, reward, and quest counts. No
+  scrape or legacy Google Sheets delivery is part of this test.
