@@ -10,7 +10,14 @@ from sqlalchemy import select
 
 from .config import Settings
 from .database import configured_engine, session_factory
-from .models import Activity, ActivityImportSubmission, Participant, StravaAthleteMapping
+from .models import (
+    Activity,
+    ActivityImportSubmission,
+    Participant,
+    StravaAthlete,
+    StravaAthleteMapping,
+    StravaPendingActivity,
+)
 from .strava_control import StravaControlError, request_configured_control
 
 logger = logging.getLogger("ora_next_g.activity_import")
@@ -82,6 +89,16 @@ class ActivityImportQueueWorker:
             if not activity_id or not athlete_id:
                 raise ValueError("missing activity identity")
 
+            activity_payload = self._activity_payload(raw, row.source_url)
+            self._record_athlete_and_pending_activity(
+                session,
+                activity_id,
+                athlete_id,
+                raw,
+                activity_payload,
+                create_pending=False,
+            )
+
             participant = session.get(Participant, row.participant_id)
             mapping = session.scalar(
                 select(StravaAthleteMapping).where(
@@ -90,9 +107,17 @@ class ActivityImportQueueWorker:
                 )
             )
             if not participant or not mapping or mapping.participant_id != row.participant_id:
+                self._record_athlete_and_pending_activity(
+                    session,
+                    activity_id,
+                    athlete_id,
+                    raw,
+                    activity_payload,
+                    create_pending=True,
+                )
                 row.activity_id = activity_id
                 row.athlete_id = athlete_id
-                row.payload = self._activity_payload(raw, row.source_url)
+                row.payload = activity_payload
                 row.payload["queue_key"] = row.payload.get("queue_key") or row.activity_id
                 row.status = "FAILED"
                 row.failure_reason = "Strava Athlete ID is not mapped to this participant."
@@ -126,7 +151,7 @@ class ActivityImportQueueWorker:
 
             row.activity_id = activity_id
             row.athlete_id = athlete_id
-            row.payload = self._activity_payload(raw, row.source_url)
+            row.payload = activity_payload
             row.status = "PENDING_REVIEW"
             session.commit()
         except Exception as exc:
@@ -151,6 +176,52 @@ class ActivityImportQueueWorker:
                     row.id,
                     extra={"request_id": "-"},
                 )
+
+    @staticmethod
+    def _record_athlete_and_pending_activity(
+        session,
+        activity_id: str,
+        athlete_id: str,
+        raw: dict[str, Any],
+        payload: dict[str, Any],
+        create_pending: bool,
+    ) -> None:
+        athlete = session.scalar(
+            select(StravaAthlete).where(StravaAthlete.athlete_id == athlete_id)
+        )
+        if athlete is None:
+            session.add(
+                StravaAthlete(
+                    athlete_id=athlete_id,
+                    athlete_name=str(raw.get("athlete") or "").strip() or None,
+                    discovered_activity_count=1,
+                )
+            )
+        elif not athlete.athlete_name and raw.get("athlete"):
+            athlete.athlete_name = str(raw["athlete"]).strip()
+
+        if not create_pending:
+            return
+        pending = session.scalar(
+            select(StravaPendingActivity).where(
+                StravaPendingActivity.activity_id == activity_id
+            )
+        )
+        if pending is None:
+            session.add(
+                StravaPendingActivity(
+                    activity_id=activity_id,
+                    athlete_id=athlete_id,
+                    payload=payload,
+                    status="PENDING_MAPPING",
+                    failure_reason="Strava Athlete ID is not mapped to a participant.",
+                )
+            )
+        elif pending.status != "SYNCED":
+            pending.athlete_id = athlete_id
+            pending.payload = payload
+            pending.status = "PENDING_MAPPING"
+            pending.failure_reason = "Strava Athlete ID is not mapped to a participant."
 
     @staticmethod
     def _activity_payload(raw: dict[str, Any], source_url: str) -> dict[str, Any]:
