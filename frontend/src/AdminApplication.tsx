@@ -1944,11 +1944,12 @@ function AdminConsole({
                                 ['DISCOVERED', monitorCounters.discovered],
                                 ['UNIQUE', monitorCounters.unique],
                                 ['NEW', monitorCounters.newActivities],
+                                ['DELIVERED', monitorCounters.delivered],
+                                ['DUPLICATES', monitorCounters.oraDuplicates],
                                 [
                                   'DUPLICATES SKIPPED',
                                   monitorCounters.duplicates,
                                 ],
-                                ['DELIVERED', monitorCounters.delivered],
                                 [
                                   'PENDING MAPPING',
                                   monitorCounters.pendingMapping,

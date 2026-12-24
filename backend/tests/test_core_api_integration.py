@@ -1,6 +1,7 @@
 import io
 import os
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
@@ -290,6 +291,61 @@ def test_strava_ingestion_maps_activity_and_replays_idempotently(client, engine,
         assert (
             session.query(Activity)
             .filter_by(source_system="strava_sync", source_activity_id=f"strava-activity-{suffix}")
+            .count()
+            == 1
+        )
+
+
+def test_strava_ingestion_concurrent_submission_keeps_one_activity(client, engine, monkeypatch):
+    from app import routes
+
+    monkeypatch.setattr(routes.settings, "strava_ingestion_enabled", True)
+    monkeypatch.setattr(routes.settings, "strava_ingestion_token", "synthetic-strava-token")
+    suffix = uuid4().hex
+    athlete_id = f"concurrent-athlete-{suffix}"
+    activity_id = f"concurrent-activity-{suffix}"
+    with session_factory(engine)() as session:
+        participant = session.query(Participant).filter_by(nik="SYNTHETIC-PARTICIPANT-001").one()
+        session.add(
+            StravaAthleteMapping(
+                athlete_id=athlete_id,
+                participant_id=participant.id,
+                mapped_by="synthetic-concurrency-test",
+            )
+        )
+        session.commit()
+
+    payload = {
+        "source_system": "ORA_StravaSync",
+        "idempotency_key": f"concurrent-batch-{suffix}",
+        "activities": [
+            {
+                "activity_id": activity_id,
+                "athlete_id": athlete_id,
+                "start_date_utc": "2026-12-23T06:00:00Z",
+                "duration_seconds": 1800,
+                "distance_km": 5.25,
+            }
+        ],
+    }
+
+    def submit_once():
+        with TestClient(app) as isolated_client:
+            return isolated_client.post(
+                "/api/v1/integrations/strava/activities",
+                json=payload,
+                headers={"Authorization": "Bearer synthetic-strava-token"},
+            )
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        responses = list(executor.map(lambda _: submit_once(), range(2)))
+
+    assert {response.status_code for response in responses} <= {200, 409}
+    assert all(response.status_code != 500 for response in responses)
+    with session_factory(engine)() as session:
+        assert (
+            session.query(Activity)
+            .filter_by(source_system="strava_sync", source_activity_id=activity_id)
             .count()
             == 1
         )

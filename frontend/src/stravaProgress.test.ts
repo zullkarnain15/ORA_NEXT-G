@@ -53,7 +53,8 @@ describe('Strava progress state', () => {
       unique: 3,
       newActivities: 2,
       duplicates: 1,
-      delivered: 3,
+      delivered: 1,
+      oraDuplicates: 1,
       pendingMapping: 1,
       durationSeconds: 2.5,
     });

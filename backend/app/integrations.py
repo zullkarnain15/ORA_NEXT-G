@@ -67,6 +67,26 @@ def _parse_activity(item: dict) -> dict:
     }
 
 
+def _upsert_strava_athlete(session: Session, athlete_id: str, athlete_name: str = "") -> StravaAthlete:
+    athlete = session.scalar(select(StravaAthlete).where(StravaAthlete.athlete_id == athlete_id))
+    if not athlete:
+        try:
+            with session.begin_nested():
+                athlete = StravaAthlete(athlete_id=athlete_id)
+                session.add(athlete)
+                session.flush()
+        except IntegrityError:
+            athlete = session.scalar(
+                select(StravaAthlete).where(StravaAthlete.athlete_id == athlete_id)
+            )
+            if not athlete:
+                raise
+    if athlete_name:
+        athlete.athlete_name = athlete_name
+    athlete.last_seen_at = utc_now()
+    return athlete
+
+
 def ingest_activities(session: Session, payload: dict, settings: Settings) -> dict:
     source = str(payload.get("source_system", "")).strip()
     key = str(payload.get("idempotency_key", "")).strip()
@@ -95,31 +115,50 @@ def ingest_activities(session: Session, payload: dict, settings: Settings) -> di
             )
         if existing.status == "completed":
             return existing.response_json
+        raise DomainError(
+            "INGESTION_IN_PROGRESS",
+            "An identical Strava ingestion request is already being processed.",
+            409,
+        )
     else:
-        existing = StravaIngestionRequest(
+        candidate = StravaIngestionRequest(
             source_system=SOURCE_SYSTEM,
             idempotency_key=key,
             request_hash=request_hash,
             status="processing",
             response_json={},
         )
-        session.add(existing)
-        session.flush()
+        try:
+            with session.begin_nested():
+                session.add(candidate)
+                session.flush()
+            existing = candidate
+        except IntegrityError:
+            replay = session.scalar(
+                select(StravaIngestionRequest).where(
+                    StravaIngestionRequest.idempotency_key == key
+                )
+            )
+            if replay and replay.request_hash != request_hash:
+                raise DomainError(
+                    "IDEMPOTENCY_CONFLICT",
+                    "The idempotency key was reused for a different payload.",
+                    409,
+                )
+            if replay and replay.status == "completed":
+                return replay.response_json
+            raise DomainError(
+                "INGESTION_IN_PROGRESS",
+                "An identical Strava ingestion request is already being processed.",
+                409,
+            )
 
     for raw_athlete in payload.get("athletes", []) or []:
         athlete_id = str(raw_athlete.get("athlete_id", "")).strip()
         if not athlete_id:
             continue
-        athlete = session.scalar(
-            select(StravaAthlete).where(StravaAthlete.athlete_id == athlete_id)
-        )
-        if not athlete:
-            athlete = StravaAthlete(athlete_id=athlete_id)
-            session.add(athlete)
         name = str(raw_athlete.get("athlete_name") or "").strip()
-        if name:
-            athlete.athlete_name = name
-        athlete.last_seen_at = utc_now()
+        _upsert_strava_athlete(session, athlete_id, name)
     # Materialize directory rows before resolving activity athletes.  This keeps
     # one durable row per athlete when a batch contains both metadata and activity
     # records for the same athlete, including on sessions with autoflush disabled.
@@ -139,14 +178,7 @@ def ingest_activities(session: Session, payload: dict, settings: Settings) -> di
         except (TypeError, ValueError, ArithmeticError) as exc:
             statuses.append({"activityId": activity_id, "status": "INVALID", "reason": str(exc)})
             continue
-        athlete = session.scalar(
-            select(StravaAthlete).where(StravaAthlete.athlete_id == item["athlete_id"])
-        )
-        if not athlete:
-            athlete = StravaAthlete(athlete_id=item["athlete_id"])
-            session.add(athlete)
-            session.flush()
-        athlete.last_seen_at = utc_now()
+        athlete = _upsert_strava_athlete(session, item["athlete_id"], str(raw.get("athlete") or "").strip())
         mapping = session.scalar(
             select(StravaAthleteMapping).where(
                 StravaAthleteMapping.athlete_id == item["athlete_id"],
@@ -160,13 +192,24 @@ def ingest_activities(session: Session, payload: dict, settings: Settings) -> di
                 )
             )
             if not pending:
-                pending = StravaPendingActivity(
-                    activity_id=item["activity_id"],
-                    athlete_id=item["athlete_id"],
-                    payload=raw,
-                )
-                session.add(pending)
-                athlete.discovered_activity_count += 1
+                try:
+                    with session.begin_nested():
+                        pending = StravaPendingActivity(
+                            activity_id=item["activity_id"],
+                            athlete_id=item["athlete_id"],
+                            payload=raw,
+                        )
+                        session.add(pending)
+                        session.flush()
+                    athlete.discovered_activity_count += 1
+                except IntegrityError:
+                    pending = session.scalar(
+                        select(StravaPendingActivity).where(
+                            StravaPendingActivity.activity_id == item["activity_id"]
+                        )
+                    )
+                    if not pending:
+                        raise
             pending.status = "PENDING_MAPPING"
             pending.failure_reason = "ATHLETE_UNMAPPED"
             statuses.append(
@@ -195,25 +238,35 @@ def ingest_activities(session: Session, payload: dict, settings: Settings) -> di
             )
             continue
         try:
-            result = submit_activity(
-                session,
-                participant,
-                {
-                    "activity_id": item["activity_id"],
-                    "idempotency_key": f"strava:{item['activity_id']}",
-                    "source_system": INTERNAL_SOURCE,
-                    "athlete_id": item["athlete_id"],
-                    "started_at": item["started_at"],
-                    "ended_at": item["ended_at"],
-                    "duration_seconds": item["duration_seconds"],
-                    "distance_km": item["distance_km"],
-                    "source_url": item["source_url"],
-                },
-            )
+            with session.begin_nested():
+                result = submit_activity(
+                    session,
+                    participant,
+                    {
+                        "activity_id": item["activity_id"],
+                        "idempotency_key": f"strava:{item['activity_id']}",
+                        "source_system": INTERNAL_SOURCE,
+                        "athlete_id": item["athlete_id"],
+                        "started_at": item["started_at"],
+                        "ended_at": item["ended_at"],
+                        "duration_seconds": item["duration_seconds"],
+                        "distance_km": item["distance_km"],
+                        "source_url": item["source_url"],
+                    },
+                )
         except DomainError as exc:
             statuses.append({"activityId": activity_id, "status": "INVALID", "reason": exc.code})
-            session.rollback()
             continue
+        except IntegrityError:
+            duplicate = session.scalar(
+                select(Activity).where(
+                    Activity.source_system == INTERNAL_SOURCE,
+                    Activity.source_activity_id == activity_id,
+                )
+            )
+            if not duplicate:
+                raise
+            result = {"status": "DUPLICATE"}
         inserted += 1 if result["status"] == "SAVED" else 0
         pending = session.scalar(
             select(StravaPendingActivity).where(

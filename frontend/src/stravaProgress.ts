@@ -16,6 +16,7 @@ export type StravaJobResult = {
   summary?: Record<string, unknown>;
   ora?: {
     received?: unknown;
+    inserted?: unknown;
     remote_summary?: Record<string, unknown>;
     statuses?: Array<Record<string, unknown>>;
   };
@@ -154,7 +155,6 @@ export function stravaResultCounters(
   );
   const unique = summaryNumber(summary, 'unique_activities');
   const duplicates = summaryNumber(summary, 'duplicates_skipped');
-  const mapped = statusCount('NEW') + statusCount('DUPLICATE');
   const pendingMapping =
     numericValue(remote?.UNMAPPED) ??
     (statuses.length ? statusCount('UNMAPPED') : null);
@@ -162,15 +162,17 @@ export function stravaResultCounters(
     (numericValue(remote?.FAILED) ?? 0) +
     (numericValue(remote?.INVALID) ?? 0) +
     (summaryNumber(summary, 'invalid_records') ?? 0);
+  const oraDuplicates = statuses.length ? statusCount('DUPLICATE') : null;
   const delivered = statuses.length
-    ? mapped + statusCount('UNMAPPED')
-    : numericValue(result?.ora?.received);
+    ? statusCount('NEW')
+    : numericValue(result?.ora?.inserted);
   return {
     discovered,
     unique,
     newActivities: summaryNumber(summary, 'new_records_saved'),
     duplicates,
     delivered,
+    oraDuplicates,
     pendingMapping,
     failed: result ? failed : null,
     durationSeconds: summaryNumber(summary, 'execution_duration_seconds'),
