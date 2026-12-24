@@ -8,6 +8,10 @@ const session = {
     'participants.read',
     'participants.write',
     'mapping.write',
+    'strava.read',
+    'strava.sync',
+    'strava.retry',
+    'strava.scheduler',
     'admin.users.read',
     'quests.write',
     'events.write',
@@ -27,7 +31,32 @@ test.beforeEach(async ({ page }) => {
     const path = new URL(route.request().url()).pathname;
     let data: unknown = { items: [] };
     if (path.endsWith('/auth/me')) data = session;
-    else if (path.endsWith('/dashboard')) {
+    else if (path.endsWith('/strava/control/status')) {
+      data = {
+        server: 'online',
+        session: { state: 'CONNECTED', auth_state: 'active' },
+        sync: { PENDING: 0, SYNCED: 0, UNMAPPED: 0, FAILED: 0 },
+        scheduler: { enabled: false, interval_minutes: 120, config_version: 1 },
+        ora: { connection_status: 'CONNECTED' },
+        active_job: null,
+      };
+    } else if (path.endsWith('/strava/control/account')) {
+      data = {
+        account: {
+          target_google_email: 'owner@example.com',
+          auto_recovery_enabled: true,
+          max_recovery_attempts: 2,
+          bound_strava_athlete_id: '1310617363',
+          identity_verification_status: 'VERIFIED',
+          config_version: 1,
+        },
+        session: { state: 'CONNECTED', auth_state: 'active' },
+      };
+    } else if (path.endsWith('/strava/control/recovery-history')) {
+      data = { items: [] };
+    } else if (path.endsWith('/strava/control/scheduler')) {
+      data = { enabled: false, interval_minutes: 120, config_version: 1 };
+    } else if (path.endsWith('/dashboard')) {
       data = {
         active_participants: 0,
         total_activities: 0,

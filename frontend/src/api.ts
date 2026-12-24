@@ -32,6 +32,10 @@ export type StravaAccountResponse = {
   session: Record<string, unknown>;
 };
 
+export type StravaAccountPayload =
+  | StravaAccountResponse
+  | Record<string, unknown>;
+
 export type StravaRecoveryHistoryResponse = {
   items: Array<{
     changed_at?: string;
@@ -65,7 +69,13 @@ async function request<T>(
       ...init,
       headers: { Accept: 'application/json', ...init.headers },
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw new ApiError(
+        'Request timed out. Try again; no data was changed.',
+        408,
+      );
+    }
     throw new ApiError(
       'Backend is unavailable. Check that the API is running.',
       0,
@@ -509,7 +519,7 @@ export const api = {
     max_recovery_attempts?: number;
     config_version?: number;
   }) =>
-    request<StravaAccountResponse>(
+    request<StravaAccountPayload>(
       '/admin/strava/control/account',
       {
         method: 'PUT',
@@ -519,7 +529,7 @@ export const api = {
       15000,
     ),
   adminStravaControlCheckSession: () =>
-    request<StravaAccountResponse>(
+    request<StravaAccountPayload>(
       '/admin/strava/control/session/check',
       {
         method: 'POST',
@@ -527,7 +537,7 @@ export const api = {
       95000,
     ),
   adminStravaControlReconnect: () =>
-    request<StravaAccountResponse>(
+    request<StravaAccountPayload>(
       '/admin/strava/control/session/reconnect',
       {
         method: 'POST',

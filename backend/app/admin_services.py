@@ -148,6 +148,7 @@ def admin_login(
     return {
         "actor": account.username,
         "role": role.code,
+        "permissions": sorted(ROLE_PERMISSIONS.get(role.code, set())),
         "expires_in_seconds": settings.admin_session_ttl_seconds,
         "must_change_password": account.must_change_password,
     }, token

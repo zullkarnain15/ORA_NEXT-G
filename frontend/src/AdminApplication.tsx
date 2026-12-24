@@ -1,5 +1,16 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { api, type StravaAccountResponse } from './api';
+import {
+  Component,
+  useCallback,
+  useEffect,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
+import {
+  api,
+  type StravaAccountPayload,
+  type StravaAccountResponse,
+} from './api';
 import { Panel, PixelButton, PixelDialog, Status } from './ui/Pixel';
 import {
   STRAVA_ACTIVE_JOB_STORAGE_KEY,
@@ -38,6 +49,51 @@ function messageOf(error: unknown) {
   return error instanceof Error ? error.message : 'Admin request failed.';
 }
 
+function normalizeAdminSession(
+  data: Partial<AdminSessionData> | null | undefined,
+): AdminSessionData {
+  return {
+    actor: data?.actor ?? '',
+    role: data?.role ?? 'VIEWER',
+    permissions: Array.isArray(data?.permissions) ? data.permissions : [],
+    expires_in_seconds: data?.expires_in_seconds,
+    must_change_password: Boolean(data?.must_change_password),
+  };
+}
+
+class AdminErrorBoundary extends Component<
+  { children: ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="admin-center">
+          <main className="admin-error-state" role="alert">
+            <Status kind="error">
+              Admin Center could not render this view. No data was changed.
+            </Status>
+            <button
+              className="admin-button"
+              type="button"
+              onClick={() => window.location.assign('/admin/')}
+            >
+              REOPEN ADMIN CENTER
+            </button>
+          </main>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function AdminLogin({
   onLogin,
 }: {
@@ -52,7 +108,9 @@ function AdminLogin({
     setBusy(true);
     setError('');
     try {
-      onLogin((await api.adminLogin(username, password)).data);
+      onLogin(
+        normalizeAdminSession((await api.adminLogin(username, password)).data),
+      );
     } catch (reason) {
       setError(messageOf(reason));
     } finally {
@@ -915,15 +973,22 @@ function AdminConsole({
       setStravaSchedulerBusy(false);
     }
   }
-  function applyStravaAccount(data: StravaAccountResponse) {
-    setStravaAccount(data);
+  function applyStravaAccount(data: StravaAccountPayload) {
+    const next =
+      data && typeof data === 'object' && 'account' in data && 'session' in data
+        ? (data as StravaAccountResponse)
+        : {
+            account: stravaAccount?.account ?? {},
+            session: data as Record<string, unknown>,
+          };
+    setStravaAccount(next);
     setStravaControl((current) =>
-      current ? { ...current, session: data.session } : current,
+      current ? { ...current, session: next.session } : current,
     );
-    setStravaGoogleEmail(data.account.target_google_email ?? '');
-    setStravaAutoRecovery(Boolean(data.account.auto_recovery_enabled));
+    setStravaGoogleEmail(next.account.target_google_email ?? '');
+    setStravaAutoRecovery(Boolean(next.account.auto_recovery_enabled));
     setStravaMaxRecoveryAttempts(
-      String(data.account.max_recovery_attempts ?? 2),
+      String(next.account.max_recovery_attempts ?? 2),
     );
   }
   async function saveStravaAccountSettings() {
@@ -939,7 +1004,7 @@ function AdminConsole({
             ? stravaAccount.account.config_version
             : undefined,
       });
-      applyStravaAccount(response.data);
+      applyStravaAccount(response.data as StravaAccountPayload);
       const history = await api.adminStravaControlRecoveryHistory();
       setStravaRecoveryHistory(history.data.items);
     } catch (reason) {
@@ -1616,7 +1681,9 @@ function AdminConsole({
                             void changeParticipantStatus(
                               person.id,
                               event.target.value as
-                                'active' | 'inactive' | 'suspended',
+                                | 'active'
+                                | 'inactive'
+                                | 'suspended',
                             )
                           }
                         >
@@ -3736,7 +3803,7 @@ export default function AdminApplication() {
   useEffect(() => {
     api
       .adminMe()
-      .then((result) => setSession(result.data))
+      .then((result) => setSession(normalizeAdminSession(result.data)))
       .catch(() => setSession(null));
   }, []);
   function logout() {
@@ -3750,16 +3817,24 @@ export default function AdminApplication() {
     );
   if (session?.must_change_password)
     return (
-      <AdminPasswordChange
-        session={session}
-        onChanged={() => {
-          void api.adminMe().then((result) => setSession(result.data));
-        }}
-      />
+      <AdminErrorBoundary>
+        <AdminPasswordChange
+          session={session}
+          onChanged={() => {
+            void api
+              .adminMe()
+              .then((result) => setSession(normalizeAdminSession(result.data)));
+          }}
+        />
+      </AdminErrorBoundary>
     );
-  return session ? (
-    <AdminConsole session={session} onLogout={logout} />
-  ) : (
-    <AdminLogin onLogin={setSession} />
+  return (
+    <AdminErrorBoundary>
+      {session ? (
+        <AdminConsole session={session} onLogout={logout} />
+      ) : (
+        <AdminLogin onLogin={setSession} />
+      )}
+    </AdminErrorBoundary>
   );
 }

@@ -47,4 +47,27 @@ describe('API client', () => {
     );
     await expect(api.health()).rejects.toThrow('Request validation failed.');
   });
+
+  it('turns an aborted request into an actionable timeout error', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(
+        (_url: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () => {
+              const abortError = new Error('Aborted');
+              abortError.name = 'AbortError';
+              reject(abortError);
+            });
+          }),
+      ),
+    );
+    const pending = expect(api.health()).rejects.toThrow(
+      'Request timed out. Try again; no data was changed.',
+    );
+    await vi.advanceTimersByTimeAsync(8000);
+    await pending;
+    vi.useRealTimers();
+  });
 });

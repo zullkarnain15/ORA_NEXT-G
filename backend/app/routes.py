@@ -120,6 +120,14 @@ def success(request: Request, data: dict) -> dict:
     return {"data": data, "meta": {"request_id": getattr(request.state, "request_id", "-")}}
 
 
+def _strava_account_envelope(result: dict) -> dict:
+    """Normalize flat session probes to the account/session contract used by ORA."""
+    if isinstance(result.get("account"), dict) and isinstance(result.get("session"), dict):
+        return result
+    snapshot = request_configured_control(settings, "GET", "/account", timeout_seconds=10)
+    return {"account": snapshot.get("account", {}), "session": result}
+
+
 def _xp_adjustment_values(payload: AdminXpAdjustmentRequest) -> tuple[str | None, str | None, int]:
     participant_id = (payload.participant_id or "").strip() or None
     participant_nik = (payload.participant_nik or "").strip() or None
@@ -839,6 +847,7 @@ def admin_strava_control_account_update(
         result = request_configured_control(
             settings, "PUT", "/account", values, timeout_seconds=10
         )
+        result = _strava_account_envelope(result)
     except StravaControlError as exc:
         raise DomainError("STRAVA_SYNC_UNAVAILABLE", str(exc), 503) from exc
     from .admin_services import _audit
@@ -857,6 +866,7 @@ def admin_strava_control_session_check(
         result = request_configured_control(
             settings, "POST", "/account/session/check", timeout_seconds=90
         )
+        result = _strava_account_envelope(result)
     except StravaControlError as exc:
         raise DomainError("STRAVA_SYNC_UNAVAILABLE", str(exc), 503) from exc
     return success(request, result)
@@ -871,6 +881,7 @@ def admin_strava_control_session_reconnect(
         result = request_configured_control(
             settings, "POST", "/account/session/reconnect", timeout_seconds=90
         )
+        result = _strava_account_envelope(result)
     except StravaControlError as exc:
         raise DomainError("STRAVA_SYNC_UNAVAILABLE", str(exc), 503) from exc
     from .admin_services import _audit
