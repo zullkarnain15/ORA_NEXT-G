@@ -30,6 +30,12 @@ existing authenticated browser session.
   `BrowserEngine` and `recover_activity()` path.
 - Added deepview fallback for `strava.app.link` pages that embed the official
   Activity ID in JavaScript instead of issuing an HTTP redirect.
+- Verified the owner-provided short link on VPS: Activity ID `20958632032`,
+  Athlete ID `141522935`, title `Evening Run`, distance `4.06 km`, duration
+  `1799 s`, and pace `443 s/km` were extracted from the authenticated page.
+- The live replay reached the mapping guard and remained in recovery as
+  `FAILED` because Athlete ID `141522935` has no active ORA mapping. No
+  participant identity was guessed and no activity/XP row was created.
 - Added secure Strava URL validation for direct and `strava.app.link` links.
 - Changed the participant action to submit the link immediately. ORA persists
   the link as `QUEUED` without opening the browser during the user request.

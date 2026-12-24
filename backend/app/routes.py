@@ -411,9 +411,12 @@ def activity_import_submit(
     source_url = _validate_activity_import_url(payload.url)
     queue_key = _activity_import_queue_key(source_url)
     existing_submission = session.scalar(
-        select(ActivityImportSubmission).where(
-            ActivityImportSubmission.activity_id == queue_key
+        select(ActivityImportSubmission)
+        .where(
+            ActivityImportSubmission.participant_id == participant.id,
+            ActivityImportSubmission.source_url == source_url,
         )
+        .order_by(ActivityImportSubmission.created_at.desc())
     )
     if existing_submission:
         if existing_submission.status == "FAILED":

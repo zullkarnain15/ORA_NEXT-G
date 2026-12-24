@@ -92,6 +92,8 @@ class ActivityImportQueueWorker:
             if not participant or not mapping or mapping.participant_id != row.participant_id:
                 row.activity_id = activity_id
                 row.athlete_id = athlete_id
+                row.payload = self._activity_payload(raw, row.source_url)
+                row.payload["queue_key"] = row.payload.get("queue_key") or row.activity_id
                 row.status = "FAILED"
                 row.failure_reason = "Strava Athlete ID is not mapped to this participant."
                 session.commit()
