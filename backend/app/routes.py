@@ -772,12 +772,13 @@ def admin_get_strava_athletes(
     request: Request,
     q: str = "",
     status: str = "ALL",
+    guild: str = "",
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
     session: Session = Depends(get_db_session),
 ):
     require_permission(session, admin_token_from_request(request), "mapping.read")
-    return success(request, list_strava_athletes(session, q, status, limit, offset))
+    return success(request, list_strava_athletes(session, q, status, guild, limit, offset))
 
 
 @router.get("/admin/strava/activity-history")
@@ -785,12 +786,20 @@ def admin_get_strava_activity_history(
     request: Request,
     q: str = "",
     status: str = "ALL",
+    guild: str = "",
+    from_date: str = "",
+    to_date: str = "",
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
     session: Session = Depends(get_db_session),
 ):
     require_permission(session, admin_token_from_request(request), "mapping.read")
-    return success(request, list_strava_activity_history(session, q, status, limit, offset))
+    return success(
+        request,
+        list_strava_activity_history(
+            session, q, status, guild, from_date, to_date, limit, offset
+        ),
+    )
 
 
 @router.get("/admin/strava/control/status")

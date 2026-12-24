@@ -441,6 +441,23 @@ function AdminConsole({
   const [stravaHistory, setStravaHistory] = useState<
     Awaited<ReturnType<typeof api.adminStravaActivityHistory>>['data']['items']
   >([]);
+  const [stravaAthleteTotal, setStravaAthleteTotal] = useState(0);
+  const [stravaAthleteMappedCount, setStravaAthleteMappedCount] = useState(0);
+  const [stravaAthleteUnmappedCount, setStravaAthleteUnmappedCount] =
+    useState(0);
+  const [stravaHistoryTotal, setStravaHistoryTotal] = useState(0);
+  const [stravaAthleteQuery, setStravaAthleteQuery] = useState('');
+  const [stravaAthleteStatus, setStravaAthleteStatus] = useState('');
+  const [stravaAthleteGuild, setStravaAthleteGuild] = useState('');
+  const [stravaAthleteLimit, setStravaAthleteLimit] = useState(25);
+  const [stravaAthleteOffset, setStravaAthleteOffset] = useState(0);
+  const [stravaHistoryQuery, setStravaHistoryQuery] = useState('');
+  const [stravaHistoryStatus, setStravaHistoryStatus] = useState('');
+  const [stravaHistoryGuild, setStravaHistoryGuild] = useState('');
+  const [stravaHistoryFromDate, setStravaHistoryFromDate] = useState('');
+  const [stravaHistoryToDate, setStravaHistoryToDate] = useState('');
+  const [stravaHistoryLimit, setStravaHistoryLimit] = useState(25);
+  const [stravaHistoryOffset, setStravaHistoryOffset] = useState(0);
   const [stravaSubtab, setStravaSubtab] = useState<
     'control' | 'athletes' | 'history'
   >('control');
@@ -609,8 +626,22 @@ function AdminConsole({
       ] = await Promise.all([
         api.adminDashboard(reportStartDate, reportEndDate),
         api.adminParticipants(query, statusFilter),
-        api.adminStravaAthletes(),
-        api.adminStravaActivityHistory(),
+        api.adminStravaAthletes(
+          stravaAthleteQuery,
+          stravaAthleteStatus,
+          stravaAthleteGuild,
+          stravaAthleteLimit,
+          stravaAthleteOffset,
+        ),
+        api.adminStravaActivityHistory(
+          stravaHistoryQuery,
+          stravaHistoryStatus,
+          stravaHistoryGuild,
+          stravaHistoryFromDate,
+          stravaHistoryToDate,
+          stravaHistoryLimit,
+          stravaHistoryOffset,
+        ),
         api.adminStravaControlStatus(),
         api.adminStravaControlScheduler(),
         api.adminGuilds(),
@@ -639,7 +670,11 @@ function AdminConsole({
       setParticipants(people.data.items);
       setGuilds(guildRows.data.items);
       setAthletes(athleteRows.data.items);
+      setStravaAthleteTotal(athleteRows.data.total);
+      setStravaAthleteMappedCount(athleteRows.data.mapped_count);
+      setStravaAthleteUnmappedCount(athleteRows.data.unmapped_count);
       setStravaHistory(historyRows.data.items);
+      setStravaHistoryTotal(historyRows.data.total);
       setStravaControl(controlRows.data as StravaControlData);
       const activeJob = (controlRows.data as StravaControlData).active_job;
       if (activeJob?.job_id && !isTerminalStravaJob(activeJob.status)) {
@@ -678,6 +713,18 @@ function AdminConsole({
     reportEndDate,
     reportStartDate,
     statusFilter,
+    stravaAthleteGuild,
+    stravaAthleteLimit,
+    stravaAthleteOffset,
+    stravaAthleteQuery,
+    stravaAthleteStatus,
+    stravaHistoryFromDate,
+    stravaHistoryGuild,
+    stravaHistoryLimit,
+    stravaHistoryOffset,
+    stravaHistoryQuery,
+    stravaHistoryStatus,
+    stravaHistoryToDate,
   ]);
   useEffect(() => {
     void load();
@@ -1976,15 +2023,88 @@ function AdminConsole({
                 ) : stravaSubtab === 'athletes' ? (
                   <>
                     <div className="admin-kpis">
-                      <Kpi label="TOTAL ATHLETES" value={athletes.length} />
+                      <Kpi label="TOTAL ATHLETES" value={stravaAthleteTotal} />
                       <Kpi
                         label="MAPPED"
-                        value={athletes.filter((item) => item.mapped).length}
+                        value={stravaAthleteMappedCount}
                       />
                       <Kpi
                         label="UNMAPPED"
-                        value={athletes.filter((item) => !item.mapped).length}
+                        value={stravaAthleteUnmappedCount}
                       />
+                    </div>
+                    <div className="admin-filter-grid">
+                      <label>
+                        SEARCH ATHLETE / ID / NIK / NICKNAME
+                        <input
+                          value={stravaAthleteQuery}
+                          onChange={(event) => {
+                            setStravaAthleteQuery(event.target.value);
+                            setStravaAthleteOffset(0);
+                          }}
+                          placeholder="Search all athletes"
+                        />
+                      </label>
+                      <label>
+                        MAPPING
+                        <select
+                          value={stravaAthleteStatus}
+                          onChange={(event) => {
+                            setStravaAthleteStatus(event.target.value);
+                            setStravaAthleteOffset(0);
+                          }}
+                        >
+                          <option value="">ALL</option>
+                          <option value="MAPPED">MAPPED</option>
+                          <option value="UNMAPPED">UNMAPPED</option>
+                        </select>
+                      </label>
+                      <label>
+                        GUILD
+                        <select
+                          value={stravaAthleteGuild}
+                          onChange={(event) => {
+                            setStravaAthleteGuild(event.target.value);
+                            setStravaAthleteOffset(0);
+                          }}
+                        >
+                          <option value="">ALL GUILDS</option>
+                          {guilds.map((guild) => (
+                            <option key={guild.id} value={guild.id}>
+                              {guild.display_name || guild.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        ROWS
+                        <select
+                          value={stravaAthleteLimit}
+                          onChange={(event) => {
+                            setStravaAthleteLimit(Number(event.target.value));
+                            setStravaAthleteOffset(0);
+                          }}
+                        >
+                          {[10, 25, 50, 100].map((size) => (
+                            <option key={size} value={size}>
+                              {size}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <button
+                        className="admin-button secondary"
+                        type="button"
+                        onClick={() => {
+                          setStravaAthleteQuery('');
+                          setStravaAthleteStatus('');
+                          setStravaAthleteGuild('');
+                          setStravaAthleteLimit(25);
+                          setStravaAthleteOffset(0);
+                        }}
+                      >
+                        CLEAR FILTERS
+                      </button>
                     </div>
                     <div
                       className="admin-table admin-strava-table"
@@ -2019,7 +2139,11 @@ function AdminConsole({
                             {athlete.participant?.guild || '—'}
                           </span>
                           <span role="cell">
-                            {athlete.discovered_activity_count}
+                            <strong>{athlete.synced_activity_count}</strong> synced
+                            <br />
+                            <span className="admin-field-hint">
+                              {athlete.pending_activity_count} pending
+                            </span>
                           </span>
                           <span
                             role="cell"
@@ -2058,13 +2182,160 @@ function AdminConsole({
                         </div>
                       ))}
                     </div>
+                    <div className="admin-pagination" aria-label="Strava athlete pages">
+                      <span>
+                        {stravaAthleteTotal
+                          ? stravaAthleteOffset + 1
+                          : 0}
+                        –
+                        {Math.min(
+                          stravaAthleteOffset + athletes.length,
+                          stravaAthleteTotal,
+                        )}{' '}
+                        of {stravaAthleteTotal}
+                      </span>
+                      <button
+                        className="admin-button secondary"
+                        type="button"
+                        disabled={stravaAthleteOffset === 0}
+                        onClick={() =>
+                          setStravaAthleteOffset(
+                            Math.max(0, stravaAthleteOffset - stravaAthleteLimit),
+                          )
+                        }
+                      >
+                        PREVIOUS
+                      </button>
+                      <button
+                        className="admin-button secondary"
+                        type="button"
+                        disabled={
+                          stravaAthleteOffset + athletes.length >=
+                          stravaAthleteTotal
+                        }
+                        onClick={() =>
+                          setStravaAthleteOffset(
+                            stravaAthleteOffset + stravaAthleteLimit,
+                          )
+                        }
+                      >
+                        NEXT
+                      </button>
+                    </div>
                   </>
                 ) : (
-                  <div
-                    className="admin-table admin-strava-table"
-                    role="table"
-                    aria-label="Strava activity history"
-                  >
+                  <>
+                    <div className="admin-filter-grid">
+                      <label>
+                        SEARCH ACTIVITY / ATHLETE / PARTICIPANT
+                        <input
+                          value={stravaHistoryQuery}
+                          onChange={(event) => {
+                            setStravaHistoryQuery(event.target.value);
+                            setStravaHistoryOffset(0);
+                          }}
+                          placeholder="Search all activity history"
+                        />
+                      </label>
+                      <AdminDateTimeFields
+                        idPrefix="strava-history-from"
+                        label="FROM DATE"
+                        date={stravaHistoryFromDate}
+                        time=""
+                        onDateChange={(value) => {
+                          setStravaHistoryFromDate(value);
+                          setStravaHistoryOffset(0);
+                        }}
+                        onTimeChange={() => undefined}
+                        required={false}
+                        showTime={false}
+                      />
+                      <AdminDateTimeFields
+                        idPrefix="strava-history-to"
+                        label="TO DATE"
+                        date={stravaHistoryToDate}
+                        time=""
+                        onDateChange={(value) => {
+                          setStravaHistoryToDate(value);
+                          setStravaHistoryOffset(0);
+                        }}
+                        onTimeChange={() => undefined}
+                        required={false}
+                        showTime={false}
+                      />
+                      <label>
+                        STATUS
+                        <select
+                          value={stravaHistoryStatus}
+                          onChange={(event) => {
+                            setStravaHistoryStatus(event.target.value);
+                            setStravaHistoryOffset(0);
+                          }}
+                        >
+                          <option value="">ALL</option>
+                          <option value="SYNCED">SYNCED</option>
+                          <option value="PENDING_MAPPING">PENDING MAPPING</option>
+                          <option value="DUPLICATE">DUPLICATE</option>
+                          <option value="FAILED">FAILED</option>
+                        </select>
+                      </label>
+                      <label>
+                        GUILD
+                        <select
+                          value={stravaHistoryGuild}
+                          onChange={(event) => {
+                            setStravaHistoryGuild(event.target.value);
+                            setStravaHistoryOffset(0);
+                          }}
+                        >
+                          <option value="">ALL GUILDS</option>
+                          {guilds.map((guild) => (
+                            <option key={guild.id} value={guild.display_name || guild.name}>
+                              {guild.display_name || guild.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        ROWS
+                        <select
+                          value={stravaHistoryLimit}
+                          onChange={(event) => {
+                            setStravaHistoryLimit(Number(event.target.value));
+                            setStravaHistoryOffset(0);
+                          }}
+                        >
+                          {[10, 25, 50, 100].map((size) => (
+                            <option key={size} value={size}>
+                              {size}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <button
+                        className="admin-button secondary"
+                        type="button"
+                        onClick={() => {
+                          setStravaHistoryQuery('');
+                          setStravaHistoryStatus('');
+                          setStravaHistoryGuild('');
+                          setStravaHistoryFromDate('');
+                          setStravaHistoryToDate('');
+                          setStravaHistoryLimit(25);
+                          setStravaHistoryOffset(0);
+                        }}
+                      >
+                        CLEAR FILTERS
+                      </button>
+                    </div>
+                    <div className="admin-filter-result-count" aria-live="polite">
+                      {stravaHistoryTotal} ACTIVITIES
+                    </div>
+                    <div
+                      className="admin-table admin-strava-table"
+                      role="table"
+                      aria-label="Strava activity history"
+                    >
                     <div className="admin-table-head" role="row">
                       <span role="columnheader">ATHLETE ID</span>
                       <span role="columnheader">ACTIVITY</span>
@@ -2097,7 +2368,45 @@ function AdminConsole({
                         </span>
                       </div>
                     ))}
-                  </div>
+                    </div>
+                    <div className="admin-pagination" aria-label="Strava activity history pages">
+                      <span>
+                        {stravaHistoryTotal ? stravaHistoryOffset + 1 : 0}–
+                        {Math.min(
+                          stravaHistoryOffset + stravaHistory.length,
+                          stravaHistoryTotal,
+                        )}{' '}
+                        of {stravaHistoryTotal}
+                      </span>
+                      <button
+                        className="admin-button secondary"
+                        type="button"
+                        disabled={stravaHistoryOffset === 0}
+                        onClick={() =>
+                          setStravaHistoryOffset(
+                            Math.max(0, stravaHistoryOffset - stravaHistoryLimit),
+                          )
+                        }
+                      >
+                        PREVIOUS
+                      </button>
+                      <button
+                        className="admin-button secondary"
+                        type="button"
+                        disabled={
+                          stravaHistoryOffset + stravaHistory.length >=
+                          stravaHistoryTotal
+                        }
+                        onClick={() =>
+                          setStravaHistoryOffset(
+                            stravaHistoryOffset + stravaHistoryLimit,
+                          )
+                        }
+                      >
+                        NEXT
+                      </button>
+                    </div>
+                  </>
                 )}
                 {mappingOpen && mappingAthlete && (
                   <PixelDialog

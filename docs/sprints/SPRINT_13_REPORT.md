@@ -106,3 +106,73 @@ No automatic scheduler cutover was performed.
   call `POST /ora/retry-pending` using existing SQLite rows, repeat once for replay
   protection, and compare PostgreSQL activity, XP, reward, and quest counts. No
   scrape or legacy Google Sheets delivery is part of this test.
+
+## HOTFIX 13.1.1 audit and validation
+
+- Read-only VPS audit confirmed the new payload carries `activity_id`,
+  `athlete_id`, `start_date_utc`, `distance_km`, `duration_seconds`, and
+  `pace_seconds_per_km`; ORA persists `source_activity_id`, `source_athlete_id`,
+  participant UUID, `started_at`, distance, duration, derived pace, and status.
+- Legacy activities retain their existing synthetic `source_activity_id` values;
+  no migration or mass ID change was performed.
+- Sample `21394031352` / athlete `196705041` remains `PENDING_MAPPING`. The
+  athlete directory row exists, but no persistent participant mapping exists and
+  no matching participant nickname was found. No mapping was guessed.
+- The hotfix adds exact activity-ID duplicate detection, legacy exact matching on
+  participant/timestamp/distance, and review-only `ActivityDuplicateRelation`
+  records for close legacy matches. Pending reconciliation uses the same path, so
+  XP is not granted on retries or exact legacy matches.
+- Local syntax and non-database regression tests passed; STRAVA_SYNC adapter/API
+  tests passed. The new PostgreSQL integration test is NOT VERIFIED because no
+  disposable `ORA_TEST_DATABASE_URL` is configured. VPS deployment and live UAT
+  are therefore intentionally **BLOCKED** pending disposable-DB validation and
+  owner confirmation of the correct participant for athlete `196705041`.
+
+## HOTFIX 13.1.2 — VPS Strava Activity Sync & Mapping Recovery
+
+### Read-only VPS audit
+
+- Job `4d4ebb6617f84af9931c89ef1d3cb49f` completed with 40 feed items, 20
+  unique activities, 20 duplicate feed entries, 0 new records delivered, and
+  20 `UNMAPPED` delivery results.
+- All 20 real Activity IDs were present in VPS SQLite, so no rescrape was
+  required. PostgreSQL contained 1 of the 20 as a synced activity and the
+  other 19 as `PENDING_MAPPING`; none was a PostgreSQL duplicate of a missing
+  activity.
+- The cause was queue selection in STRAVA_SYNC: the post-scrape path called
+  normal sync without retrying persisted `UNMAPPED` records, so the ORA request
+  received 0 records. This was not a Strava feed or PostgreSQL ingestion
+  failure.
+
+### Implemented changes
+
+- STRAVA_SYNC now delivers persisted `PENDING`, `UNMAPPED`, and
+  `RETRY_PENDING` records from the completed scrape result without scraping
+  again, while leaving `SYNCED` records out of the delivery batch.
+- ORA mapping remap reuses an inactive mapping row for the same Strava athlete,
+  then reconciles its pending activities. This addresses the observed inactive
+  unique-constraint conflict without changing activity IDs or legacy data.
+- Strava Athletes and Activity History now filter the complete server-side
+  dataset by search, mapping/status, guild, and date; paginate at 10/25/50/100;
+  expose pending/synced counts; sort pending and synced activity rows together
+  by activity date; and support Clear Filters.
+
+### Validation and deployment status
+
+- STRAVA_SYNC focused regression plus existing adapter/API tests: **10 passed**.
+- ORA backend system/migration tests: **13 passed** using the repository's
+  Python 3.12 virtual environment.
+- Frontend typecheck, lint, 7 tests, and production build: **PASS**.
+- `git diff --check`: **PASS**; no secrets or production data were added.
+- A disposable PostgreSQL integration database was not available, so the
+  database-backed remap/concurrency test remains **NOT VERIFIED** locally.
+- VPS SSH verification was blocked in this run by `Permission denied
+  (publickey)` before deployment. Therefore these changes are not claimed as
+  deployed and the live 20-row replay was not rerun after the fix.
+
+### Status
+
+**PARTIAL / BLOCKED for deployment validation.** The root cause and minimal
+fix are implemented and locally validated, but acceptance still requires a
+successful VPS deployment, live no-rescrape replay, and owner-confirmed mapping
+for at least one real athlete before claiming mapped activity/XP success.

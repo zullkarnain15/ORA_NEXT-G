@@ -13,6 +13,7 @@ from app.fixtures import seed_synthetic_data
 from app.main import app
 from app.models import (
     Activity,
+    ActivityDuplicateRelation,
     AdminCredential,
     AdminRole,
     AttendanceRewardRule,
@@ -24,6 +25,7 @@ from app.models import (
     ParticipantMembership,
     Quest,
     StravaAthleteMapping,
+    XPLedger,
 )
 from app.security import hash_pin, hash_qr_token
 from fastapi.testclient import TestClient
@@ -294,6 +296,150 @@ def test_strava_ingestion_maps_activity_and_replays_idempotently(client, engine,
             .count()
             == 1
         )
+
+
+def test_strava_hotfix_preserves_legacy_and_marks_review_without_double_xp(
+    client, engine, monkeypatch
+):
+    from app import routes
+
+    monkeypatch.setattr(routes.settings, "strava_ingestion_enabled", True)
+    monkeypatch.setattr(routes.settings, "strava_ingestion_token", "synthetic-strava-token")
+    suffix = uuid4().hex
+    athlete_id = f"hotfix-athlete-{suffix}"
+    exact_activity_id = f"hotfix-exact-{suffix}"
+    review_activity_id = f"hotfix-review-{suffix}"
+    started_at = datetime(2026, 12, 23, 6, 0, tzinfo=UTC)
+
+    with session_factory(engine)() as session:
+        participant = Participant(
+            nik=f"SYNTHETIC-HOTFIX-{suffix}", nickname="HOTFIX TEST", status="active"
+        )
+        session.add(participant)
+        session.flush()
+        session.add(
+            StravaAthleteMapping(
+                athlete_id=athlete_id,
+                participant_id=participant.id,
+                mapped_by="hotfix-test",
+            )
+        )
+        session.add(
+            Activity(
+                participant_id=participant.id,
+                source_system="gps",
+                source_activity_id=f"legacy-{suffix}",
+                idempotency_key=f"legacy-{suffix}",
+                started_at=started_at,
+                ended_at=started_at + timedelta(seconds=1800),
+                duration_seconds=1800,
+                distance_km=Decimal("5.000"),
+                status="accepted",
+            )
+        )
+        session.commit()
+
+    headers = {"Authorization": "Bearer synthetic-strava-token"}
+    exact = client.post(
+        "/api/v1/integrations/strava/activities",
+        json={
+            "source_system": "ORA_StravaSync",
+            "idempotency_key": f"hotfix-exact-batch-{suffix}",
+            "activities": [
+                {
+                    "activity_id": exact_activity_id,
+                    "athlete_id": athlete_id,
+                    "start_date_utc": started_at.isoformat().replace("+00:00", "Z"),
+                    "duration_seconds": 1800,
+                    "distance_km": 5,
+                }
+            ],
+        },
+        headers=headers,
+    )
+    assert exact.status_code == 200, exact.text
+    assert exact.json()["data"]["statuses"][0]["reason"] == "LEGACY_EXACT_MATCH"
+
+    review = client.post(
+        "/api/v1/integrations/strava/activities",
+        json={
+            "source_system": "ORA_StravaSync",
+            "idempotency_key": f"hotfix-review-batch-{suffix}",
+            "activities": [
+                {
+                    "activity_id": review_activity_id,
+                    "athlete_id": athlete_id,
+                    "start_date_utc": (started_at + timedelta(minutes=3)).isoformat().replace(
+                        "+00:00", "Z"
+                    ),
+                    "duration_seconds": 1800,
+                    "distance_km": 5.04,
+                }
+            ],
+        },
+        headers=headers,
+    )
+    assert review.status_code == 200, review.text
+    review_status = review.json()["data"]["statuses"][0]
+    assert review_status["status"] == "NEW"
+    assert review_status["review_required"] is True
+
+    with session_factory(engine)() as session:
+        participant = session.query(Participant).filter_by(nik=f"SYNTHETIC-HOTFIX-{suffix}").one()
+        assert (
+            session.query(Activity)
+            .filter_by(source_system="strava_sync", source_activity_id=exact_activity_id)
+            .count()
+            == 0
+        )
+        assert (
+            session.query(Activity)
+            .filter_by(source_system="strava_sync", source_activity_id=review_activity_id)
+            .count()
+            == 1
+        )
+        assert (
+            session.query(ActivityDuplicateRelation)
+            .join(Activity, Activity.id == ActivityDuplicateRelation.duplicate_activity_id)
+            .filter(
+                Activity.source_activity_id == review_activity_id,
+                ActivityDuplicateRelation.reason == "LEGACY_REVIEW_POSSIBLE_MATCH",
+            )
+            .count()
+            == 1
+        )
+        xp_before = session.query(XPLedger).filter_by(participant_id=participant.id).count()
+
+    replay = client.post(
+        "/api/v1/integrations/strava/activities",
+        json={
+            "source_system": "ORA_StravaSync",
+            "idempotency_key": f"hotfix-replay-batch-{suffix}",
+            "activities": [
+                {
+                    "activity_id": review_activity_id,
+                    "athlete_id": athlete_id,
+                    "start_date_utc": (started_at + timedelta(minutes=3)).isoformat().replace(
+                        "+00:00", "Z"
+                    ),
+                    "duration_seconds": 1800,
+                    "distance_km": 5.04,
+                }
+            ],
+        },
+        headers=headers,
+    )
+    assert replay.status_code == 200, replay.text
+    assert replay.json()["data"]["statuses"][0]["status"] == "DUPLICATE"
+    with session_factory(engine)() as session:
+        participant = session.query(Participant).filter_by(nik=f"SYNTHETIC-HOTFIX-{suffix}").one()
+        assert (
+            session.query(Activity)
+            .filter_by(source_system="strava_sync", source_activity_id=review_activity_id)
+            .count()
+            == 1
+        )
+        assert session.query(XPLedger).filter_by(participant_id=participant.id).count() == xp_before
 
 
 def test_strava_ingestion_concurrent_submission_keeps_one_activity(client, engine, monkeypatch):

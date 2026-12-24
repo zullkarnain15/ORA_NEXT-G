@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from .config import Settings
 from .models import (
     Activity,
+    ActivityDuplicateRelation,
     Participant,
     StravaAthlete,
     StravaAthleteMapping,
@@ -23,6 +24,9 @@ from .services import DomainError, submit_activity, utc_now
 
 SOURCE_SYSTEM = "ORA_StravaSync"
 INTERNAL_SOURCE = "strava_sync"
+LEGACY_REVIEW_WINDOW = timedelta(minutes=10)
+LEGACY_REVIEW_DISTANCE_TOLERANCE = Decimal("0.01")
+LEGACY_REVIEW_DISTANCE_FLOOR = Decimal("0.05")
 
 
 def authenticate_ingestion(authorization: str, settings: Settings) -> None:
@@ -85,6 +89,103 @@ def _upsert_strava_athlete(session: Session, athlete_id: str, athlete_name: str 
         athlete.athlete_name = athlete_name
     athlete.last_seen_at = utc_now()
     return athlete
+
+
+def _legacy_match_candidates(
+    session: Session, participant_id, started_at: datetime, distance: Decimal
+) -> tuple[Activity | None, Activity | None]:
+    """Return an exact legacy match and, separately, one review-only candidate."""
+    candidates = session.scalars(
+        select(Activity)
+        .where(
+            Activity.participant_id == participant_id,
+            Activity.source_system != INTERNAL_SOURCE,
+            Activity.started_at.between(
+                started_at - LEGACY_REVIEW_WINDOW,
+                started_at + LEGACY_REVIEW_WINDOW,
+            ),
+        )
+        .order_by(Activity.started_at)
+    ).all()
+    exact = next(
+        (
+            row
+            for row in candidates
+            if row.started_at == started_at and Decimal(str(row.distance_km)) == distance
+        ),
+        None,
+    )
+    if exact:
+        return exact, None
+    tolerance = max(LEGACY_REVIEW_DISTANCE_FLOOR, distance * LEGACY_REVIEW_DISTANCE_TOLERANCE)
+    review = next(
+        (
+            row
+            for row in candidates
+            if abs(Decimal(str(row.distance_km)) - distance) <= tolerance
+        ),
+        None,
+    )
+    return None, review
+
+
+def _submit_strava_activity(session: Session, participant: Participant, item: dict) -> dict:
+    """Apply Strava-ID idempotency and legacy duplicate/review checks before XP."""
+    exact_id = session.scalar(
+        select(Activity).where(Activity.source_activity_id == item["activity_id"])
+    )
+    if exact_id:
+        return {
+            "status": "DUPLICATE",
+            "activity_id": str(exact_id.id),
+            "xp_awarded": 0,
+            "reason": "SOURCE_ACTIVITY_ID_EXISTS",
+        }
+
+    exact_legacy, review_candidate = _legacy_match_candidates(
+        session, participant.id, item["started_at"], item["distance_km"]
+    )
+    if exact_legacy:
+        return {
+            "status": "DUPLICATE",
+            "activity_id": str(exact_legacy.id),
+            "xp_awarded": 0,
+            "reason": "LEGACY_EXACT_MATCH",
+        }
+
+    result = submit_activity(
+        session,
+        participant,
+        {
+            "activity_id": item["activity_id"],
+            "idempotency_key": f"strava:{item['activity_id']}",
+            "source_system": INTERNAL_SOURCE,
+            "athlete_id": item["athlete_id"],
+            "started_at": item["started_at"],
+            "ended_at": item["ended_at"],
+            "duration_seconds": item["duration_seconds"],
+            "distance_km": item["distance_km"],
+            "source_url": item["source_url"],
+        },
+    )
+    if result["status"] == "SAVED" and review_candidate:
+        saved = session.get(Activity, result["activity_id"])
+        if saved:
+            session.add(
+                ActivityDuplicateRelation(
+                    duplicate_activity_id=saved.id,
+                    canonical_activity_id=review_candidate.id,
+                    reason="LEGACY_REVIEW_POSSIBLE_MATCH",
+                )
+            )
+            session.flush()
+            result = {
+                **result,
+                "review_required": True,
+                "review_reason": "LEGACY_REVIEW_POSSIBLE_MATCH",
+                "review_activity_id": str(review_candidate.id),
+            }
+    return result
 
 
 def ingest_activities(session: Session, payload: dict, settings: Settings) -> dict:
@@ -222,38 +323,9 @@ def ingest_activities(session: Session, payload: dict, settings: Settings) -> di
                 {"activityId": activity_id, "status": "INVALID", "reason": "PARTICIPANT_INACTIVE"}
             )
             continue
-        duplicate = session.scalar(
-            select(Activity).where(
-                Activity.source_system == INTERNAL_SOURCE,
-                Activity.source_activity_id == activity_id,
-            )
-        )
-        if duplicate:
-            statuses.append(
-                {
-                    "activityId": activity_id,
-                    "status": "DUPLICATE",
-                    "reason": "SOURCE_ACTIVITY_EXISTS",
-                }
-            )
-            continue
         try:
             with session.begin_nested():
-                result = submit_activity(
-                    session,
-                    participant,
-                    {
-                        "activity_id": item["activity_id"],
-                        "idempotency_key": f"strava:{item['activity_id']}",
-                        "source_system": INTERNAL_SOURCE,
-                        "athlete_id": item["athlete_id"],
-                        "started_at": item["started_at"],
-                        "ended_at": item["ended_at"],
-                        "duration_seconds": item["duration_seconds"],
-                        "distance_km": item["distance_km"],
-                        "source_url": item["source_url"],
-                    },
-                )
+                result = _submit_strava_activity(session, participant, item)
         except DomainError as exc:
             statuses.append({"activityId": activity_id, "status": "INVALID", "reason": exc.code})
             continue
@@ -279,13 +351,16 @@ def ingest_activities(session: Session, payload: dict, settings: Settings) -> di
             pending.processed_at = utc_now()
         if result["status"] == "SAVED":
             athlete.discovered_activity_count += 1
-        statuses.append(
-            {
-                "activityId": activity_id,
-                "status": "NEW" if result["status"] == "SAVED" else "DUPLICATE",
-                "reason": "",
-            }
-        )
+        status = {
+            "activityId": activity_id,
+            "status": "NEW" if result["status"] == "SAVED" else "DUPLICATE",
+            "reason": result.get("reason", ""),
+        }
+        if result.get("review_required"):
+            status["review_required"] = True
+            status["review_reason"] = result["review_reason"]
+            status["review_activity_id"] = result["review_activity_id"]
+        statuses.append(status)
 
     summary: dict[str, int] = {}
     for item in statuses:
@@ -335,21 +410,7 @@ def reconcile_pending_activities(session: Session, athlete_id: str) -> dict[str,
     for row in pending_rows:
         try:
             item = _parse_activity(row.payload)
-            result = submit_activity(
-                session,
-                participant,
-                {
-                    "activity_id": item["activity_id"],
-                    "athlete_id": athlete_id,
-                    "idempotency_key": f"strava:{item['activity_id']}",
-                    "source_system": INTERNAL_SOURCE,
-                    "started_at": item["started_at"],
-                    "ended_at": item["ended_at"],
-                    "duration_seconds": item["duration_seconds"],
-                    "distance_km": item["distance_km"],
-                    "source_url": item["source_url"],
-                },
-            )
+            result = _submit_strava_activity(session, participant, item)
             row.status = "SYNCED" if result["status"] == "SAVED" else "DUPLICATE"
             row.failure_reason = None
             row.processed_at = utc_now()

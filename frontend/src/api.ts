@@ -413,7 +413,13 @@ export const api = {
         headers: { 'Content-Type': 'application/json' },
       },
     ),
-  adminStravaAthletes: (query = '', status = '', limit = 50, offset = 0) =>
+  adminStravaAthletes: (
+    query = '',
+    status = '',
+    guild = '',
+    limit = 50,
+    offset = 0,
+  ) =>
     request<{
       items: Array<{
         athlete_id: string;
@@ -423,16 +429,21 @@ export const api = {
         last_seen_at: string | null;
         mapping_id: string | null;
         mapped: boolean;
+        pending_activity_count: number;
+        synced_activity_count: number;
       }>;
       total: number;
       mapped_count: number;
       unmapped_count: number;
     }>(
-      `/admin/strava/athletes?q=${encodeURIComponent(query)}&status=${encodeURIComponent(status || 'ALL')}&limit=${limit}&offset=${offset}`,
+      `/admin/strava/athletes?q=${encodeURIComponent(query)}&status=${encodeURIComponent(status || 'ALL')}&guild=${encodeURIComponent(guild)}&limit=${limit}&offset=${offset}`,
     ),
   adminStravaActivityHistory: (
     query = '',
     status = '',
+    guild = '',
+    fromDate = '',
+    toDate = '',
     limit = 50,
     offset = 0,
   ) =>
@@ -450,10 +461,11 @@ export const api = {
         status: string;
         processed_at: string | null;
         failure_reason: string | null;
+        guild: string | null;
       }>;
       total: number;
     }>(
-      `/admin/strava/activity-history?q=${encodeURIComponent(query)}&status=${encodeURIComponent(status || 'ALL')}&limit=${limit}&offset=${offset}`,
+      `/admin/strava/activity-history?q=${encodeURIComponent(query)}&status=${encodeURIComponent(status || 'ALL')}&guild=${encodeURIComponent(guild)}&from_date=${encodeURIComponent(fromDate)}&to_date=${encodeURIComponent(toDate)}&limit=${limit}&offset=${offset}`,
     ),
   adminStravaControlStatus: () =>
     request<Record<string, unknown>>('/admin/strava/control/status'),

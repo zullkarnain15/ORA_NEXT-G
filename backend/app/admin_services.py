@@ -1058,7 +1058,12 @@ def list_mappings(session: Session, include_nik: bool = False) -> list[dict]:
 
 
 def list_strava_athletes(
-    session: Session, query: str = "", status: str = "ALL", limit: int = 50, offset: int = 0
+    session: Session,
+    query: str = "",
+    status: str = "ALL",
+    guild: str = "",
+    limit: int = 50,
+    offset: int = 0,
 ) -> dict:
     mappings = {
         row.athlete_id: row
@@ -1067,8 +1072,23 @@ def list_strava_athletes(
         ).all()
     }
     rows = session.scalars(select(StravaAthlete).order_by(StravaAthlete.athlete_id)).all()
+    pending_counts = dict(
+        session.execute(
+            select(StravaPendingActivity.athlete_id, func.count(StravaPendingActivity.id))
+            .where(StravaPendingActivity.status == "PENDING_MAPPING")
+            .group_by(StravaPendingActivity.athlete_id)
+        ).all()
+    )
+    synced_counts = dict(
+        session.execute(
+            select(Activity.source_athlete_id, func.count(Activity.id))
+            .where(Activity.source_system == "strava_sync")
+            .group_by(Activity.source_athlete_id)
+        ).all()
+    )
     needle = query.strip().lower()
     normalized_status = status.strip().upper()
+    normalized_guild = guild.strip()
     items = []
     for row in rows:
         mapping = mappings.get(row.athlete_id)
@@ -1089,12 +1109,16 @@ def list_strava_athletes(
             continue
         if normalized_status == "UNMAPPED" and mapped:
             continue
+        if normalized_guild and (not summary or summary.get("guild_id") != normalized_guild):
+            continue
         items.append(
             {
                 "athlete_id": row.athlete_id,
                 "athlete_name": row.athlete_name,
                 "participant": summary,
                 "discovered_activity_count": row.discovered_activity_count,
+                "pending_activity_count": pending_counts.get(row.athlete_id, 0),
+                "synced_activity_count": synced_counts.get(row.athlete_id, 0),
                 "last_seen_at": row.last_seen_at.isoformat() if row.last_seen_at else None,
                 "mapping_id": str(mapping.id) if mapping else None,
                 "mapped": mapped,
@@ -1109,7 +1133,14 @@ def list_strava_athletes(
 
 
 def list_strava_activity_history(
-    session: Session, query: str = "", status: str = "ALL", limit: int = 50, offset: int = 0
+    session: Session,
+    query: str = "",
+    status: str = "ALL",
+    guild: str = "",
+    from_date: str = "",
+    to_date: str = "",
+    limit: int = 50,
+    offset: int = 0,
 ) -> dict:
     rows = session.scalars(
         select(Activity)
@@ -1126,6 +1157,7 @@ def list_strava_activity_history(
             "athlete_name": None,
             "participant_nik": participant.nik if participant else None,
             "participant_nickname": participant.nickname if participant else None,
+            "guild": None,
             "started_at": row.started_at.isoformat(),
             "distance_km": float(row.distance_km),
             "duration_seconds": row.duration_seconds,
@@ -1133,6 +1165,15 @@ def list_strava_activity_history(
             "processed_at": row.updated_at.isoformat() if row.updated_at else None,
             "failure_reason": None,
         }
+        if participant:
+            membership = session.scalar(
+                select(ParticipantMembership).where(
+                    ParticipantMembership.participant_id == participant.id,
+                    ParticipantMembership.current.is_(True),
+                )
+            )
+            guild_row = session.get(Guild, membership.guild_id) if membership else None
+            item["guild"] = guild_row.display_name or guild_row.name if guild_row else None
         athlete = session.scalar(
             select(StravaAthlete).where(StravaAthlete.athlete_id == row.source_athlete_id)
         )
@@ -1145,14 +1186,23 @@ def list_strava_activity_history(
     ).all()
     for row in pending:
         raw = row.payload
+        mapping = session.scalar(
+            select(StravaAthleteMapping).where(
+                StravaAthleteMapping.athlete_id == row.athlete_id,
+                StravaAthleteMapping.active.is_(True),
+            )
+        )
+        participant = session.get(Participant, mapping.participant_id) if mapping else None
+        summary = participant_summary(session, participant, True) if participant else None
         items.append(
             {
                 "id": str(row.id),
                 "athlete_id": row.athlete_id,
                 "activity_id": row.activity_id,
                 "athlete_name": raw.get("athlete") if isinstance(raw, dict) else None,
-                "participant_nik": None,
-                "participant_nickname": None,
+                "participant_nik": summary.get("nik") if summary else None,
+                "participant_nickname": summary.get("nickname") if summary else None,
+                "guild": summary.get("guild") if summary else None,
                 "started_at": raw.get("start_date_utc") if isinstance(raw, dict) else None,
                 "distance_km": raw.get("distance_km") if isinstance(raw, dict) else None,
                 "duration_seconds": raw.get("duration_seconds") if isinstance(raw, dict) else None,
@@ -1163,12 +1213,20 @@ def list_strava_activity_history(
         )
     needle = query.strip().lower()
     normalized_status = status.strip().upper()
+    normalized_guild = guild.strip().lower()
     filtered = [
         item
         for item in items
         if (not needle or needle in " ".join(str(value or "") for value in item.values()).lower())
+        and (not normalized_guild or normalized_guild == str(item.get("guild") or "").lower())
+        and (not from_date or str(item.get("started_at") or "")[:10] >= from_date)
+        and (not to_date or str(item.get("started_at") or "")[:10] <= to_date)
         and (normalized_status == "ALL" or item["status"] == normalized_status)
     ]
+    filtered.sort(
+        key=lambda item: item.get("started_at") or "",
+        reverse=True,
+    )
     return {"items": filtered[offset : offset + min(max(limit, 1), 100)], "total": len(filtered)}
 
 
@@ -1218,6 +1276,30 @@ def map_athlete(
         raise DomainError(
             "MAPPING_PARTICIPANT_CONFLICT", "Participant is already mapped to another athlete.", 409
         )
+    inactive_mapping = session.scalar(
+        select(StravaAthleteMapping).where(
+            StravaAthleteMapping.athlete_id == athlete_id,
+            StravaAthleteMapping.active.is_(False),
+        )
+    )
+    if inactive_mapping:
+        inactive_mapping.participant_id = participant.id
+        inactive_mapping.active = True
+        inactive_mapping.mapped_by = principal["actor"]
+        _audit(
+            session,
+            principal,
+            "mapping.remap",
+            "strava_athlete",
+            athlete_id,
+            "SUCCESS",
+            {"participant_id": str(participant.public_id)},
+        )
+        session.commit()
+        from .integrations import reconcile_pending_activities
+
+        reconciliation = reconcile_pending_activities(session, athlete_id)
+        return {"status": "REMAPPED", "mapping_id": str(inactive_mapping.id), **reconciliation}
     mapping = StravaAthleteMapping(
         athlete_id=athlete_id,
         participant_id=participant.id,
