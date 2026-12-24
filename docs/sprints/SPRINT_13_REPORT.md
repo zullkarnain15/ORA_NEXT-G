@@ -176,3 +176,37 @@ No automatic scheduler cutover was performed.
 fix are implemented and locally validated, but acceptance still requires a
 successful VPS deployment, live no-rescrape replay, and owner-confirmed mapping
 for at least one real athlete before claiming mapped activity/XP success.
+
+### HOTFIX 13.1.2 deployment continuation — 2026-12-24
+
+- ORA release `dcb5f307b861` is active at `/srv/ora-next-g/current`; the
+  backend service is active and `/api/v1/health` returned `status=ok`.
+- The standard deployment initially stopped before activation because the
+  existing `/etc/ora-next-g/backend.env` mode was `600`, although the
+  deployment's Alembic step runs as `ora-next-g`. Its content was not changed;
+  the mode was corrected to `640`, after which the normal atomic deployment
+  completed and Alembic passed.
+- STRAVA_SYNC release `783998f83ce9` is active at `/srv/strava-sync/current`;
+  `/health` returned `ok` and the systemd service is active. The old code was
+  retained as `/srv/strava-sync/current.previous-783998f83ce9` for rollback.
+- SQLite scheduler setting remains `enabled=0`. No scheduler setting,
+  Chromium profile, `/var/lib/strava-sync` data, `/etc/strava-sync` config,
+  ROG device, or PostgreSQL data was reset or migrated.
+- Authenticated no-scrape replay 1: received 20, inserted 0, `UNMAPPED=20`,
+  failures 0. Replay 2 produced the same result. Current PostgreSQL counts
+  after both replays are activities 86, pending rows 142, XP ledger 19,
+  rewards 21, and quest claims 16; the target set remains 1 `SYNCED` and 19
+  `PENDING_MAPPING`.
+- Deployed Admin Center assets contain the new server-side filter/pagination
+  code and both Strava endpoints are reachable. An unauthenticated probe
+  correctly returned 401. Live authenticated UI interaction could not be
+  completed because the local browser-access host was unavailable in this
+  session.
+- Remapping was not performed: the exact owner-confirmed Strava Athlete ID to
+  ORA NIK pair was not supplied in the deployment request. No participant
+  identity was guessed, so mapped activity, XP, and quest progression remain
+  NOT VERIFIED.
+
+Deployment status: **DEPLOYED / UAT PARTIAL**. Service health, queue replay,
+and duplicate protection passed; owner-confirmed remapping and authenticated
+Admin Center interaction remain required for final acceptance.
