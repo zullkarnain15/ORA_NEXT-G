@@ -398,6 +398,17 @@ function RunPage() {
     'idle' | 'running' | 'paused' | 'finished'
   >('idle');
   const [runSeconds, setRunSeconds] = useState(0);
+  const [showActivityImport, setShowActivityImport] = useState(false);
+  const [activityImportUrl, setActivityImportUrl] = useState('');
+  const [activityImportPreview, setActivityImportPreview] = useState<Awaited<ReturnType<typeof api.activityImportPreview>>['data'] | null>(null);
+  const [activityImportMessage, setActivityImportMessage] = useState(
+    '',
+  );
+  const [activityImportBusy, setActivityImportBusy] = useState(false);
+  const [activityImportSubmitting, setActivityImportSubmitting] = useState(false);
+  const [activityImportHistory, setActivityImportHistory] = useState<
+    Awaited<ReturnType<typeof api.activityImportHistory>>['data']['items']
+  >([]);
   const load = async () => {
     try {
       setActivities((await api.activities()).data.activities);
@@ -407,6 +418,10 @@ function RunPage() {
   };
   useEffect(() => {
     void load();
+    void api
+      .activityImportHistory()
+      .then((result) => setActivityImportHistory(result.data.items))
+      .catch(() => undefined);
     void syncQueued()
       .then((result) => setQueued(result.remaining))
       .catch(() => undefined);
@@ -436,6 +451,51 @@ function RunPage() {
       setError(messageOf(reason));
     } finally {
       setBusy(false);
+    }
+  }
+  async function fetchActivityImport() {
+    setShowActivityImport(true);
+    setActivityImportBusy(true);
+    setActivityImportMessage('');
+    setActivityImportPreview(null);
+    try {
+      const result = await api.activityImportCapability();
+      if (!result.data.enabled) {
+        setActivityImportMessage(result.data.message);
+        return;
+      }
+      if (!activityImportUrl.trim()) {
+        setActivityImportMessage('Paste a Strava activity link first.');
+        return;
+      }
+      const preview = await api.activityImportPreview(activityImportUrl.trim());
+      setActivityImportPreview(preview.data);
+    } catch (reason) {
+      setActivityImportMessage(
+        messageOf(reason),
+      );
+    } finally {
+      setActivityImportBusy(false);
+    }
+  }
+  async function submitActivityImport() {
+    setActivityImportSubmitting(true);
+    setActivityImportMessage('');
+    try {
+      const result = await api.activityImportSubmit(activityImportUrl.trim());
+      setActivityImportMessage(
+        result.data.status === 'PENDING_REVIEW'
+          ? 'Submitted for admin review.'
+          : `Import status: ${result.data.status}`,
+      );
+      setActivityImportPreview(null);
+      setActivityImportUrl('');
+      const history = await api.activityImportHistory();
+      setActivityImportHistory(history.data.items);
+    } catch (reason) {
+      setActivityImportMessage(messageOf(reason));
+    } finally {
+      setActivityImportSubmitting(false);
     }
   }
   return (
@@ -486,6 +546,42 @@ function RunPage() {
           )}
         </div>
       </Panel>
+      <Panel title="STRAVA ACTIVITY IMPORT" icon="adventure.png">
+        <p>
+          Paste a Strava activity link. ORA opens it through the authenticated
+          VPS browser session and validates the Athlete ID mapping.
+        </p>
+        <label htmlFor="strava-activity-link">STRAVA ACTIVITY LINK</label>
+        <input
+          id="strava-activity-link"
+          value={activityImportUrl}
+          onChange={(event) => setActivityImportUrl(event.target.value)}
+          placeholder="https://strava.app.link/..."
+          inputMode="url"
+          autoComplete="off"
+        />
+        <PixelButton secondary onClick={() => void fetchActivityImport()} disabled={activityImportBusy}>
+          {activityImportBusy ? 'FETCHING...' : 'FETCH ACTIVITY'}
+        </PixelButton>
+        {activityImportPreview && (
+          <div className="activity-import-preview" aria-live="polite">
+            <strong>{activityImportPreview.activity.activity_title || 'STRAVA ACTIVITY'}</strong>
+            <span>{activityImportPreview.activity.activity_type || 'RUN'}</span>
+            <span>{activityImportPreview.activity.distance_km ?? '—'} KM · {activityImportPreview.activity.duration_seconds ?? '—'} SEC</span>
+            <span>Athlete ID: {activityImportPreview.activity.athlete_id}</span>
+            {activityImportPreview.status === 'ALREADY_SYNCED' ? (
+              <Status kind="empty">ALREADY SYNCED — no duplicate reward will be created.</Status>
+            ) : (
+              <PixelButton onClick={() => void submitActivityImport()} disabled={activityImportSubmitting}>
+                {activityImportSubmitting ? 'SUBMITTING...' : 'SUBMIT FOR REVIEW'}
+              </PixelButton>
+            )}
+          </div>
+        )}
+        {showActivityImport && activityImportMessage && (
+          <Status kind="empty">{activityImportMessage}</Status>
+        )}
+      </Panel>
       <Panel title="EVENT CHECK-IN" icon="location.png">
         <QrScanner onDetected={setQrToken} />
         <form onSubmit={(event) => void checkIn(event)}>
@@ -501,6 +597,18 @@ function RunPage() {
             {busy ? 'CHECKING...' : 'CHECK IN'}
           </button>
         </form>
+      </Panel>
+      <Panel title="STRAVA IMPORT HISTORY" icon="adventure.png">
+        {activityImportHistory.length === 0 ? (
+          <Status kind="empty">NO IMPORT SUBMISSIONS</Status>
+        ) : (
+          activityImportHistory.map((item) => (
+            <div className="activity-row" key={item.id}>
+              <strong>{item.activity_id}</strong>
+              <span>{item.status.replaceAll('_', ' ')}</span>
+            </div>
+          ))
+        )}
       </Panel>
       <Panel title="ACTIVITY HISTORY" icon="adventure.png">
         {activities.length === 0 ? (

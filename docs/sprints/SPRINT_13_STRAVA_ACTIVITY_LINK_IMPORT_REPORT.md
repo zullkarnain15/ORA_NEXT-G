@@ -1,0 +1,54 @@
+# Strava Activity Link Import — Implementation Report
+
+Date: 2026-12-24
+
+## Status
+
+PARTIAL — implemented through the existing authenticated VPS browser session;
+live owner UAT is still required.
+
+## Audit findings
+
+- ORA already has the shared `activities` table and idempotency/reward path in
+  `backend/app/services.py:388-489`.
+- STRAVA_SYNC delivery is a separate authenticated ingestion contract in
+  `backend/app/routes.py:360-367` and `backend/app/integrations.py:191-388`.
+- The existing STRAVA_SYNC `BrowserEngine` and `recover_activity()` already
+  navigate Strava through the persistent Chromium profile and extract the
+  activity detail DOM/props through CDP.
+- No participant OAuth is used. The new flow accepts only HTTPS Strava direct or
+  short links, resolves them in that browser, and requires the extracted
+  Athlete ID to be mapped to the logged-in ORA participant.
+
+This browser flow is intentionally separate from the official API flow. It does
+not claim API OAuth access and only works for activity pages visible to the
+existing authenticated browser session.
+
+## Change made
+
+- Added STRAVA_SYNC `POST /activity/import/preview`, reusing the existing
+  `BrowserEngine` and `recover_activity()` path.
+- Added secure Strava URL validation for direct and `strava.app.link` links.
+- Added participant preview/submit-for-review UI and persistent submission
+  records.
+- Added Admin Center review listing and approve/reject actions.
+- Approval reuses the existing activity ingestion/reward/idempotency service.
+- Scheduler, ROG, Chromium profile, and existing Strava session were not changed.
+
+## Validation
+
+- STRAVA_SYNC focused tests: 36 passed.
+- STRAVA_SYNC full regression: 145 passed, 2 skipped.
+- Frontend unit tests: 9 passed.
+- Frontend typecheck: passed.
+- Frontend production build: passed.
+- Backend focused tests: 4 passed using `backend/.venv312`.
+- No live Strava import UAT was run yet; it requires an owner-visible activity
+  link and a confirmed participant mapping.
+
+## Remaining UAT
+
+Use a real link visible in the VPS Chromium session, verify the extracted
+Athlete ID, submit for review, approve once, then retry approval and confirm no
+second activity or XP ledger entry is created. An inaccessible/private page
+must remain a clear failure and must not create a submission.

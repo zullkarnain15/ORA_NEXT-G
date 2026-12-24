@@ -633,6 +633,11 @@ function AdminConsole({
   const [activityStatus, setActivityStatus] = useState('');
   const [activityOffset, setActivityOffset] = useState(0);
   const [activityTotal, setActivityTotal] = useState(0);
+  const [activityImports, setActivityImports] = useState<
+    Awaited<ReturnType<typeof api.adminActivityImports>>['data']['items']
+  >([]);
+  const [activityImportQuery, setActivityImportQuery] = useState('');
+  const [activityImportStatus, setActivityImportStatus] = useState('PENDING_REVIEW');
   const [csv, setCsv] = useState(
     'nik,nickname,pin,status\nSYNTHETIC-NEW-001,RUNNER2,1234,active',
   );
@@ -732,6 +737,7 @@ function AdminConsole({
         schedulerRow,
         guildRows,
         rows,
+        importRows,
         questRows,
         eventRows,
         masterRows,
@@ -769,6 +775,7 @@ function AdminConsole({
           activityStatus,
           activityOffset,
         ),
+        api.adminActivityImports(activityImportQuery, activityImportStatus),
         api.adminQuests(
           questQuery,
           questPeriodFilter,
@@ -817,6 +824,7 @@ function AdminConsole({
       }
       setActivities(rows.data.items);
       setActivityTotal(rows.data.total);
+      setActivityImports(importRows.data.items);
       setQuests(questRows.data.items);
       setEvents(eventRows.data.items);
       setMasterData(masterRows.data);
@@ -831,6 +839,8 @@ function AdminConsole({
     activityOffset,
     activityQuery,
     activityStatus,
+    activityImportQuery,
+    activityImportStatus,
     query,
     questActiveFilter,
     questArchivedFilter,
@@ -1384,6 +1394,24 @@ function AdminConsole({
       setError(messageOf(reason));
     } finally {
       setManualActivityBusy(false);
+    }
+  }
+  async function approveActivityImport(id: string) {
+    try {
+      await api.adminApproveActivityImport(id);
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
+  }
+  async function rejectActivityImport(id: string) {
+    const reason = window.prompt('Reason for rejecting this Strava import:');
+    if (!reason?.trim()) return;
+    try {
+      await api.adminRejectActivityImport(id, reason.trim());
+      await load();
+    } catch (error) {
+      setError(messageOf(error));
     }
   }
   async function toggleQuest(quest: (typeof quests)[number]) {
@@ -2863,6 +2891,49 @@ function AdminConsole({
             )}
             {tab === 'activities' && (
               <Panel title="ACTIVITY MONITOR" icon="run.png">
+                <section className="admin-activity-import-review" aria-labelledby="activity-import-review-title">
+                  <div className="admin-toolbar">
+                    <div>
+                      <h3 id="activity-import-review-title">STRAVA ACTIVITY REVIEW</h3>
+                      <p className="admin-field-hint">Browser-extracted links require manual approval before XP is applied.</p>
+                    </div>
+                    <div className="admin-filter-grid">
+                      <label>
+                        SEARCH ACTIVITY OR ATHLETE
+                        <input value={activityImportQuery} onChange={(event) => setActivityImportQuery(event.target.value)} />
+                      </label>
+                      <label>
+                        IMPORT STATUS
+                        <select value={activityImportStatus} onChange={(event) => setActivityImportStatus(event.target.value)}>
+                          <option value="PENDING_REVIEW">PENDING REVIEW</option>
+                          <option value="APPROVED">APPROVED</option>
+                          <option value="REJECTED">REJECTED</option>
+                          <option value="ALREADY_SYNCED">ALREADY SYNCED</option>
+                          <option value="FAILED">FAILED</option>
+                          <option value="">ALL</option>
+                        </select>
+                      </label>
+                    </div>
+                  </div>
+                  {activityImports.length === 0 ? (
+                    <Status kind="empty">NO ACTIVITY IMPORT SUBMISSIONS</Status>
+                  ) : (
+                    activityImports.map((item) => (
+                      <div className="admin-row" key={item.id}>
+                        <strong>{String(item.activity.activity_title || 'STRAVA ACTIVITY')}</strong>
+                        <span>{item.activity_id} · Athlete {item.athlete_id}</span>
+                        <span>{item.nik || 'NIK unavailable'} · {item.status}</span>
+                        <span>{String(item.activity.distance_km ?? '—')} KM</span>
+                        {session.permissions.includes('activities.write') && item.status === 'PENDING_REVIEW' && (
+                          <div className="admin-form-actions">
+                            <button className="admin-button" type="button" onClick={() => void approveActivityImport(item.id)}>APPROVE</button>
+                            <button className="admin-button danger" type="button" onClick={() => void rejectActivityImport(item.id)}>REJECT</button>
+                          </div>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </section>
                 {session.permissions.includes('activities.write') && (
                   <div className="admin-toolbar">
                     <p className="admin-field-hint">

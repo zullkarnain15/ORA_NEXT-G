@@ -54,6 +54,19 @@ class ActivityRequest(BaseModel):
     gps_points: list[GPSPointRequest] = Field(default_factory=list)
 
 
+class ActivityImportLinkRequest(BaseModel):
+    url: str = Field(min_length=12, max_length=500)
+
+
+class ActivityImportRejectRequest(BaseModel):
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class ActivityImportBulkRequest(BaseModel):
+    submission_ids: list[str] = Field(min_length=1, max_length=100)
+    reason: str | None = Field(default=None, max_length=500)
+
+
 class AttendanceRequest(BaseModel):
     qr_token: str
 

@@ -1,6 +1,17 @@
 from app import routes
 
 
+def test_activity_import_capability_reports_browser_control_configuration():
+    class Request:
+        state = type("State", (), {"request_id": "test"})()
+
+    result = routes.activity_import_capability(Request(), object())
+
+    assert result["data"]["enabled"] is False
+    assert result["data"]["status"] == "DISABLED"
+    assert result["data"]["reason_code"] == "STRAVA_SYNC_NOT_CONFIGURED"
+
+
 def test_flat_strava_session_probe_is_wrapped_with_existing_account(monkeypatch):
     monkeypatch.setattr(
         routes,

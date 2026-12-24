@@ -23,6 +23,31 @@ describe('API client', () => {
     });
   });
 
+  it('reads the server capability state for Strava Activity Import', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            data: {
+              enabled: false,
+              status: 'DISABLED',
+              reason_code: 'STRAVA_SYNC_NOT_CONFIGURED',
+              message: 'Browser control is not configured.',
+              method: 'VPS_BROWSER_SESSION',
+            },
+            meta: { request_id: 'test' },
+          }),
+          { status: 200 },
+        ),
+      ),
+    );
+
+    await expect(api.activityImportCapability()).resolves.toMatchObject({
+      data: { enabled: false, status: 'DISABLED' },
+    });
+  });
+
   it('converts network failures into a user-safe API error', async () => {
     vi.stubGlobal(
       'fetch',

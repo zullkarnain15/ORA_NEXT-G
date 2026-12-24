@@ -134,6 +134,60 @@ export const api = {
     request<{ activities: ActivityData[]; total: number }>(
       `/activities?limit=${limit}`,
     ),
+  activityImportCapability: () =>
+    request<{
+      enabled: boolean;
+      status: string;
+      reason_code: string | null;
+      message: string;
+      method: string;
+    }>('/activity-import/capability'),
+  activityImportPreview: (url: string) =>
+    request<{
+      status: 'READY' | 'ALREADY_SYNCED';
+      existing_activity_id: string | null;
+      activity: {
+        activity_id: string;
+        athlete_id: string;
+        athlete_name: string | null;
+        activity_title: string | null;
+        activity_type: string | null;
+        start_date_utc: string | null;
+        activity_date: string | null;
+        distance_km: number | null;
+        duration_seconds: number | null;
+        elapsed_time_seconds: number | null;
+        pace_seconds_per_km: number | null;
+        elevation_gain_meters: number | null;
+        source_url: string;
+      };
+    }>('/activity-import/preview', {
+      method: 'POST',
+      body: JSON.stringify({ url }),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  activityImportSubmit: (url: string) =>
+    request<{
+      status: string;
+      submission_id?: string;
+      existing_activity_id?: string | null;
+      activity: Record<string, unknown>;
+    }>('/activity-import/submit', {
+      method: 'POST',
+      body: JSON.stringify({ url }),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  activityImportHistory: () =>
+    request<{
+      items: Array<{
+        id: string;
+        activity_id: string;
+        status: string;
+        rejection_reason: string | null;
+        failure_reason: string | null;
+        created_at: string;
+      }>;
+    }>('/activity-import/history'),
   submitActivity: (payload: {
     activity_id: string;
     idempotency_key: string;
@@ -439,6 +493,50 @@ export const api = {
       offset: number;
     }>(
       `/admin/activities?from_date=${encodeURIComponent(fromDate)}&to_date=${encodeURIComponent(toDate)}&q=${encodeURIComponent(query)}&status=${encodeURIComponent(status)}&offset=${offset}`,
+    ),
+  adminActivityImports: (query = '', status = '', offset = 0) =>
+    request<{
+      items: Array<{
+        id: string;
+        activity_id: string;
+        athlete_id: string;
+        source_url: string;
+        status: string;
+        rejection_reason: string | null;
+        failure_reason: string | null;
+        created_at: string;
+        nik: string | null;
+        nickname: string | null;
+        activity: Record<string, unknown>;
+      }>;
+      total: number;
+      limit: number;
+      offset: number;
+    }>(
+      `/admin/activity-imports?q=${encodeURIComponent(query)}&status=${encodeURIComponent(status)}&offset=${offset}`,
+    ),
+  adminApproveActivityImport: (id: string) =>
+    request<Record<string, unknown>>(
+      `/admin/activity-imports/${encodeURIComponent(id)}/approve`,
+      { method: 'POST' },
+    ),
+  adminRejectActivityImport: (id: string, reason: string) =>
+    request<Record<string, unknown>>(
+      `/admin/activity-imports/${encodeURIComponent(id)}/reject`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+        headers: { 'Content-Type': 'application/json' },
+      },
+    ),
+  adminBulkRejectActivityImports: (submissionIds: string[], reason: string) =>
+    request<{ items: Record<string, unknown>[]; count: number }>(
+      '/admin/activity-imports/bulk-reject',
+      {
+        method: 'POST',
+        body: JSON.stringify({ submission_ids: submissionIds, reason }),
+        headers: { 'Content-Type': 'application/json' },
+      },
     ),
   adminCreateActivity: (payload: {
     participant_nik: string;

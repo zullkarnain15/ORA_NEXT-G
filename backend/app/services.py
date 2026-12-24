@@ -6,7 +6,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from threading import Lock
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -391,10 +391,10 @@ def submit_activity(session: Session, participant: Participant, payload: dict) -
     if not activity_id or not idempotency_key:
         raise DomainError("MISSING_ACTIVITY_ID", "activity_id dan idempotency_key wajib diisi.")
     source_system = str(payload.get("source_system", "manual")).strip().lower()
-    if source_system not in {"manual", "gps", "offline", "strava_sync"}:
+    if source_system not in {"manual", "gps", "offline", "strava_sync", "strava_import"}:
         raise DomainError(
             "UNSUPPORTED_ACTIVITY_SOURCE",
-            "Supported sources are manual, gps, offline, and strava_sync.",
+            "Supported sources are manual, gps, offline, strava_sync, and strava_import.",
         )
     started_at = payload.get("started_at")
     ended_at = payload.get("ended_at")
@@ -414,11 +414,7 @@ def submit_activity(session: Session, participant: Participant, payload: dict) -
         select(Activity).where(
             or_(
                 Activity.idempotency_key == idempotency_key,
-                and_(
-                    Activity.participant_id == participant.id,
-                    Activity.source_system == source_system,
-                    Activity.source_activity_id == activity_id,
-                ),
+                Activity.source_activity_id == activity_id,
             )
         )
     )

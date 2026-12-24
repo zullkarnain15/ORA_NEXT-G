@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .admin_services import (
@@ -44,6 +45,7 @@ from .database import get_db_session
 from .integrations import authenticate_ingestion, ingest_activities
 from .models import (
     Activity,
+    ActivityImportSubmission,
     AttendanceRecord,
     AttendanceRewardRule,
     AuditEvent,
@@ -56,9 +58,13 @@ from .models import (
     ParticipantMembership,
     Quest,
     RewardTransaction,
+    StravaAthleteMapping,
     XPLedger,
 )
 from .schemas import (
+    ActivityImportBulkRequest,
+    ActivityImportLinkRequest,
+    ActivityImportRejectRequest,
     ActivityRequest,
     AdminActivityCreateRequest,
     AdminActivityUpdateRequest,
@@ -280,6 +286,153 @@ def get_activities(
     session: Session = Depends(get_db_session),
 ):
     return success(request, activity_history(session, participant, limit, offset))
+
+
+@router.get("/activity-import/capability")
+def activity_import_capability(
+    request: Request,
+    _: Participant = Depends(participant_dependency),
+):
+    """Expose the browser-based capability without exposing control credentials."""
+    enabled = bool(settings.strava_sync_control_url and settings.strava_sync_control_token)
+    return success(
+        request,
+        {
+            "enabled": enabled,
+            "status": "AVAILABLE" if enabled else "DISABLED",
+            "reason_code": None if enabled else "STRAVA_SYNC_NOT_CONFIGURED",
+            "message": (
+                "Activity links are opened through the authenticated VPS browser profile."
+                if enabled
+                else "STRAVA_SYNC browser control is not configured on the ORA server."
+            ),
+            "method": "VPS_BROWSER_SESSION",
+        },
+    )
+
+
+def _activity_import_preview(
+    session: Session, participant: Participant, url: str
+) -> dict:
+    try:
+        raw = request_configured_control(
+            settings,
+            "POST",
+            "/activity/import/preview",
+            {"url": url},
+            timeout_seconds=90,
+        )
+    except StravaControlError as exc:
+        raise DomainError("STRAVA_IMPORT_UNAVAILABLE", str(exc), 503) from exc
+    activity_id = str(raw.get("activity_id") or "").strip()
+    athlete_id = str(raw.get("athlete_id") or "").strip()
+    if not activity_id or not athlete_id:
+        raise DomainError(
+            "STRAVA_IMPORT_INCOMPLETE", "Strava did not expose Activity ID and Athlete ID."
+        )
+    mapping = session.scalar(
+        select(StravaAthleteMapping).where(
+            StravaAthleteMapping.athlete_id == athlete_id,
+            StravaAthleteMapping.active.is_(True),
+        )
+    )
+    if not mapping:
+        raise DomainError(
+            "STRAVA_ATHLETE_UNMAPPED", "Strava Athlete ID is not mapped in ORA.", 409
+        )
+    if mapping.participant_id != participant.id:
+        raise DomainError(
+            "STRAVA_OWNERSHIP_MISMATCH",
+            "The Strava Athlete ID is mapped to another participant.",
+            403,
+        )
+    existing = session.scalar(select(Activity).where(Activity.source_activity_id == activity_id))
+    preview = {
+        "activity_id": activity_id,
+        "athlete_id": athlete_id,
+        "athlete_name": raw.get("athlete"),
+        "activity_title": raw.get("activity_title"),
+        "activity_type": raw.get("activity_type"),
+        "start_date_utc": raw.get("start_date_utc"),
+        "activity_date": raw.get("activity_date"),
+        "distance_km": raw.get("distance"),
+        "duration_seconds": raw.get("duration"),
+        "elapsed_time_seconds": raw.get("elapsed_time"),
+        "pace_seconds_per_km": raw.get("pace"),
+        "elevation_gain_meters": raw.get("elevation_gain"),
+        "source_url": raw.get("activity_url") or raw.get("resolved_url") or url,
+    }
+    return {
+        "status": "ALREADY_SYNCED" if existing else "READY",
+        "activity": preview,
+        "existing_activity_id": str(existing.id) if existing else None,
+    }
+
+
+@router.post("/activity-import/preview")
+def activity_import_preview(
+    request: Request,
+    payload: ActivityImportLinkRequest,
+    participant: Participant = Depends(participant_dependency),
+    session: Session = Depends(get_db_session),
+):
+    return success(request, _activity_import_preview(session, participant, payload.url))
+
+
+@router.post("/activity-import/submit")
+def activity_import_submit(
+    request: Request,
+    payload: ActivityImportLinkRequest,
+    participant: Participant = Depends(participant_dependency),
+    session: Session = Depends(get_db_session),
+):
+    preview = _activity_import_preview(session, participant, payload.url)
+    if preview["status"] == "ALREADY_SYNCED":
+        return success(request, preview)
+    activity = preview["activity"]
+    row = ActivityImportSubmission(
+        participant_id=participant.id,
+        activity_id=activity["activity_id"],
+        athlete_id=activity["athlete_id"],
+        source_url=payload.url.strip(),
+        payload=activity,
+        status="PENDING_REVIEW",
+    )
+    session.add(row)
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        row = session.scalar(
+            select(ActivityImportSubmission).where(
+                ActivityImportSubmission.activity_id == activity["activity_id"]
+            )
+        )
+        if not row:
+            raise
+    return success(
+        request,
+        {
+            "status": row.status,
+            "submission_id": str(row.id),
+            "activity": activity,
+        },
+    )
+
+
+@router.get("/activity-import/history")
+def activity_import_history(
+    request: Request,
+    participant: Participant = Depends(participant_dependency),
+    session: Session = Depends(get_db_session),
+):
+    rows = session.scalars(
+        select(ActivityImportSubmission)
+        .where(ActivityImportSubmission.participant_id == participant.id)
+        .order_by(ActivityImportSubmission.created_at.desc())
+        .limit(50)
+    ).all()
+    return success(request, {"items": [_activity_import_submission_payload(session, row) for row in rows]})
 
 
 @router.post("/activities")
@@ -957,7 +1110,9 @@ def admin_strava_control_sync(
 
 
 def _validated_strava_job_id(job_id: str) -> str:
-    if len(job_id) != 32 or any(character not in "0123456789abcdef" for character in job_id.lower()):
+    if len(job_id) != 32 or any(
+        character not in "0123456789abcdef" for character in job_id.lower()
+    ):
         raise DomainError("INVALID_STRAVA_JOB_ID", "Invalid STRAVA_SYNC job identifier.")
     return job_id
 
@@ -1297,6 +1452,205 @@ def admin_get_activities(
             item["nik"] = participant.nik
         items.append(item)
     return success(request, {"items": items, "total": total, "limit": limit, "offset": offset})
+
+
+def _activity_import_submission_payload(session: Session, row: ActivityImportSubmission) -> dict:
+    participant = session.get(Participant, row.participant_id)
+    return {
+        "id": str(row.id),
+        "activity_id": row.activity_id,
+        "athlete_id": row.athlete_id,
+        "source_url": row.source_url,
+        "status": row.status,
+        "rejection_reason": row.rejection_reason,
+        "failure_reason": row.failure_reason,
+        "reviewed_by": row.reviewed_by,
+        "reviewed_at": row.reviewed_at.isoformat() if row.reviewed_at else None,
+        "created_at": row.created_at.isoformat(),
+        "participant_id": str(participant.public_id) if participant else None,
+        "nik": participant.nik if participant else None,
+        "nickname": participant.nickname if participant else None,
+        "activity": row.payload,
+    }
+
+
+@router.get("/admin/activity-imports")
+def admin_get_activity_imports(
+    request: Request,
+    q: str = "",
+    status: str = "",
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    session: Session = Depends(get_db_session),
+):
+    require_permission(session, admin_token_from_request(request), "activities.read")
+    filters = []
+    if status.strip():
+        filters.append(ActivityImportSubmission.status == status.strip().upper())
+    needle = q.strip()
+    if needle:
+        participant_ids = select(Participant.id).where(
+            or_(Participant.nik.ilike(f"%{needle}%"), Participant.nickname.ilike(f"%{needle}%"))
+        )
+        filters.append(
+            or_(
+                ActivityImportSubmission.activity_id.ilike(f"%{needle}%"),
+                ActivityImportSubmission.athlete_id.ilike(f"%{needle}%"),
+                ActivityImportSubmission.participant_id.in_(participant_ids),
+            )
+        )
+    total = session.scalar(select(func.count(ActivityImportSubmission.id)).where(*filters)) or 0
+    rows = session.scalars(
+        select(ActivityImportSubmission)
+        .where(*filters)
+        .order_by(ActivityImportSubmission.created_at.desc())
+        .offset(offset)
+        .limit(limit)
+    ).all()
+    return success(
+        request,
+        {
+            "items": [_activity_import_submission_payload(session, row) for row in rows],
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+        },
+    )
+
+
+def _approve_activity_import(
+    session: Session, principal: dict, row: ActivityImportSubmission
+) -> dict:
+    if row.status != "PENDING_REVIEW":
+        return _activity_import_submission_payload(session, row)
+    participant = session.get(Participant, row.participant_id)
+    mapping = session.scalar(
+        select(StravaAthleteMapping).where(
+            StravaAthleteMapping.athlete_id == row.athlete_id,
+            StravaAthleteMapping.active.is_(True),
+        )
+    )
+    if not participant or not mapping or mapping.participant_id != row.participant_id:
+        row.status = "FAILED"
+        row.failure_reason = "The Athlete ID mapping changed before approval."
+        session.commit()
+        return _activity_import_submission_payload(session, row)
+    existing = session.scalar(
+        select(Activity).where(Activity.source_activity_id == row.activity_id)
+    )
+    if existing:
+        row.status = "ALREADY_SYNCED"
+        row.imported_activity_id = existing.id
+        row.reviewed_by = principal["actor"]
+        row.reviewed_at = utc_now()
+        session.commit()
+        return _activity_import_submission_payload(session, row)
+    data = row.payload
+    started_at = parse_datetime(str(data.get("start_date_utc") or ""))
+    duration = int(data.get("duration_seconds") or 0)
+    result = submit_activity(
+        session,
+        participant,
+        {
+            "activity_id": row.activity_id,
+            "idempotency_key": f"strava:{row.activity_id}",
+            "source_system": "strava_import",
+            "athlete_id": row.athlete_id,
+            "started_at": started_at,
+            "ended_at": started_at + timedelta(seconds=duration),
+            "duration_seconds": duration,
+            "distance_km": data.get("distance_km"),
+            "source_url": row.source_url,
+        },
+    )
+    row.reviewed_by = principal["actor"]
+    row.reviewed_at = utc_now()
+    if result.get("status") == "DUPLICATE":
+        row.status = "ALREADY_SYNCED"
+        row.imported_activity_id = result.get("activity_id")
+    elif result.get("status") == "SAVED":
+        row.status = "APPROVED"
+        row.imported_activity_id = result.get("activity_id")
+    else:
+        row.status = "FAILED"
+        row.failure_reason = "Activity could not be delivered to ORA."
+    from .admin_services import _audit
+
+    _audit(session, principal, "activity_import.approve", "activity_import", str(row.id), "SUCCESS")
+    session.commit()
+    return _activity_import_submission_payload(session, row)
+
+
+@router.post("/admin/activity-imports/{submission_id}/approve")
+def admin_approve_activity_import(
+    request: Request,
+    submission_id: str,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "activities.write")
+    row = session.get(ActivityImportSubmission, submission_id)
+    if not row:
+        raise DomainError("ACTIVITY_IMPORT_NOT_FOUND", "Activity import submission not found.", 404)
+    return success(request, _approve_activity_import(session, principal, row))
+
+
+@router.post("/admin/activity-imports/bulk-approve")
+def admin_bulk_approve_activity_import(
+    request: Request,
+    payload: ActivityImportBulkRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "activities.write")
+    items = []
+    for submission_id in payload.submission_ids:
+        row = session.get(ActivityImportSubmission, submission_id)
+        if row:
+            items.append(_approve_activity_import(session, principal, row))
+    return success(request, {"items": items, "count": len(items)})
+
+
+@router.post("/admin/activity-imports/{submission_id}/reject")
+def admin_reject_activity_import(
+    request: Request,
+    submission_id: str,
+    payload: ActivityImportRejectRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "activities.write")
+    row = session.get(ActivityImportSubmission, submission_id)
+    if not row:
+        raise DomainError("ACTIVITY_IMPORT_NOT_FOUND", "Activity import submission not found.", 404)
+    row.status = "REJECTED"
+    row.rejection_reason = payload.reason.strip()
+    row.reviewed_by = principal["actor"]
+    row.reviewed_at = utc_now()
+    from .admin_services import _audit
+
+    _audit(session, principal, "activity_import.reject", "activity_import", str(row.id), "SUCCESS")
+    session.commit()
+    return success(request, _activity_import_submission_payload(session, row))
+
+
+@router.post("/admin/activity-imports/bulk-reject")
+def admin_bulk_reject_activity_import(
+    request: Request,
+    payload: ActivityImportBulkRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "activities.write")
+    reason = (payload.reason or "Rejected by administrator.").strip()
+    items = []
+    for submission_id in payload.submission_ids:
+        row = session.get(ActivityImportSubmission, submission_id)
+        if not row:
+            continue
+        row.status = "REJECTED"
+        row.rejection_reason = reason
+        row.reviewed_by = principal["actor"]
+        row.reviewed_at = utc_now()
+        items.append(_activity_import_submission_payload(session, row))
+    session.commit()
+    return success(request, {"items": items, "count": len(items)})
 
 
 @router.post("/admin/activities")
