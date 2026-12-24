@@ -492,7 +492,7 @@ function RunPage() {
       setActivityImportHistory(history.data.items);
     } catch {
       setActivityImportResult('FAILED');
-      setActivityImportMessage('Submit failed.');
+      setActivityImportMessage('');
     } finally {
       setActivityImportSubmitting(false);
     }
