@@ -1445,6 +1445,8 @@ def admin_update_mapping(
     mapping = session.get(StravaAthleteMapping, mapping_id)
     if not mapping:
         raise DomainError("MAPPING_NOT_FOUND", "Mapping not found.", 404)
+    was_active = mapping.active
+    participant_changed = False
     if payload.active is not None:
         mapping.active = payload.active
     if payload.participant_id:
@@ -1462,12 +1464,36 @@ def admin_update_mapping(
         )
         if conflict:
             raise DomainError("MAPPING_PARTICIPANT_CONFLICT", "Participant is already mapped.", 409)
+        participant_changed = participant.id != mapping.participant_id
         mapping.participant_id = participant.id
     from .admin_services import _audit
 
     _audit(session, principal, "mapping.update", "strava_athlete", mapping.athlete_id, "SUCCESS")
-    session.commit()
-    return success(request, {"id": str(mapping.id), "active": mapping.active})
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        conflict = session.scalar(
+            select(StravaAthleteMapping).where(
+                StravaAthleteMapping.participant_id == mapping.participant_id,
+                StravaAthleteMapping.id != mapping.id,
+                StravaAthleteMapping.active.is_(True),
+            )
+        )
+        if conflict:
+            raise DomainError(
+                "MAPPING_PARTICIPANT_CONFLICT", "Participant is already mapped.", 409
+            ) from None
+        raise
+    reconciliation = {"processed": 0, "failed": 0}
+    if mapping.active and (participant_changed or (payload.active is True and not was_active)):
+        from .integrations import reconcile_pending_activities
+
+        reconciliation = reconcile_pending_activities(session, mapping.athlete_id)
+    return success(
+        request,
+        {"id": str(mapping.id), "active": mapping.active, "status": "UPDATED", **reconciliation},
+    )
 
 
 @router.delete("/admin/strava/mappings/{mapping_id}")

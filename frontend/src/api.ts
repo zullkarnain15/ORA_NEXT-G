@@ -463,7 +463,13 @@ export const api = {
     id: string,
     payload: { active?: boolean; participant_id?: string },
   ) =>
-    request<{ id: string; active: boolean }>(
+    request<{
+      id: string;
+      active: boolean;
+      status?: string;
+      processed?: number;
+      failed?: number;
+    }>(
       `/admin/strava/mappings/${encodeURIComponent(id)}`,
       {
         method: 'PATCH',
@@ -483,7 +489,12 @@ export const api = {
     idempotency_key: string;
     confirmed: boolean;
   }) =>
-    request<{ status: string; mapping_id?: string }>('/admin/strava/mappings', {
+    request<{
+      status: string;
+      mapping_id?: string;
+      processed?: number;
+      failed?: number;
+    }>('/admin/strava/mappings', {
       method: 'POST',
       body: JSON.stringify(payload),
       headers: { 'Content-Type': 'application/json' },

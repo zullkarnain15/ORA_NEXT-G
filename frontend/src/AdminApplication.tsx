@@ -629,6 +629,11 @@ function AdminConsole({
       >['data']['items'][number]
     | null
   >(null);
+  const [mappingBusy, setMappingBusy] = useState<string | null>(null);
+  const [mappingFeedback, setMappingFeedback] = useState<{
+    kind: 'success' | 'error';
+    message: string;
+  } | null>(null);
   const [activities, setActivities] = useState<ActivityData[]>([]);
   const [quests, setQuests] = useState<
     Awaited<ReturnType<typeof api.adminQuests>>['data']['items']
@@ -989,22 +994,115 @@ function AdminConsole({
       setError(messageOf(reason));
     }
   }
+  async function refreshStravaMappingViews() {
+    const [athleteRows, historyRows] = await Promise.all([
+      api.adminStravaAthletes(
+        stravaAthleteQuery,
+        stravaAthleteStatus,
+        stravaAthleteGuild,
+        stravaAthleteLimit,
+        stravaAthleteOffset,
+      ),
+      api.adminStravaActivityHistory(
+        stravaHistoryQuery,
+        stravaHistoryStatus,
+        stravaHistoryGuild,
+        stravaHistoryFromDate,
+        stravaHistoryToDate,
+        stravaHistoryLimit,
+        stravaHistoryOffset,
+      ),
+    ]);
+    setAthletes(athleteRows.data.items);
+    setStravaAthleteTotal(athleteRows.data.total);
+    setStravaAthleteMappedCount(athleteRows.data.mapped_count);
+    setStravaAthleteUnmappedCount(athleteRows.data.unmapped_count);
+    setStravaHistory(historyRows.data.items);
+    setStravaHistoryTotal(historyRows.data.total);
+  }
   async function saveMapping(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (mappingBusy || !mappingAthlete) return;
+    const normalizedParticipant = participantId.trim().toLowerCase();
+    const selectedParticipant = participants.find(
+      (person) =>
+        person.nik?.toLowerCase() === normalizedParticipant ||
+        person.nickname?.toLowerCase() === normalizedParticipant,
+    );
+    if (!selectedParticipant) {
+      setMappingFeedback({
+        kind: 'error',
+        message: 'Select a participant by NIK or nickname.',
+      });
+      return;
+    }
+    const changing = Boolean(mappingAthlete.mapped && mappingAthlete.mapping_id);
+    if (
+      changing &&
+      selectedParticipant.participant_id ===
+        mappingAthlete.participant?.participant_id
+    ) {
+      setMappingFeedback({
+        kind: 'success',
+        message: 'This athlete is already mapped to that participant.',
+      });
+      return;
+    }
+    if (
+      changing &&
+      !window.confirm(
+        'Change this athlete mapping? Pending activities will be recovered for the new participant.',
+      )
+    ) {
+      return;
+    }
+    const busyKey = mappingAthlete.athlete_id;
+    setMappingBusy(busyKey);
+    setMappingFeedback(null);
+    setError('');
     try {
-      await api.adminMapAthlete({
-        athlete_id: athleteId,
-        participant_nik: participantNikForInput(participants, participantId),
-        idempotency_key: `admin-map-${crypto.randomUUID()}`,
-        confirmed: true,
+      const response = changing
+        ? await api.adminUpdateMapping(mappingAthlete.mapping_id!, {
+            participant_id: selectedParticipant.participant_id,
+          })
+        : await api.adminMapAthlete({
+            athlete_id: mappingAthlete.athlete_id || athleteId,
+            participant_id: selectedParticipant.participant_id,
+            participant_nik: selectedParticipant.nik,
+            idempotency_key: `admin-map-${crypto.randomUUID()}`,
+            confirmed: true,
+          });
+      const processed = response.data.processed ?? 0;
+      const failed = response.data.failed ?? 0;
+      const action = changing ? 'updated' : 'saved';
+      const recovery =
+        failed > 0
+          ? `Recovery failed for ${failed} pending activit${failed === 1 ? 'y' : 'ies'}; review and retry.`
+          : `Recovery completed: ${processed} pending activit${processed === 1 ? 'y' : 'ies'} processed.`;
+      const message =
+        response.data.status === 'ALREADY_MAPPED'
+          ? 'Athlete already mapped; no change was made.'
+          : `Mapping ${action}. ${recovery}`;
+      setMappingFeedback({
+        kind: failed > 0 ? 'error' : 'success',
+        message,
       });
       setAthleteId('');
       setParticipantId('');
       setMappingAthlete(null);
       setMappingOpen(false);
-      await load();
+      try {
+        await refreshStravaMappingViews();
+      } catch (refreshReason) {
+        setMappingFeedback({
+          kind: 'error',
+          message: `${message} List refresh failed: ${messageOf(refreshReason)}`,
+        });
+      }
     } catch (reason) {
-      setError(messageOf(reason));
+      setMappingFeedback({ kind: 'error', message: messageOf(reason) });
+    } finally {
+      setMappingBusy(null);
     }
   }
   async function syncStravaNow() {
@@ -1412,11 +1510,45 @@ function AdminConsole({
     }
   }
   async function toggleDirectoryMapping(mappingId: string, active: boolean) {
+    if (mappingBusy) return;
+    if (
+      active &&
+      !window.confirm(
+        'Unmap this athlete? Existing activity and XP history will remain unchanged.',
+      )
+    ) {
+      return;
+    }
+    setMappingBusy(mappingId);
+    setMappingFeedback(null);
+    setError('');
     try {
-      await api.adminUpdateMapping(mappingId, { active: !active });
-      await load();
+      const response = await api.adminUpdateMapping(mappingId, {
+        active: !active,
+      });
+      const failed = response.data.failed ?? 0;
+      const processed = response.data.processed ?? 0;
+      const message = active
+        ? 'Mapping removed. Existing activity and XP history remain unchanged.'
+        : failed > 0
+          ? `Mapping reactivated, but recovery failed for ${failed} pending activit${failed === 1 ? 'y' : 'ies'}; review and retry.`
+          : `Mapping reactivated. Recovery completed: ${processed} pending activit${processed === 1 ? 'y' : 'ies'} processed.`;
+      setMappingFeedback({
+        kind: failed > 0 ? 'error' : 'success',
+        message,
+      });
+      try {
+        await refreshStravaMappingViews();
+      } catch (refreshReason) {
+        setMappingFeedback({
+          kind: 'error',
+          message: `${message} List refresh failed: ${messageOf(refreshReason)}`,
+        });
+      }
     } catch (reason) {
-      setError(messageOf(reason));
+      setMappingFeedback({ kind: 'error', message: messageOf(reason) });
+    } finally {
+      setMappingBusy(null);
     }
   }
   async function invalidateActivity(activity: ActivityData) {
@@ -1643,6 +1775,11 @@ function AdminConsole({
           </div>
         </header>
         {error && <Status kind="error">{error}</Status>}
+        {mappingFeedback && (
+          <Status kind={mappingFeedback.kind === 'error' ? 'error' : 'empty'}>
+            {mappingFeedback.message}
+          </Status>
+        )}
         <div className="admin-workspace">
           <aside className={`admin-sidebar ${navOpen ? 'open' : ''}`}>
             <nav className="admin-tabs" aria-label="Admin navigation">
@@ -2636,34 +2773,60 @@ function AdminConsole({
                           >
                             {athlete.mapped ? 'MAPPED' : 'UNMAPPED'}
                           </span>
-                          {canMap &&
-                            (athlete.mapped && athlete.mapping_id ? (
-                              <button
-                                className="admin-button danger"
-                                type="button"
-                                onClick={() =>
-                                  void toggleDirectoryMapping(
-                                    athlete.mapping_id!,
-                                    true,
-                                  )
-                                }
-                              >
-                                UNMAP
-                              </button>
-                            ) : (
-                              <button
-                                className="admin-button"
-                                type="button"
-                                onClick={() => {
-                                  setMappingAthlete(athlete);
-                                  setAthleteId(athlete.athlete_id);
-                                  setParticipantId('');
-                                  setMappingOpen(true);
-                                }}
-                              >
-                                MAPPING
-                              </button>
-                            ))}
+                          {canMap && (
+                            <div className="admin-row-actions" role="cell">
+                              {athlete.mapped && athlete.mapping_id ? (
+                                <>
+                                  <button
+                                    className="admin-button"
+                                    type="button"
+                                    disabled={mappingBusy !== null}
+                                    onClick={() => {
+                                      setMappingFeedback(null);
+                                      setMappingAthlete(athlete);
+                                      setAthleteId(athlete.athlete_id);
+                                      setParticipantId(
+                                        athlete.participant?.nik ||
+                                          athlete.participant?.nickname ||
+                                          '',
+                                      );
+                                      setMappingOpen(true);
+                                    }}
+                                  >
+                                    CHANGE MAPPING
+                                  </button>
+                                  <button
+                                    className="admin-button danger"
+                                    type="button"
+                                    disabled={mappingBusy !== null}
+                                    onClick={() =>
+                                      void toggleDirectoryMapping(
+                                        athlete.mapping_id!,
+                                        true,
+                                      )
+                                    }
+                                  >
+                                    UNMAP
+                                  </button>
+                                </>
+                              ) : (
+                                <button
+                                  className="admin-button"
+                                  type="button"
+                                  disabled={mappingBusy !== null}
+                                  onClick={() => {
+                                    setMappingFeedback(null);
+                                    setMappingAthlete(athlete);
+                                    setAthleteId(athlete.athlete_id);
+                                    setParticipantId('');
+                                    setMappingOpen(true);
+                                  }}
+                                >
+                                  MAPPING
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -2914,7 +3077,11 @@ function AdminConsole({
                 )}
                 {mappingOpen && mappingAthlete && (
                   <PixelDialog
-                    title="MAP STRAVA ATHLETE"
+                    title={
+                      mappingAthlete.mapped
+                        ? 'CHANGE STRAVA ATHLETE MAPPING'
+                        : 'MAP STRAVA ATHLETE'
+                    }
                     onClose={() => setMappingOpen(false)}
                   >
                     <p>
@@ -2928,17 +3095,22 @@ function AdminConsole({
                       className="admin-form-grid"
                       onSubmit={(event) => void saveMapping(event)}
                     >
-                      <label htmlFor="participant-nik">PARTICIPANT NIK</label>
-                      <input
-                        id="participant-nik"
+                      <ParticipantLookup
+                        id="mapping-participant"
                         value={participantId}
-                        onChange={(event) =>
-                          setParticipantId(event.target.value)
-                        }
-                        required
+                        participants={participants}
+                        onChange={setParticipantId}
                       />
-                      <button className="admin-button" type="submit">
-                        SAVE MAPPING
+                      <button
+                        className="admin-button"
+                        type="submit"
+                        disabled={mappingBusy !== null}
+                      >
+                        {mappingBusy
+                          ? 'SAVING...'
+                          : mappingAthlete.mapped
+                            ? 'SAVE CHANGES'
+                            : 'SAVE MAPPING'}
                       </button>
                     </form>
                   </PixelDialog>

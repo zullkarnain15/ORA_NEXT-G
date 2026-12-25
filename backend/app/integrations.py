@@ -71,7 +71,9 @@ def _parse_activity(item: dict) -> dict:
     }
 
 
-def _upsert_strava_athlete(session: Session, athlete_id: str, athlete_name: str = "") -> StravaAthlete:
+def _upsert_strava_athlete(
+    session: Session, athlete_id: str, athlete_name: str = ""
+) -> StravaAthlete:
     athlete = session.scalar(select(StravaAthlete).where(StravaAthlete.athlete_id == athlete_id))
     if not athlete:
         try:
@@ -245,14 +247,14 @@ def ingest_activities(session: Session, payload: dict, settings: Settings) -> di
                     "IDEMPOTENCY_CONFLICT",
                     "The idempotency key was reused for a different payload.",
                     409,
-                )
+                ) from None
             if replay and replay.status == "completed":
                 return replay.response_json
             raise DomainError(
                 "INGESTION_IN_PROGRESS",
                 "An identical Strava ingestion request is already being processed.",
                 409,
-            )
+            ) from None
 
     for raw_athlete in payload.get("athletes", []) or []:
         athlete_id = str(raw_athlete.get("athlete_id", "")).strip()
@@ -279,7 +281,9 @@ def ingest_activities(session: Session, payload: dict, settings: Settings) -> di
         except (TypeError, ValueError, ArithmeticError) as exc:
             statuses.append({"activityId": activity_id, "status": "INVALID", "reason": str(exc)})
             continue
-        athlete = _upsert_strava_athlete(session, item["athlete_id"], str(raw.get("athlete") or "").strip())
+        athlete = _upsert_strava_athlete(
+            session, item["athlete_id"], str(raw.get("athlete") or "").strip()
+        )
         mapping = session.scalar(
             select(StravaAthleteMapping).where(
                 StravaAthleteMapping.athlete_id == item["athlete_id"],
@@ -324,8 +328,9 @@ def ingest_activities(session: Session, payload: dict, settings: Settings) -> di
             )
             continue
         try:
-            with session.begin_nested():
-                result = _submit_strava_activity(session, participant, item)
+            # submit_activity owns its commit; nesting it would close this
+            # transaction context before the review relation is persisted.
+            result = _submit_strava_activity(session, participant, item)
         except DomainError as exc:
             statuses.append({"activityId": activity_id, "status": "INVALID", "reason": exc.code})
             continue
@@ -415,7 +420,7 @@ def reconcile_pending_activities(session: Session, athlete_id: str) -> dict[str,
             row.failure_reason = None
             row.processed_at = utc_now()
             processed += 1
-        except (DomainError, ValueError, TypeError, ArithmeticError) as exc:
+        except (DomainError, IntegrityError, ValueError, TypeError, ArithmeticError) as exc:
             session.rollback()
             row = session.get(StravaPendingActivity, row.id)
             if row:

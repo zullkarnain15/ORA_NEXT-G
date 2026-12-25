@@ -8,6 +8,7 @@ from uuid import uuid4
 from xml.etree import ElementTree
 
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .config import Settings
@@ -1243,8 +1244,9 @@ def map_athlete(
     if not confirmed or not idempotency_key.strip() or not athlete_id.strip():
         raise DomainError(
             "MAPPING_CONFIRMATION_REQUIRED",
-            "Numeric athlete ID, confirmation, and idempotency key are required.",
+            "Athlete ID, confirmation, and idempotency key are required.",
         )
+    athlete_id = athlete_id.strip()
     participant = None
     if participant_public_id:
         participant = session.scalar(
@@ -1264,7 +1266,11 @@ def map_athlete(
     if existing and existing.participant_id != participant.id:
         _audit(session, principal, "mapping.create", "strava_athlete", athlete_id, "CONFLICT")
         session.commit()
-        return {"status": "CONFLICT"}
+        raise DomainError(
+            "MAPPING_ATHLETE_CONFLICT",
+            "Strava Athlete ID is already mapped to another participant.",
+            409,
+        )
     if existing:
         return {"status": "ALREADY_MAPPED", "mapping_id": str(existing.id)}
     participant_mapping = session.scalar(
@@ -1308,7 +1314,35 @@ def map_athlete(
         mapped_by=principal["actor"],
     )
     session.add(mapping)
-    session.flush()
+    try:
+        session.flush()
+    except IntegrityError:
+        session.rollback()
+        existing = session.scalar(
+            select(StravaAthleteMapping).where(
+                StravaAthleteMapping.athlete_id == athlete_id,
+                StravaAthleteMapping.active.is_(True),
+            )
+        )
+        if existing and existing.participant_id != participant.id:
+            raise DomainError(
+                "MAPPING_ATHLETE_CONFLICT",
+                "Strava Athlete ID is already mapped to another participant.",
+                409,
+            ) from None
+        participant_mapping = session.scalar(
+            select(StravaAthleteMapping).where(
+                StravaAthleteMapping.participant_id == participant.id,
+                StravaAthleteMapping.active.is_(True),
+            )
+        )
+        if participant_mapping:
+            raise DomainError(
+                "MAPPING_PARTICIPANT_CONFLICT",
+                "Participant is already mapped to another athlete.",
+                409,
+            ) from None
+        raise
     _audit(
         session,
         principal,

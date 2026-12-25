@@ -451,7 +451,13 @@ def test_strava_ingestion_concurrent_submission_keeps_one_activity(client, engin
     athlete_id = f"concurrent-athlete-{suffix}"
     activity_id = f"concurrent-activity-{suffix}"
     with session_factory(engine)() as session:
-        participant = session.query(Participant).filter_by(nik="SYNTHETIC-PARTICIPANT-001").one()
+        participant = Participant(
+            nik=f"SYNTHETIC-CONCURRENT-{suffix}",
+            nickname="CONCURRENT TEST",
+            status="active",
+        )
+        session.add(participant)
+        session.flush()
         session.add(
             StravaAthleteMapping(
                 athlete_id=athlete_id,
@@ -505,10 +511,14 @@ def test_strava_directory_pending_mapping_reconciles_by_nik(client, engine, monk
     suffix = uuid4().hex
     athlete_id = f"directory-athlete-{suffix}"
     participant_nik = f"SYNTHETIC-STRAVA-DIRECTORY-{suffix}"
+    remap_participant_nik = f"SYNTHETIC-STRAVA-REMAP-{suffix}"
     with session_factory(engine)() as session:
         seed_admin_catalog(session)
         role = session.query(AdminRole).filter_by(code="SUPER_ADMIN").one()
         session.add(Participant(nik=participant_nik, nickname="STRAVA DIRECTORY", status="active"))
+        session.add(
+            Participant(nik=remap_participant_nik, nickname="STRAVA REMAP", status="active")
+        )
         session.add(
             AdminCredential(
                 username=f"directory-owner-{suffix}",
@@ -566,7 +576,39 @@ def test_strava_directory_pending_mapping_reconciles_by_nik(client, engine, monk
         },
     )
     assert mapped.status_code == 200, mapped.text
+    assert mapped.json()["data"]["status"] == "MAPPED"
     assert mapped.json()["data"]["processed"] == 1
+    refreshed_directory = owner.get("/api/v1/admin/strava/athletes")
+    assert refreshed_directory.status_code == 200
+    refreshed_row = next(
+        item
+        for item in refreshed_directory.json()["data"]["items"]
+        if item["athlete_id"] == athlete_id
+    )
+    assert refreshed_row["mapped"] is True
+    assert refreshed_row["participant"]["nik"] == participant_nik
+    replayed = owner.post(
+        "/api/v1/admin/strava/mappings",
+        json={
+            "athlete_id": athlete_id,
+            "participant_nik": participant_nik,
+            "idempotency_key": f"directory-map-replay-{suffix}",
+            "confirmed": True,
+        },
+    )
+    assert replayed.status_code == 200, replayed.text
+    assert replayed.json()["data"]["status"] == "ALREADY_MAPPED"
+    conflict = owner.post(
+        "/api/v1/admin/strava/mappings",
+        json={
+            "athlete_id": athlete_id,
+            "participant_nik": remap_participant_nik,
+            "idempotency_key": f"directory-map-conflict-{suffix}",
+            "confirmed": True,
+        },
+    )
+    assert conflict.status_code == 409, conflict.text
+    assert conflict.json()["error"]["code"] == "MAPPING_ATHLETE_CONFLICT"
     history = owner.get("/api/v1/admin/strava/activity-history")
     assert history.status_code == 200
     synced = next(
@@ -575,6 +617,55 @@ def test_strava_directory_pending_mapping_reconciles_by_nik(client, engine, monk
         if item["activity_id"] == f"directory-activity-{suffix}"
     )
     assert synced["status"] == "SYNCED"
+    with session_factory(engine)() as session:
+        original_participant = session.query(Participant).filter_by(nik=participant_nik).one()
+        remap_participant = session.query(Participant).filter_by(nik=remap_participant_nik).one()
+        assert (
+            session.query(Activity)
+            .filter_by(source_activity_id=f"directory-activity-{suffix}")
+            .count()
+            == 1
+        )
+        mapping = (
+            session.query(StravaAthleteMapping).filter_by(athlete_id=athlete_id).one()
+        )
+        mapping_id = str(mapping.id)
+        assert mapping.participant_id == original_participant.id
+
+    remapped = owner.patch(
+        f"/api/v1/admin/strava/mappings/{mapping_id}",
+        json={"participant_id": str(remap_participant.public_id)},
+    )
+    assert remapped.status_code == 200, remapped.text
+    assert remapped.json()["data"]["status"] == "UPDATED"
+    with session_factory(engine)() as session:
+        mapping = session.query(StravaAthleteMapping).filter_by(athlete_id=athlete_id).one()
+        activity = (
+            session.query(Activity)
+            .filter_by(source_activity_id=f"directory-activity-{suffix}")
+            .one()
+        )
+        assert mapping.participant_id == remap_participant.id
+        assert activity.participant_id == original_participant.id
+        assert (
+            session.query(Activity)
+            .filter_by(source_activity_id=f"directory-activity-{suffix}")
+            .count()
+            == 1
+        )
+
+    unmapped = owner.delete(f"/api/v1/admin/strava/mappings/{mapping_id}")
+    assert unmapped.status_code == 200, unmapped.text
+    assert unmapped.json()["data"] == {"id": mapping_id, "active": False}
+    with session_factory(engine)() as session:
+        mapping = session.query(StravaAthleteMapping).filter_by(athlete_id=athlete_id).one()
+        assert mapping.active is False
+        assert (
+            session.query(Activity)
+            .filter_by(source_activity_id=f"directory-activity-{suffix}")
+            .count()
+            == 1
+        )
 
 
 def test_admin_roles_enforce_write_permissions(client, engine):
@@ -622,6 +713,16 @@ def test_admin_roles_enforce_write_permissions(client, engine):
         json={"status": "inactive"},
     )
     assert denied.status_code == 403
+    mapping_denied = viewer.post(
+        "/api/v1/admin/strava/mappings",
+        json={
+            "athlete_id": f"unauthorized-athlete-{suffix}",
+            "participant_nik": "SYNTHETIC-PARTICIPANT-001",
+            "idempotency_key": f"unauthorized-mapping-{suffix}",
+            "confirmed": True,
+        },
+    )
+    assert mapping_denied.status_code == 403
 
     participant_client = TestClient(app)
     participant_login = participant_client.post(
@@ -738,6 +839,7 @@ def test_run_feature_flags_enforce_participant_access_and_admin_rbac(client, eng
             json={"url": "https://strava.com/activities/synthetic"},
         )
         assert import_request.status_code == 403
+        assert client.get("/api/v1/activity-import/history").status_code == 403
         assert client.get("/api/v1/run/features").json()["data"]["features"] == {
             "LIVE_RUN_ENABLED": False,
             "ACTIVITY_IMPORT_ENABLED": False,

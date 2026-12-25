@@ -256,6 +256,12 @@ async function login(page: Page) {
   await expect(
     page.getByRole('heading', { name: 'OPERATIONS CONSOLE' }),
   ).toBeVisible();
+  const navigationToggle = page.getByRole('button', {
+    name: 'Toggle admin navigation',
+  });
+  if (await navigationToggle.isVisible()) {
+    await navigationToggle.click();
+  }
   await page.getByRole('button', { name: 'STRAVA INTEGRATION' }).click();
   await expect(
     page.getByRole('heading', { name: 'ACCOUNT & SESSION' }),

@@ -1189,6 +1189,12 @@
 .admin-strava-table .admin-data-row {
   grid-template-columns: 1.3fr 1.1fr 1.2fr 1fr 0.7fr 0.9fr 0.9fr;
 }
+.admin-strava-table .admin-row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
 .admin-data-row > :nth-last-child(-n + 4),
 .admin-table-head > :nth-last-child(-n + 4) {
   text-align: right;
