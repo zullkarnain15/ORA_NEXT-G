@@ -1,5 +1,4 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { URL } from 'node:url';
 
 const participantSession = {
   participant: {
@@ -69,7 +68,7 @@ async function installParticipantApi(page: Page) {
     attendanceCalls: 0,
   };
   await page.route('**/api/v1/**', async (route: Route) => {
-    const path = new URL(route.request().url()).pathname;
+    const path = new globalThis.URL(route.request().url()).pathname;
     const method = route.request().method();
     if (path.endsWith('/auth/me')) {
       return route.fulfill({
