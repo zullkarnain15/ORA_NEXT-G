@@ -634,6 +634,14 @@ function AdminConsole({
     kind: 'success' | 'error';
     message: string;
   } | null>(null);
+  const [athleteCreateOpen, setAthleteCreateOpen] = useState(false);
+  const [athleteCreateId, setAthleteCreateId] = useState('');
+  const [athleteCreateName, setAthleteCreateName] = useState('');
+  const [athleteCreateBusy, setAthleteCreateBusy] = useState(false);
+  const [athleteCreateFeedback, setAthleteCreateFeedback] = useState<{
+    kind: 'success' | 'error';
+    message: string;
+  } | null>(null);
   const [activities, setActivities] = useState<ActivityData[]>([]);
   const [quests, setQuests] = useState<
     Awaited<ReturnType<typeof api.adminQuests>>['data']['items']
@@ -682,13 +690,20 @@ function AdminConsole({
   );
   const [activityQuery, setActivityQuery] = useState('');
   const [activityStatus, setActivityStatus] = useState('');
+  const [activitySource, setActivitySource] = useState('');
   const [activityOffset, setActivityOffset] = useState(0);
   const [activityTotal, setActivityTotal] = useState(0);
+  const [activitySubtab, setActivitySubtab] = useState<'history' | 'queue'>('history');
   const [activityImports, setActivityImports] = useState<
     Awaited<ReturnType<typeof api.adminActivityImports>>['data']['items']
   >([]);
   const [activityImportQuery, setActivityImportQuery] = useState('');
   const [activityImportStatus, setActivityImportStatus] = useState('');
+  const [activityQueueBusy, setActivityQueueBusy] = useState<string | null>(null);
+  const [activityQueueFeedback, setActivityQueueFeedback] = useState<{
+    kind: 'success' | 'error';
+    message: string;
+  } | null>(null);
   const [csv, setCsv] = useState(
     'nik,nickname,pin,status\nSYNTHETIC-NEW-001,RUNNER2,1234,active',
   );
@@ -754,6 +769,20 @@ function AdminConsole({
     previous_xp: number;
     resulting_xp: number;
     resulting_level: number;
+  } | null>(null);
+  const [participantAction, setParticipantAction] = useState<
+    'edit' | 'guild' | 'pin' | null
+  >(null);
+  const [participantActionTarget, setParticipantActionTarget] =
+    useState<AdminParticipant | null>(null);
+  const [participantEditNickname, setParticipantEditNickname] = useState('');
+  const [participantGuildId, setParticipantGuildId] = useState('');
+  const [participantNewPin, setParticipantNewPin] = useState('');
+  const [participantActionBusy, setParticipantActionBusy] = useState(false);
+  const [participantMutationBusy, setParticipantMutationBusy] = useState<string | null>(null);
+  const [participantActionFeedback, setParticipantActionFeedback] = useState<{
+    kind: 'success' | 'error';
+    message: string;
   } | null>(null);
   const canWrite = session.permissions.includes('participants.write');
   const canMap = session.permissions.includes('mapping.write');
@@ -825,6 +854,7 @@ function AdminConsole({
           activityQuery,
           activityStatus,
           activityOffset,
+          activitySource,
         ),
         api.adminActivityImports(activityImportQuery, activityImportStatus),
         api.adminQuests(
@@ -890,6 +920,7 @@ function AdminConsole({
     activityOffset,
     activityQuery,
     activityStatus,
+    activitySource,
     activityImportQuery,
     activityImportStatus,
     query,
@@ -1019,6 +1050,31 @@ function AdminConsole({
     setStravaAthleteUnmappedCount(athleteRows.data.unmapped_count);
     setStravaHistory(historyRows.data.items);
     setStravaHistoryTotal(historyRows.data.total);
+  }
+  async function createStravaAthlete(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (athleteCreateBusy) return;
+    setAthleteCreateBusy(true);
+    setAthleteCreateFeedback(null);
+    try {
+      const response = await api.adminCreateStravaAthlete({
+        athlete_id: athleteCreateId.trim(),
+        athlete_name: athleteCreateName.trim(),
+      });
+      setAthleteCreateFeedback({
+        kind: 'success',
+        message: `Athlete ${response.data.athlete_id} registered from ${response.data.source}.`,
+      });
+      setAthleteCreateId('');
+      setAthleteCreateName('');
+      setAthleteCreateOpen(false);
+      setStravaAthleteOffset(0);
+      await refreshStravaMappingViews();
+    } catch (reason) {
+      setAthleteCreateFeedback({ kind: 'error', message: messageOf(reason) });
+    } finally {
+      setAthleteCreateBusy(false);
+    }
   }
   async function saveMapping(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1602,6 +1658,23 @@ function AdminConsole({
       setManualActivityBusy(false);
     }
   }
+  async function retryActivityImport(id: string) {
+    if (activityQueueBusy) return;
+    setActivityQueueBusy(id);
+    setActivityQueueFeedback(null);
+    try {
+      await api.adminRetryActivityImport(id);
+      setActivityQueueFeedback({
+        kind: 'success',
+        message: 'Activity import returned to the automatic queue.',
+      });
+      await load();
+    } catch (reason) {
+      setActivityQueueFeedback({ kind: 'error', message: messageOf(reason) });
+    } finally {
+      setActivityQueueBusy(null);
+    }
+  }
   async function toggleQuest(quest: (typeof quests)[number]) {
     try {
       await api.adminUpdateQuest(quest.id, { active: !quest.active });
@@ -1679,11 +1752,88 @@ function AdminConsole({
     participantId: string,
     status: 'active' | 'inactive' | 'suspended',
   ) {
+    if (participantMutationBusy) return;
+    setParticipantMutationBusy(participantId);
+    setError('');
     try {
       await api.adminUpdateParticipant(participantId, { status });
       await load();
+      setError(`Participant status updated to ${status.toUpperCase()}.`);
     } catch (reason) {
       setError(messageOf(reason));
+    } finally {
+      setParticipantMutationBusy(null);
+    }
+  }
+  function openParticipantAction(
+    person: AdminParticipant,
+    action: 'edit' | 'guild' | 'pin',
+  ) {
+    setParticipantActionTarget(person);
+    setParticipantAction(action);
+    setParticipantEditNickname(person.nickname || '');
+    setParticipantGuildId(person.guild_id || '');
+    setParticipantNewPin('');
+    setParticipantActionFeedback(null);
+  }
+  async function saveParticipantAction(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!participantActionTarget || !participantAction || participantActionBusy) return;
+    setParticipantActionBusy(true);
+    setParticipantActionFeedback(null);
+    try {
+      if (participantAction === 'pin') {
+        const result = await api.adminResetParticipantPin(
+          participantActionTarget.participant_id,
+          participantNewPin,
+        );
+        setParticipantActionFeedback({
+          kind: 'success',
+          message: `PIN reset berhasil. ${result.data.sessions_revoked} sesi lama dicabut.`,
+        });
+      } else {
+        const result = await api.adminUpdateParticipant(
+          participantActionTarget.participant_id,
+          participantAction === 'edit'
+            ? { nickname: participantEditNickname }
+            : participantGuildId
+              ? { guild_id: participantGuildId }
+              : { clear_guild: true },
+        );
+        setParticipantActionFeedback({
+          kind: 'success',
+          message:
+            participantAction === 'guild'
+              ? `Guild updated for ${result.data.participant.nickname || result.data.participant.nik_masked}.`
+              : 'Participant profile updated.',
+        });
+      }
+      await load();
+    } catch (reason) {
+      setParticipantActionFeedback({ kind: 'error', message: messageOf(reason) });
+    } finally {
+      setParticipantActionBusy(false);
+    }
+  }
+  async function archiveParticipant(person: AdminParticipant) {
+    if (
+      !window.confirm(
+        `Archive ${person.nickname || person.nik_masked}? Activity, XP, quest, reward, mapping, and attendance history remain protected.`,
+      )
+    ) {
+      return;
+    }
+    if (participantMutationBusy) return;
+    setParticipantMutationBusy(`archive:${person.participant_id}`);
+    setError('');
+    try {
+      await api.adminArchiveParticipant(person.participant_id);
+      await load();
+      setError('Participant archived. Historical records were preserved.');
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setParticipantMutationBusy(null);
     }
   }
   const tabs: Array<[Tab, string]> = [
@@ -1923,6 +2073,7 @@ function AdminConsole({
                     <span role="columnheader">XP</span>
                     <span role="columnheader">KM</span>
                     <span role="columnheader">STATUS</span>
+                    <span role="columnheader">ACTIONS</span>
                   </div>
                   {participants.map((person) => (
                     <div
@@ -1944,6 +2095,7 @@ function AdminConsole({
                         <select
                           className={`admin-status-select ${person.status.toLowerCase()}`}
                           value={person.status.toLowerCase()}
+                          disabled={participantMutationBusy !== null}
                           aria-label={`Status ${person.nickname || person.nik_masked}`}
                           onChange={(event) =>
                             void changeParticipantStatus(
@@ -1967,9 +2119,138 @@ function AdminConsole({
                           {person.status}
                         </span>
                       )}
+                      {canWrite && (
+                        <details className="admin-action-menu" role="cell">
+                          <summary className="admin-button">ACTIONS</summary>
+                          <div className="admin-action-menu-items">
+                            <button
+                              className="admin-button"
+                              type="button"
+                              onClick={() => openParticipantAction(person, 'edit')}
+                            >
+                              EDIT PROFILE
+                            </button>
+                            <button
+                              className="admin-button"
+                              type="button"
+                              onClick={() => openParticipantAction(person, 'guild')}
+                            >
+                              CHANGE GUILD
+                            </button>
+                            <button
+                              className="admin-button"
+                              type="button"
+                              onClick={() => openParticipantAction(person, 'pin')}
+                            >
+                              RESET PIN
+                            </button>
+                            <button
+                              className="admin-button"
+                              type="button"
+                              disabled={participantMutationBusy !== null}
+                              onClick={() =>
+                                void changeParticipantStatus(
+                                  person.participant_id,
+                                  person.status.toLowerCase() === 'active'
+                                    ? 'inactive'
+                                    : 'active',
+                                )
+                              }
+                            >
+                              {participantMutationBusy === person.participant_id
+                                ? 'SAVING...'
+                                : person.status.toLowerCase() === 'active'
+                                  ? 'DEACTIVATE'
+                                  : 'ACTIVATE'}
+                            </button>
+                            <button
+                              className="admin-button danger"
+                              type="button"
+                              disabled={participantMutationBusy !== null}
+                              onClick={() => void archiveParticipant(person)}
+                            >
+                              {participantMutationBusy === `archive:${person.participant_id}`
+                                ? 'ARCHIVING...'
+                                : 'ARCHIVE'}
+                            </button>
+                          </div>
+                        </details>
+                      )}
                     </div>
                   ))}
                 </div>
+                {participantAction && participantActionTarget && (
+                  <PixelDialog
+                    title={
+                      participantAction === 'edit'
+                        ? 'EDIT PARTICIPANT'
+                        : participantAction === 'guild'
+                          ? 'CHANGE PARTICIPANT GUILD'
+                          : 'RESET PARTICIPANT PIN'
+                    }
+                    onClose={() => {
+                      setParticipantAction(null);
+                      setParticipantActionTarget(null);
+                    }}
+                  >
+                    {participantActionFeedback && (
+                      <Status kind={participantActionFeedback.kind === 'error' ? 'error' : 'empty'}>
+                        {participantActionFeedback.message}
+                      </Status>
+                    )}
+                    <form className="admin-form-grid" onSubmit={(event) => void saveParticipantAction(event)}>
+                      {participantAction === 'edit' && (
+                        <label htmlFor="participant-edit-nickname">
+                          NICKNAME
+                          <input
+                            id="participant-edit-nickname"
+                            value={participantEditNickname}
+                            onChange={(event) => setParticipantEditNickname(event.target.value)}
+                            maxLength={8}
+                            required
+                          />
+                        </label>
+                      )}
+                      {participantAction === 'guild' && (
+                        <label htmlFor="participant-edit-guild">
+                          GUILD
+                          <select
+                            id="participant-edit-guild"
+                            value={participantGuildId}
+                            onChange={(event) => setParticipantGuildId(event.target.value)}
+                          >
+                            <option value="">NO GUILD</option>
+                            {guilds.map((guild) => (
+                              <option key={guild.id} value={guild.id}>
+                                {guild.display_name || guild.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                      {participantAction === 'pin' && (
+                        <label htmlFor="participant-new-pin">
+                          NEW PIN (4 DIGITS)
+                          <input
+                            id="participant-new-pin"
+                            type="password"
+                            inputMode="numeric"
+                            autoComplete="new-password"
+                            value={participantNewPin}
+                            onChange={(event) => setParticipantNewPin(event.target.value)}
+                            minLength={4}
+                            maxLength={4}
+                            pattern="[0-9]{4}"
+                            required
+                          />
+                        </label>
+                      )}
+                      <button className="admin-button" type="submit" disabled={participantActionBusy}>
+                        {participantActionBusy ? 'SAVING...' : 'SAVE CHANGES'}
+                      </button>
+                    </form>
+                  </PixelDialog>
+                )}
               </Panel>
             )}
             {tab === 'guilds' && (
@@ -2654,6 +2935,28 @@ function AdminConsole({
                         value={stravaAthleteUnmappedCount}
                       />
                     </div>
+                    {athleteCreateFeedback && (
+                      <Status kind={athleteCreateFeedback.kind === 'error' ? 'error' : 'empty'}>
+                        {athleteCreateFeedback.message}
+                      </Status>
+                    )}
+                    {canMap && (
+                      <div className="admin-toolbar">
+                        <p className="admin-field-hint">
+                          Register an athlete before the first sync or activity, then map it to a participant.
+                        </p>
+                        <button
+                          className="admin-button"
+                          type="button"
+                          onClick={() => {
+                            setAthleteCreateFeedback(null);
+                            setAthleteCreateOpen(true);
+                          }}
+                        >
+                          ADD ATHLETE
+                        </button>
+                      </div>
+                    )}
                     <div className="admin-filter-grid">
                       <label>
                         SEARCH ATHLETE / ID / NIK / NICKNAME
@@ -2735,6 +3038,7 @@ function AdminConsole({
                       <div className="admin-table-head" role="row">
                         <span role="columnheader">ATHLETE</span>
                         <span role="columnheader">ATHLETE ID</span>
+                        <span role="columnheader">SOURCE</span>
                         <span role="columnheader">PARTICIPANT</span>
                         <span role="columnheader">GUILD</span>
                         <span role="columnheader">ACTIVITIES</span>
@@ -2751,6 +3055,7 @@ function AdminConsole({
                             {athlete.athlete_name || 'Unknown athlete'}
                           </strong>
                           <span role="cell">{athlete.athlete_id}</span>
+                          <span role="cell">{athlete.source === 'MANUAL_REGISTRATION' ? 'MANUAL REGISTRATION' : 'STRAVA SYNC'}</span>
                           <span role="cell">
                             {athlete.participant?.nickname ||
                               athlete.participant?.nik_masked ||
@@ -2873,6 +3178,42 @@ function AdminConsole({
                         NEXT
                       </button>
                     </div>
+                    {athleteCreateOpen && (
+                      <PixelDialog
+                        title="ADD STRAVA ATHLETE"
+                        onClose={() => setAthleteCreateOpen(false)}
+                      >
+                        <p className="admin-field-hint">
+                          Manual registration does not verify account ownership. STRAVA_SYNC may update this name later.
+                        </p>
+                        <form className="admin-form-grid" onSubmit={(event) => void createStravaAthlete(event)}>
+                          <label htmlFor="manual-athlete-id">
+                            STRAVA ATHLETE ID
+                            <input
+                              id="manual-athlete-id"
+                              value={athleteCreateId}
+                              onChange={(event) => setAthleteCreateId(event.target.value)}
+                              inputMode="numeric"
+                              pattern="[0-9]+"
+                              required
+                            />
+                          </label>
+                          <label htmlFor="manual-athlete-name">
+                            ATHLETE NAME
+                            <input
+                              id="manual-athlete-name"
+                              value={athleteCreateName}
+                              onChange={(event) => setAthleteCreateName(event.target.value)}
+                              maxLength={160}
+                              required
+                            />
+                          </label>
+                          <button className="admin-button" type="submit" disabled={athleteCreateBusy}>
+                            {athleteCreateBusy ? 'SAVING...' : 'REGISTER ATHLETE'}
+                          </button>
+                        </form>
+                      </PixelDialog>
+                    )}
                   </>
                 ) : (
                   <>
@@ -3119,10 +3460,32 @@ function AdminConsole({
             )}
             {tab === 'activities' && (
               <Panel title="ACTIVITY MONITOR" icon="run.png">
+                <div className="admin-subtabs" aria-label="Activities views">
+                  <button
+                    className={activitySubtab === 'history' ? 'selected' : ''}
+                    type="button"
+                    onClick={() => setActivitySubtab('history')}
+                  >
+                    ACTIVITY HISTORY
+                  </button>
+                  <button
+                    className={activitySubtab === 'queue' ? 'selected' : ''}
+                    type="button"
+                    onClick={() => setActivitySubtab('queue')}
+                  >
+                    STRAVA LINK IMPORT QUEUE
+                  </button>
+                </div>
+                {activitySubtab === 'queue' ? (
                 <section
                   className="admin-activity-import-review"
                   aria-labelledby="activity-import-review-title"
                 >
+                  {activityQueueFeedback && (
+                    <Status kind={activityQueueFeedback.kind === 'error' ? 'error' : 'empty'}>
+                      {activityQueueFeedback.message}
+                    </Status>
+                  )}
                   <div className="admin-toolbar">
                     <div>
                       <h3 id="activity-import-review-title">
@@ -3155,6 +3518,7 @@ function AdminConsole({
                           <option value="PROCESSING">PROCESSING</option>
                           <option value="DELIVERED">DELIVERED</option>
                           <option value="ALREADY_SYNCED">ALREADY SYNCED</option>
+                          <option value="PENDING_REVIEW">PENDING REVIEW</option>
                           <option value="FAILED">FAILED</option>
                           <option value="">ALL</option>
                         </select>
@@ -3166,6 +3530,15 @@ function AdminConsole({
                   ) : (
                     activityImports.map((item) => (
                       <div className="admin-row" key={item.id}>
+                        <span>
+                          Participant: {item.nik || item.nickname || 'NIK unavailable'}
+                        </span>
+                        <span>
+                          Athlete: {item.athlete_name || 'Unknown athlete'}
+                        </span>
+                        <span>
+                          Submitted: {new Date(item.created_at).toLocaleString('id-ID')}
+                        </span>
                         <strong>
                           {String(
                             item.activity.activity_title ||
@@ -3177,6 +3550,17 @@ function AdminConsole({
                           {item.activity_id} · Athlete{' '}
                           {item.athlete_id || 'PENDING'}
                         </span>
+                        {item.failure_reason && <span>Failure: {item.failure_reason}</span>}
+                        {session.permissions.includes('activities.write') && item.status === 'FAILED' && (
+                          <button
+                            className="admin-button"
+                            type="button"
+                            disabled={activityQueueBusy !== null}
+                            onClick={() => void retryActivityImport(item.id)}
+                          >
+                            {activityQueueBusy === item.id ? 'QUEUING...' : 'RETRY'}
+                          </button>
+                        )}
                         <span>
                           {item.nik || 'NIK unavailable'} · {item.status}
                         </span>
@@ -3187,6 +3571,8 @@ function AdminConsole({
                     ))
                   )}
                 </section>
+                ) : (
+                  <>
                 {session.permissions.includes('activities.write') && (
                   <div className="admin-toolbar">
                     <p className="admin-field-hint">
@@ -3315,6 +3701,22 @@ function AdminConsole({
                       onChange={(event) => setActivityQuery(event.target.value)}
                       placeholder="Search participant"
                     />
+                  </label>
+                  <label>
+                    SOURCE
+                    <select
+                      value={activitySource}
+                      onChange={(event) => {
+                        setActivitySource(event.target.value);
+                        setActivityOffset(0);
+                      }}
+                    >
+                      <option value="">ALL ACTIVITIES</option>
+                      <option value="STRAVA_SYNC">STRAVA SYNC</option>
+                      <option value="STRAVA_LINK_IMPORT">STRAVA LINK IMPORT</option>
+                      <option value="LIVE_RUN">LIVE RUN</option>
+                      <option value="MANUAL_LEGACY">MANUAL / LEGACY</option>
+                    </select>
                   </label>
                   <label>
                     STATUS
@@ -3464,6 +3866,8 @@ function AdminConsole({
                     NEXT
                   </button>
                 </div>
+                  </>
+                )}
               </Panel>
             )}
             {tab === 'reports' && (

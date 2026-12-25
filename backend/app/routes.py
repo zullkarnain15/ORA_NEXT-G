@@ -20,6 +20,7 @@ from .admin_services import (
     admin_dashboard,
     admin_login,
     admin_logout,
+    archive_participant,
     change_admin_password,
     commit_import,
     commit_xp_adjustment,
@@ -36,7 +37,9 @@ from .admin_services import (
     participant_summary,
     participant_template_xlsx,
     preview_import,
+    register_strava_athlete,
     require_permission,
+    reset_participant_pin,
     resolve_participant,
     seed_admin_catalog,
     update_admin_user,
@@ -61,6 +64,7 @@ from .models import (
     ParticipantMembership,
     Quest,
     RewardTransaction,
+    StravaAthlete,
     StravaAthleteMapping,
     XPLedger,
 )
@@ -85,11 +89,13 @@ from .schemas import (
     AdminMappingRequest,
     AdminMappingUpdateRequest,
     AdminParticipantCreate,
+    AdminParticipantPinReset,
     AdminParticipantUpdate,
     AdminPasswordChangeRequest,
     AdminQuestRequest,
     AdminQuestUpdateRequest,
     AdminStravaAccountRequest,
+    AdminStravaAthleteCreate,
     AdminStravaSchedulerRequest,
     AdminStravaSyncRequest,
     AdminUserCreateRequest,
@@ -999,6 +1005,28 @@ def admin_update_participant(
     )
 
 
+@router.post("/admin/participants/{participant_id}/pin")
+def admin_reset_participant_pin(
+    request: Request,
+    participant_id: str,
+    payload: AdminParticipantPinReset,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "participants.write")
+    return success(
+        request,
+        reset_participant_pin(session, principal, participant_id, payload.new_pin),
+    )
+
+
+@router.delete("/admin/participants/{participant_id}")
+def admin_archive_participant(
+    request: Request, participant_id: str, session: Session = Depends(get_db_session)
+):
+    principal = require_permission(session, admin_token_from_request(request), "participants.write")
+    return success(request, archive_participant(session, principal, participant_id))
+
+
 @router.post("/admin/participants/import/preview")
 def admin_preview_import(
     request: Request, payload: AdminImportRequest, session: Session = Depends(get_db_session)
@@ -1048,6 +1076,19 @@ def admin_get_strava_athletes(
 ):
     require_permission(session, admin_token_from_request(request), "mapping.read")
     return success(request, list_strava_athletes(session, q, status, guild, limit, offset))
+
+
+@router.post("/admin/strava/athletes")
+def admin_register_strava_athlete(
+    request: Request,
+    payload: AdminStravaAthleteCreate,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "mapping.write")
+    return success(
+        request,
+        register_strava_athlete(session, principal, payload.athlete_id, payload.athlete_name),
+    )
 
 
 @router.get("/admin/strava/activity-history")
@@ -1523,6 +1564,7 @@ def admin_get_activities(
     to_date: str | None = None,
     q: str = "",
     status: str = "",
+    source: str = "",
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
     session: Session = Depends(get_db_session),
@@ -1535,6 +1577,19 @@ def admin_get_activities(
         filters.append(Activity.started_at <= parse_datetime(f"{to_date}T23:59:59+07:00"))
     if status.strip():
         filters.append(Activity.status == status.strip().lower())
+    source_filter = source.strip().upper()
+    source_groups = {
+        "STRAVA_SYNC": {"strava_sync"},
+        "STRAVA_LINK_IMPORT": {"strava_import"},
+        "LIVE_RUN": {"gps", "offline"},
+        "MANUAL_LEGACY": {"manual", "legacy"},
+    }
+    if source_filter:
+        if source_filter not in source_groups:
+            raise DomainError(
+                "INVALID_ACTIVITY_SOURCE_FILTER", "Unsupported activity source filter."
+            )
+        filters.append(Activity.source_system.in_(source_groups[source_filter]))
     needle = q.strip()
     if needle:
         participant_ids = select(Participant.id).where(
@@ -1557,7 +1612,15 @@ def admin_get_activities(
         item["nickname"] = participant.nickname if participant else None
         item["duration_minutes"] = round(row.duration_seconds / 60, 2)
         item["source_label"] = (
-            "ADMIN_MANUAL" if row.source_system == "manual" else row.source_system.upper()
+            "STRAVA SYNC"
+            if row.source_system == "strava_sync"
+            else "STRAVA LINK IMPORT"
+            if row.source_system == "strava_import"
+            else "LIVE RUN"
+            if row.source_system in {"gps", "offline"}
+            else "ADMIN_MANUAL"
+            if row.source_system == "manual"
+            else row.source_system.upper()
         )
         item["xp_awarded"] = (
             session.scalar(
@@ -1586,6 +1649,9 @@ def admin_get_activities(
 
 def _activity_import_submission_payload(session: Session, row: ActivityImportSubmission) -> dict:
     participant = session.get(Participant, row.participant_id)
+    athlete = session.scalar(
+        select(StravaAthlete).where(StravaAthlete.athlete_id == row.athlete_id)
+    )
     return {
         "id": str(row.id),
         "activity_id": row.activity_id,
@@ -1600,6 +1666,7 @@ def _activity_import_submission_payload(session: Session, row: ActivityImportSub
         "participant_id": str(participant.public_id) if participant else None,
         "nik": participant.nik if participant else None,
         "nickname": participant.nickname if participant else None,
+        "athlete_name": athlete.athlete_name if athlete else None,
         "activity": row.payload,
     }
 
@@ -1757,6 +1824,30 @@ def admin_reject_activity_import(
     from .admin_services import _audit
 
     _audit(session, principal, "activity_import.reject", "activity_import", str(row.id), "SUCCESS")
+    session.commit()
+    return success(request, _activity_import_submission_payload(session, row))
+
+
+@router.post("/admin/activity-imports/{submission_id}/retry")
+def admin_retry_activity_import(
+    request: Request, submission_id: str, session: Session = Depends(get_db_session)
+):
+    principal = require_permission(session, admin_token_from_request(request), "activities.write")
+    row = session.get(ActivityImportSubmission, submission_id)
+    if not row:
+        raise DomainError("ACTIVITY_IMPORT_NOT_FOUND", "Activity import submission not found.", 404)
+    if row.status != "FAILED":
+        raise DomainError(
+            "ACTIVITY_IMPORT_NOT_RETRYABLE", "Only failed submissions can be retried.", 409
+        )
+    row.status = "QUEUED"
+    row.failure_reason = None
+    row.rejection_reason = None
+    row.reviewed_by = None
+    row.reviewed_at = None
+    from .admin_services import _audit
+
+    _audit(session, principal, "activity_import.retry", "activity_import", str(row.id), "SUCCESS")
     session.commit()
     return success(request, _activity_import_submission_payload(session, row))
 

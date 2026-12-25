@@ -145,6 +145,11 @@ class AdminParticipantUpdate(BaseModel):
     nickname: str | None = None
     status: str | None = None
     guild_id: str | None = None
+    clear_guild: bool = False
+
+
+class AdminParticipantPinReset(BaseModel):
+    new_pin: str
 
 
 class AdminParticipantCreate(BaseModel):
@@ -213,6 +218,11 @@ class AdminMappingRequest(BaseModel):
     participant_nik: str | None = None
     idempotency_key: str
     confirmed: bool = False
+
+
+class AdminStravaAthleteCreate(BaseModel):
+    athlete_id: str
+    athlete_name: str
 
 
 class AdminQuestRequest(BaseModel):

@@ -404,7 +404,12 @@ export const api = {
     ),
   adminUpdateParticipant: (
     id: string,
-    payload: { nickname?: string; status?: string; guild_id?: string },
+    payload: {
+      nickname?: string;
+      status?: string;
+      guild_id?: string;
+      clear_guild?: boolean;
+    },
   ) =>
     request<{ participant: AdminParticipant }>(
       `/admin/participants/${encodeURIComponent(id)}`,
@@ -413,6 +418,20 @@ export const api = {
         body: JSON.stringify(payload),
         headers: { 'Content-Type': 'application/json' },
       },
+    ),
+  adminResetParticipantPin: (id: string, newPin: string) =>
+    request<{
+      participant: AdminParticipant;
+      sessions_revoked: number;
+    }>(`/admin/participants/${encodeURIComponent(id)}/pin`, {
+      method: 'POST',
+      body: JSON.stringify({ new_pin: newPin }),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminArchiveParticipant: (id: string) =>
+    request<{ archived: boolean; status: string; sessions_revoked: number }>(
+      `/admin/participants/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
     ),
   adminPreviewImport: (filename: string, content: string) =>
     request<{
@@ -459,6 +478,19 @@ export const api = {
     ),
   adminMappings: () =>
     request<{ items: AdminMappingData[] }>('/admin/strava/mappings'),
+  adminCreateStravaAthlete: (payload: {
+    athlete_id: string;
+    athlete_name: string;
+  }) =>
+    request<{
+      athlete_id: string;
+      athlete_name: string;
+      source: string;
+    }>('/admin/strava/athletes', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
   adminUpdateMapping: (
     id: string,
     payload: { active?: boolean; participant_id?: string },
@@ -505,6 +537,7 @@ export const api = {
     query = '',
     status = '',
     offset = 0,
+    source = '',
   ) =>
     request<{
       items: ActivityData[];
@@ -512,7 +545,7 @@ export const api = {
       limit: number;
       offset: number;
     }>(
-      `/admin/activities?from_date=${encodeURIComponent(fromDate)}&to_date=${encodeURIComponent(toDate)}&q=${encodeURIComponent(query)}&status=${encodeURIComponent(status)}&offset=${offset}`,
+      `/admin/activities?from_date=${encodeURIComponent(fromDate)}&to_date=${encodeURIComponent(toDate)}&q=${encodeURIComponent(query)}&status=${encodeURIComponent(status)}&source=${encodeURIComponent(source)}&offset=${offset}`,
     ),
   adminActivityImports: (query = '', status = '', offset = 0) =>
     request<{
@@ -527,6 +560,7 @@ export const api = {
         created_at: string;
         nik: string | null;
         nickname: string | null;
+        athlete_name: string | null;
         activity: Record<string, unknown>;
       }>;
       total: number;
@@ -548,6 +582,11 @@ export const api = {
         body: JSON.stringify({ reason }),
         headers: { 'Content-Type': 'application/json' },
       },
+    ),
+  adminRetryActivityImport: (id: string) =>
+    request<Record<string, unknown>>(
+      `/admin/activity-imports/${encodeURIComponent(id)}/retry`,
+      { method: 'POST' },
     ),
   adminBulkRejectActivityImports: (submissionIds: string[], reason: string) =>
     request<{ items: Record<string, unknown>[]; count: number }>(
@@ -584,6 +623,7 @@ export const api = {
       items: Array<{
         athlete_id: string;
         athlete_name: string | null;
+        source: string;
         participant: AdminParticipant | null;
         discovered_activity_count: number;
         last_seen_at: string | null;

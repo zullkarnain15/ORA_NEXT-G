@@ -746,6 +746,17 @@ def update_participant(
                 current=True,
             )
         )
+    elif payload.get("clear_guild"):
+        membership = session.scalar(
+            select(ParticipantMembership).where(
+                ParticipantMembership.participant_id == participant.id,
+                ParticipantMembership.current.is_(True),
+            )
+        )
+        if membership:
+            membership.current = False
+            membership.valid_to = utc_now()
+    session.flush()
     after = participant_summary(session, participant, include_nik)
     _audit(
         session,
@@ -759,6 +770,123 @@ def update_participant(
     )
     session.commit()
     return after
+
+
+def reset_participant_pin(
+    session: Session, principal: dict, participant_id: str, new_pin: str
+) -> dict:
+    participant = session.scalar(
+        select(Participant).where(Participant.public_id == participant_id)
+    ) or session.get(Participant, participant_id)
+    if not participant:
+        raise DomainError("PARTICIPANT_NOT_FOUND", "Participant not found.", 404)
+    normalized_pin = new_pin.strip()
+    if not normalized_pin.isascii() or not normalized_pin.isdigit() or len(normalized_pin) != 4:
+        raise DomainError("INVALID_PIN", "PIN must contain exactly 4 digits.")
+    credential = session.scalar(
+        select(ParticipantCredential).where(ParticipantCredential.participant_id == participant.id)
+    )
+    now = utc_now()
+    if credential:
+        credential.credential_hash = hash_pin(normalized_pin)
+        credential.algorithm = "scrypt"
+        credential.changed_at = now
+    else:
+        session.add(
+            ParticipantCredential(
+                participant_id=participant.id,
+                credential_hash=hash_pin(normalized_pin),
+                algorithm="scrypt",
+                changed_at=now,
+                created_at=now,
+            )
+        )
+    revoked = session.query(ParticipantSession).filter(
+        ParticipantSession.participant_id == participant.id,
+        ParticipantSession.revoked_at.is_(None),
+    ).update({ParticipantSession.revoked_at: now}, synchronize_session=False)
+    _audit(
+        session,
+        principal,
+        "participant.pin.reset",
+        "participant",
+        str(participant.public_id),
+        "SUCCESS",
+        {"sessions_revoked": revoked},
+        participant.id,
+    )
+    session.commit()
+    return {
+        "participant": participant_summary(session, participant, principal["role"] != "VIEWER"),
+        "sessions_revoked": revoked,
+    }
+
+
+def archive_participant(session: Session, principal: dict, participant_id: str) -> dict:
+    participant = session.scalar(
+        select(Participant).where(Participant.public_id == participant_id)
+    ) or session.get(Participant, participant_id)
+    if not participant:
+        raise DomainError("PARTICIPANT_NOT_FOUND", "Participant not found.", 404)
+    participant.status = "inactive"
+    now = utc_now()
+    revoked = session.query(ParticipantSession).filter(
+        ParticipantSession.participant_id == participant.id,
+        ParticipantSession.revoked_at.is_(None),
+    ).update({ParticipantSession.revoked_at: now}, synchronize_session=False)
+    _audit(
+        session,
+        principal,
+        "participant.archive",
+        "participant",
+        str(participant.public_id),
+        "SUCCESS",
+        {"sessions_revoked": revoked},
+        participant.id,
+    )
+    session.commit()
+    return {"archived": True, "status": participant.status.upper(), "sessions_revoked": revoked}
+
+
+def register_strava_athlete(
+    session: Session, principal: dict, athlete_id: str, athlete_name: str
+) -> dict:
+    normalized_id = athlete_id.strip()
+    normalized_name = athlete_name.strip()
+    if (
+        not normalized_id
+        or not normalized_id.isascii()
+        or not normalized_id.isdigit()
+        or len(normalized_id) > 32
+    ):
+        raise DomainError("INVALID_ATHLETE_ID", "Strava Athlete ID must be a valid numeric ID.")
+    if not normalized_name or len(normalized_name) > 160:
+        raise DomainError("INVALID_ATHLETE_NAME", "Athlete name is required.")
+    if session.scalar(select(StravaAthlete).where(StravaAthlete.athlete_id == normalized_id)):
+        raise DomainError("ATHLETE_ALREADY_EXISTS", "Strava Athlete ID already exists.", 409)
+    athlete = StravaAthlete(
+        athlete_id=normalized_id,
+        athlete_name=normalized_name,
+        discovered_activity_count=0,
+        last_seen_at=None,
+    )
+    session.add(athlete)
+    session.flush()
+    _audit(
+        session,
+        principal,
+        "strava.athlete.register",
+        "strava_athlete",
+        normalized_id,
+        "SUCCESS",
+        {"source": "MANUAL_REGISTRATION", "athlete_name": normalized_name},
+    )
+    session.commit()
+    return {
+        "athlete_id": normalized_id,
+        "athlete_name": normalized_name,
+        "source": "MANUAL_REGISTRATION",
+    }
 
 
 def _xlsx_rows(content: bytes) -> list[list[str]]:
@@ -1117,6 +1245,11 @@ def list_strava_athletes(
             {
                 "athlete_id": row.athlete_id,
                 "athlete_name": row.athlete_name,
+                "source": (
+                    "MANUAL_REGISTRATION"
+                    if row.last_seen_at is None and row.discovered_activity_count == 0
+                    else "STRAVA_SYNC"
+                ),
                 "participant": summary,
                 "discovered_activity_count": row.discovered_activity_count,
                 "pending_activity_count": pending_counts.get(row.athlete_id, 0),

@@ -14,6 +14,7 @@ from app.main import app
 from app.models import (
     Activity,
     ActivityDuplicateRelation,
+    ActivityImportSubmission,
     AdminCredential,
     AdminRole,
     AttendanceRewardRule,
@@ -723,6 +724,20 @@ def test_admin_roles_enforce_write_permissions(client, engine):
         },
     )
     assert mapping_denied.status_code == 403
+    athlete_denied = viewer.post(
+        "/api/v1/admin/strava/athletes",
+        json={"athlete_id": "987654321", "athlete_name": "Unauthorized"},
+    )
+    assert athlete_denied.status_code == 403
+    pin_denied = viewer.post(
+        f"/api/v1/admin/participants/{participant_id}/pin",
+        json={"new_pin": "5678"},
+    )
+    assert pin_denied.status_code == 403
+    archive_denied = viewer.delete(f"/api/v1/admin/participants/{participant_id}")
+    assert archive_denied.status_code == 403
+    retry_denied = viewer.post(f"/api/v1/admin/activity-imports/{uuid4()}/retry")
+    assert retry_denied.status_code == 403
 
     participant_client = TestClient(app)
     participant_login = participant_client.post(
@@ -1039,3 +1054,240 @@ def test_admin_nik_activity_and_xp_adjustment_are_idempotent(client, engine):
     assert replayed.status_code == 200, replayed.text
     assert replayed.json()["data"]["status"] == "DUPLICATE"
     assert replayed.json()["data"]["resulting_xp"] == preview_data["resulting_xp"]
+
+
+def test_admin_manual_athlete_registration_sync_update_and_mapping(client, engine, monkeypatch):
+    from app import routes
+
+    suffix = uuid4().hex
+    athlete_id = str(uuid4().int)[:12]
+    username = f"athlete-owner-{suffix}"
+    participant_nik = f"SYNTHETIC-ATHLETE-MANUAL-{suffix}"
+    with session_factory(engine)() as session:
+        seed_admin_catalog(session)
+        role = session.query(AdminRole).filter_by(code="SUPER_ADMIN").one()
+        session.add(
+            AdminCredential(
+                username=username,
+                credential_hash=hash_pin("athlete-owner-password"),
+                role_id=role.id,
+                active=True,
+            )
+        )
+        session.add(Participant(nik=participant_nik, nickname="MANUAL ATHLETE", status="active"))
+        session.commit()
+
+    owner = TestClient(app)
+    assert (
+        owner.post(
+            "/api/v1/admin/auth/login",
+            json={"username": username, "password": "athlete-owner-password"},
+        ).status_code
+        == 200
+    )
+    created = owner.post(
+        "/api/v1/admin/strava/athletes",
+        json={"athlete_id": athlete_id, "athlete_name": "Manual Athlete"},
+    )
+    assert created.status_code == 200, created.text
+    assert created.json()["data"]["source"] == "MANUAL_REGISTRATION"
+    duplicate = owner.post(
+        "/api/v1/admin/strava/athletes",
+        json={"athlete_id": athlete_id, "athlete_name": "Duplicate Athlete"},
+    )
+    assert duplicate.status_code == 409
+
+    directory = owner.get(f"/api/v1/admin/strava/athletes?q={athlete_id}")
+    assert directory.status_code == 200
+    assert directory.json()["data"]["items"][0]["source"] == "MANUAL_REGISTRATION"
+    with session_factory(engine)() as session:
+        participant = session.query(Participant).filter_by(nik=participant_nik).one()
+        participant_id = str(participant.public_id)
+    mapped = owner.post(
+        "/api/v1/admin/strava/mappings",
+        json={
+            "athlete_id": athlete_id,
+            "participant_id": participant_id,
+            "idempotency_key": f"manual-athlete-map-{suffix}",
+            "confirmed": True,
+        },
+    )
+    assert mapped.status_code == 200, mapped.text
+    assert mapped.json()["data"]["status"] == "MAPPED"
+
+    monkeypatch.setattr(routes.settings, "strava_ingestion_enabled", True)
+    monkeypatch.setattr(routes.settings, "strava_ingestion_token", "synthetic-strava-token")
+    synced = client.post(
+        "/api/v1/integrations/strava/activities",
+        json={
+            "source_system": "ORA_StravaSync",
+            "idempotency_key": f"manual-athlete-sync-{suffix}",
+            "athletes": [{"athlete_id": athlete_id, "athlete_name": "Synced Athlete"}],
+            "activities": [],
+        },
+        headers={"Authorization": "Bearer synthetic-strava-token"},
+    )
+    assert synced.status_code == 200, synced.text
+    updated = owner.get(f"/api/v1/admin/strava/athletes?q={athlete_id}")
+    row = updated.json()["data"]["items"][0]
+    assert row["athlete_name"] == "Synced Athlete"
+    assert row["source"] == "STRAVA_SYNC"
+    assert row["mapped"] is True
+
+
+def test_admin_participant_actions_preserve_identity_and_revoke_sessions(client, engine):
+    suffix = uuid4().hex
+    nik = f"SYNTHETIC-PARTICIPANT-ACTIONS-{suffix}"
+    username = f"participant-owner-{suffix}"
+    with session_factory(engine)() as session:
+        seed_admin_catalog(session)
+        role = session.query(AdminRole).filter_by(code="SUPER_ADMIN").one()
+        session.add(
+            AdminCredential(
+                username=username,
+                credential_hash=hash_pin("participant-owner-password"),
+                role_id=role.id,
+                active=True,
+            )
+        )
+        participant = Participant(nik=nik, nickname="ACTION RUNNER", status="active")
+        session.add(participant)
+        session.flush()
+        session.add(
+            ParticipantCredential(
+                participant_id=participant.id,
+                credential_hash=hash_pin("1234"),
+                algorithm="scrypt",
+            )
+        )
+        participant_id = str(participant.public_id)
+        session.commit()
+
+    owner = TestClient(app)
+    assert (
+        owner.post(
+            "/api/v1/admin/auth/login",
+            json={"username": username, "password": "participant-owner-password"},
+        ).status_code
+        == 200
+    )
+    guilds = owner.get("/api/v1/admin/guilds").json()["data"]["items"]
+    guild_id = next(item["id"] for item in guilds if item["status"] == "active")
+    edited = owner.patch(
+        f"/api/v1/admin/participants/{participant_id}",
+        json={"nickname": "EDITRUN", "guild_id": guild_id},
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["data"]["participant"]["guild_id"] == guild_id
+    cleared = owner.patch(
+        f"/api/v1/admin/participants/{participant_id}",
+        json={"clear_guild": True},
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["data"]["participant"]["guild_id"] is None
+
+    participant_client = TestClient(app)
+    assert (
+        participant_client.post(
+            "/api/v1/auth/login", json={"nik": nik, "pin": "1234"}
+        ).status_code
+        == 200
+    )
+    reset = owner.post(
+        f"/api/v1/admin/participants/{participant_id}/pin",
+        json={"new_pin": "5678"},
+    )
+    assert reset.status_code == 200, reset.text
+    assert reset.json()["data"]["sessions_revoked"] >= 1
+    assert participant_client.get("/api/v1/auth/me").status_code in {401, 403}
+    assert (
+        participant_client.post(
+            "/api/v1/auth/login", json={"nik": nik, "pin": "5678"}
+        ).status_code
+        == 200
+    )
+
+    deactivated = owner.patch(
+        f"/api/v1/admin/participants/{participant_id}",
+        json={"status": "inactive"},
+    )
+    assert deactivated.status_code == 200
+    assert participant_client.get("/api/v1/auth/me").status_code in {401, 403}
+    assert (
+        participant_client.post(
+            "/api/v1/auth/login", json={"nik": nik, "pin": "5678"}
+        ).status_code
+        == 403
+    )
+    archived = owner.delete(f"/api/v1/admin/participants/{participant_id}")
+    assert archived.status_code == 200, archived.text
+    with session_factory(engine)() as session:
+        participant = session.query(Participant).filter_by(nik=nik).one()
+        assert participant.status == "inactive"
+
+
+def test_admin_activity_sources_and_import_retry_use_existing_tables(client, engine):
+    suffix = uuid4().hex
+    username = f"activity-owner-{suffix}"
+    with session_factory(engine)() as session:
+        seed_admin_catalog(session)
+        role = session.query(AdminRole).filter_by(code="SUPER_ADMIN").one()
+        participant = session.query(Participant).filter_by(nik="SYNTHETIC-PARTICIPANT-001").one()
+        session.add(
+            AdminCredential(
+                username=username,
+                credential_hash=hash_pin("activity-owner-password"),
+                role_id=role.id,
+                active=True,
+            )
+        )
+        started_at = datetime(2026, 12, 24, 6, 0, tzinfo=UTC)
+        for source in ("manual", "gps", "strava_sync", "strava_import"):
+            session.add(
+                Activity(
+                    participant_id=participant.id,
+                    source_system=source,
+                    source_activity_id=f"source-{source}-{suffix}",
+                    idempotency_key=f"source-idem-{source}-{suffix}",
+                    started_at=started_at,
+                    ended_at=started_at + timedelta(minutes=10),
+                    duration_seconds=600,
+                    distance_km=Decimal("1.000"),
+                    status="accepted",
+                )
+            )
+        submission = ActivityImportSubmission(
+            participant_id=participant.id,
+            activity_id=f"retry-activity-{suffix}",
+            athlete_id=f"retry-athlete-{suffix}",
+            source_url="https://www.strava.com/activities/123456789",
+            payload={"activity_id": f"retry-activity-{suffix}"},
+            status="FAILED",
+            failure_reason="Synthetic retry test",
+        )
+        session.add(submission)
+        session.flush()
+        submission_id = str(submission.id)
+        session.commit()
+
+    owner = TestClient(app)
+    assert (
+        owner.post(
+            "/api/v1/admin/auth/login",
+            json={"username": username, "password": "activity-owner-password"},
+        ).status_code
+        == 200
+    )
+    for source, expected in (
+        ("STRAVA_SYNC", {"STRAVA SYNC"}),
+        ("STRAVA_LINK_IMPORT", {"STRAVA LINK IMPORT"}),
+        ("LIVE_RUN", {"LIVE RUN"}),
+        ("MANUAL_LEGACY", {"ADMIN_MANUAL", "LEGACY"}),
+    ):
+        response = owner.get("/api/v1/admin/activities", params={"source": source})
+        assert response.status_code == 200, response.text
+        assert response.json()["data"]["items"]
+        assert all(item["source_label"] in expected for item in response.json()["data"]["items"])
+    retried = owner.post(f"/api/v1/admin/activity-imports/{submission_id}/retry")
+    assert retried.status_code == 200, retried.text
+    assert retried.json()["data"]["status"] == "QUEUED"

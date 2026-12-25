@@ -1183,11 +1183,11 @@
 }
 .admin-participant-table .admin-table-head,
 .admin-participant-table .admin-data-row {
-  grid-template-columns: 1.2fr 1fr 1.2fr 0.55fr 0.7fr 0.7fr 1fr;
+  grid-template-columns: 1.2fr 1fr 1.2fr 0.55fr 0.7fr 0.7fr 1fr 1.1fr;
 }
 .admin-strava-table .admin-table-head,
 .admin-strava-table .admin-data-row {
-  grid-template-columns: 1.3fr 1.1fr 1.2fr 1fr 0.7fr 0.9fr 0.9fr;
+  grid-template-columns: 1.3fr 1.1fr 1.1fr 1.2fr 1fr 0.7fr 0.9fr 0.9fr;
 }
 .admin-strava-table .admin-row-actions {
   display: flex;
@@ -1208,6 +1208,37 @@
 .admin-subtabs button {
   background: var(--admin-header);
   color: var(--admin-text);
+}
+.admin-action-menu {
+  position: relative;
+}
+.admin-action-menu summary {
+  list-style: none;
+  cursor: pointer;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+.admin-action-menu summary::-webkit-details-marker {
+  display: none;
+}
+.admin-action-menu-items {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  top: calc(100% + 6px);
+  display: grid;
+  gap: 6px;
+  min-width: 180px;
+  padding: 8px;
+  border: 1px solid var(--admin-border);
+  border-radius: 8px;
+  background: var(--admin-header);
+  box-shadow: 0 8px 20px #0008;
+}
+.admin-action-menu-items .admin-button {
+  width: 100%;
+  text-align: left;
 }
 .admin-strava-control {
   display: grid;
