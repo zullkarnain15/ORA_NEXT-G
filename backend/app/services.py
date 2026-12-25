@@ -528,6 +528,7 @@ def activity_payload(activity: Activity) -> dict:
         "id": str(activity.id),
         "activity_id": activity.source_activity_id,
         "athlete_id": activity.source_athlete_id,
+        "activity_type": "RUN",
         "source_system": activity.source_system,
         "started_at": activity.started_at.isoformat(),
         "ended_at": activity.ended_at.isoformat() if activity.ended_at else None,

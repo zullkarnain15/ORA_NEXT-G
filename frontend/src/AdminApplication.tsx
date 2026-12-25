@@ -61,7 +61,7 @@ const RUN_FEATURES = [
   {
     key: 'ATTENDANCE_ENABLED',
     name: 'Attendance',
-    description: 'Participant event QR check-in.',
+    description: 'Participant event QR check-in from Home.',
     defaultEnabled: true,
   },
   {

@@ -79,7 +79,6 @@ for (const width of [375, 1366]) {
     const enabledCards = [
       ['LIVE_RUN_ENABLED', 'LIVE RUN'],
       ['ACTIVITY_IMPORT_ENABLED', 'STRAVA ACTIVITY IMPORT'],
-      ['ATTENDANCE_ENABLED', 'EVENT CHECK-IN'],
     ] as const;
     for (const [key, title] of enabledCards) {
       flags = { ...allDisabled, [key]: true };
@@ -106,7 +105,7 @@ for (const width of [375, 1366]) {
     flags = { ...allDisabled, ACTIVITY_HISTORY_ENABLED: true };
     await page.reload();
     await expect(
-      page.getByRole('heading', { name: 'ACTIVITY HISTORY' }),
+      page.getByRole('heading', { name: 'ADVENTURE LOG' }),
     ).toBeVisible();
     await expect(page.getByRole('heading', { name: 'LIVE RUN' })).toHaveCount(
       0,

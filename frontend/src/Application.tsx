@@ -198,7 +198,248 @@ function OfflineNotice() {
   );
 }
 
-function Home({ session }: { session: Session }) {
+function activitySourceLabel(source: string) {
+  const labels: Record<string, string> = {
+    strava_sync: 'STRAVA SYNC',
+    strava_import: 'STRAVA LINK IMPORT',
+    gps: 'LIVE RUN',
+    offline: 'LIVE RUN',
+    manual: 'ADMIN MANUAL',
+    legacy: 'LEGACY',
+  };
+  return labels[source.toLowerCase()] || source.toUpperCase();
+}
+
+function activityTypeLabel(activity: ActivityData) {
+  return activity.activity_type?.trim().toUpperCase() || 'RUN';
+}
+
+function activityStatusLabel(status: string) {
+  return status.trim().toUpperCase() || 'UNKNOWN';
+}
+
+function formatActivityDate(startedAt: string) {
+  return new Date(startedAt).toLocaleString('id-ID', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+}
+
+function formatActivityDuration(seconds: number) {
+  return `${Math.round(seconds / 60)} MIN`;
+}
+
+function formatActivityPace(seconds: number | null) {
+  if (seconds === null || !Number.isFinite(seconds)) return '—';
+  const minutes = Math.floor(seconds / 60);
+  const remainder = Math.round(seconds % 60)
+    .toString()
+    .padStart(2, '0');
+  return `${minutes}:${remainder} / KM`;
+}
+
+function UnifiedActivityHistory({
+  activities,
+  loading,
+  error,
+}: {
+  activities: ActivityData[];
+  loading: boolean;
+  error: string;
+}) {
+  const [sourceFilter, setSourceFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const filtered = activities.filter((activity) => {
+    const sourceMatches =
+      sourceFilter === 'ALL' || activity.source_system === sourceFilter;
+    const statusMatches =
+      statusFilter === 'ALL' || activity.status.toUpperCase() === statusFilter;
+    return sourceMatches && statusMatches;
+  });
+  return (
+    <Panel title="ADVENTURE LOG" icon="adventure.png">
+      <p className="form-hint">
+        Unified activity history from Live Run, Strava, imports, and legacy records.
+      </p>
+      <div className="activity-history-filters">
+        <label htmlFor="activity-history-source">
+          SOURCE
+          <select
+            id="activity-history-source"
+            value={sourceFilter}
+            onChange={(event) => setSourceFilter(event.target.value)}
+          >
+            <option value="ALL">ALL SOURCES</option>
+            <option value="gps">LIVE RUN</option>
+            <option value="offline">LIVE RUN OFFLINE</option>
+            <option value="strava_sync">STRAVA SYNC</option>
+            <option value="strava_import">STRAVA LINK IMPORT</option>
+            <option value="manual">ADMIN MANUAL</option>
+            <option value="legacy">LEGACY</option>
+          </select>
+        </label>
+        <label htmlFor="activity-history-status">
+          STATUS
+          <select
+            id="activity-history-status"
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value)}
+          >
+            <option value="ALL">ALL STATUSES</option>
+            {[...new Set(activities.map((activity) => activity.status.toUpperCase()))].map(
+              (status) => (
+                <option key={status} value={status}>
+                  {status}
+                </option>
+              ),
+            )}
+          </select>
+        </label>
+      </div>
+      <p className="activity-history-count" aria-live="polite">
+        {filtered.length} OF {activities.length} ACTIVITIES
+      </p>
+      {loading ? (
+        <Status kind="loading">Loading adventure history...</Status>
+      ) : error ? (
+        <Status kind="error">Unable to load adventure history.</Status>
+      ) : filtered.length === 0 ? (
+        <Status kind="empty">NO ADVENTURE YET</Status>
+      ) : (
+        <div className="activity-history-list" role="list">
+          {filtered.map((activity) => (
+            <article className="activity-history-entry" key={activity.id} role="listitem">
+              <div className="activity-history-heading">
+                <strong>{activityTypeLabel(activity)}</strong>
+                <span>{activitySourceLabel(activity.source_system)}</span>
+                <span className="activity-history-status">
+                  {activityStatusLabel(activity.status)}
+                </span>
+              </div>
+              <dl className="activity-history-metrics">
+                <div>
+                  <dt>DATE</dt>
+                  <dd>{formatActivityDate(activity.started_at)}</dd>
+                </div>
+                <div>
+                  <dt>DISTANCE</dt>
+                  <dd>{activity.distance_km.toFixed(2)} KM</dd>
+                </div>
+                <div>
+                  <dt>DURATION</dt>
+                  <dd>{formatActivityDuration(activity.duration_seconds)}</dd>
+                </div>
+                <div>
+                  <dt>PACE</dt>
+                  <dd>{formatActivityPace(activity.avg_pace_seconds_per_km)}</dd>
+                </div>
+              </dl>
+            </article>
+          ))}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function attendanceResultMessage(status: string) {
+  switch (status) {
+    case 'SUCCESS':
+      return 'Attendance Successful.';
+    case 'ALREADY_CHECKED_IN':
+      return 'Already Attended.';
+    case 'INVALID_QR':
+      return 'Invalid QR Code.';
+    case 'EVENT_INACTIVE':
+    case 'EVENT_NOT_STARTED':
+    case 'EVENT_CLOSED':
+      return 'Event Not Active.';
+    default:
+      return 'Connection Failed.';
+  }
+}
+
+function attendanceErrorMessage(error: unknown) {
+  const status =
+    typeof error === 'object' && error !== null && 'status' in error
+      ? Number(error.status)
+      : null;
+  if (status === 403) return 'Attendance Disabled.';
+  if (status === 0) return 'Connection Failed.';
+  return 'Connection Failed.';
+}
+
+function AttendanceCard() {
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<{
+    kind: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const submitBusyRef = useRef(false);
+  const submitAttendance = useCallback(async (qrToken: string) => {
+    if (submitBusyRef.current) return;
+    submitBusyRef.current = true;
+    setBusy(true);
+    setScannerOpen(false);
+    setFeedback(null);
+    try {
+      const result = await api.attendance(qrToken);
+      const message = attendanceResultMessage(result.data.status);
+      setFeedback({
+        kind: result.data.status === 'SUCCESS' ? 'success' : 'error',
+        message,
+      });
+    } catch (reason) {
+      setFeedback({ kind: 'error', message: attendanceErrorMessage(reason) });
+    } finally {
+      submitBusyRef.current = false;
+      setBusy(false);
+    }
+  }, []);
+  return (
+    <Panel
+      title="EVENT ATTENDANCE"
+      icon="location.png"
+      className="feature-card attendance-card"
+    >
+      <p>SCAN EVENT QR - CLAIM YOUR XP</p>
+      {feedback && (
+        <Status kind={feedback.kind === 'error' ? 'error' : 'empty'}>
+          {feedback.message}
+        </Status>
+      )}
+      {scannerOpen ? (
+        <QrScanner
+          active
+          onDetected={(value) => void submitAttendance(value)}
+          onClose={() => setScannerOpen(false)}
+          onError={(message) =>
+            setFeedback({ kind: 'error', message })
+          }
+        />
+      ) : (
+        <PixelButton
+          disabled={busy}
+          onClick={() => {
+            setFeedback(null);
+            setScannerOpen(true);
+          }}
+        >
+          {busy ? 'CHECKING...' : 'OPEN QR SCANNER'}
+        </PixelButton>
+      )}
+    </Panel>
+  );
+}
+
+function Home({
+  session,
+  featureState,
+}: {
+  session: Session;
+  featureState: RunFeatureState;
+}) {
   const { participant, stats } = session;
   const [latest, setLatest] = useState<ActivityData | null>(null);
   const [quests, setQuests] = useState<QuestData[]>([]);
@@ -250,16 +491,7 @@ function Home({ session }: { session: Session }) {
           value={`${Math.round(stats.total_duration_seconds / 60)} MIN`}
         />
       </div>
-      <Panel
-        title="ADVENTURE STAMP"
-        icon="location.png"
-        className="feature-card"
-      >
-        <p>SCAN EVENT QR · CLAIM YOUR XP</p>
-        <Link className="pixel-button" to="/run">
-          OPEN ATTENDANCE
-        </Link>
-      </Panel>
+      {featureState.flags?.ATTENDANCE_ENABLED === true && <AttendanceCard />}
       <Panel title="LATEST ADVENTURE" icon="adventure.png">
         {latest ? (
           <div className="activity-row">
@@ -374,16 +606,48 @@ function QuestPage({ onSession }: { onSession: (session: Session) => void }) {
   );
 }
 
-function QrScanner({ onDetected }: { onDetected: (value: string) => void }) {
+function QrScanner({
+  active,
+  onDetected,
+  onClose,
+  onError,
+}: {
+  active: boolean;
+  onDetected: (value: string) => void;
+  onClose: () => void;
+  onError: (message: string) => void;
+}) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const scanTimerRef = useRef<number | null>(null);
+  const scanActiveRef = useRef(false);
+  const onDetectedRef = useRef(onDetected);
+  const onErrorRef = useRef(onError);
   const [scanning, setScanning] = useState(false);
-  const [message, setMessage] = useState('');
-  useEffect(
-    () => () => streamRef.current?.getTracks().forEach((track) => track.stop()),
-    [],
-  );
-  async function start() {
+  useEffect(() => {
+    onDetectedRef.current = onDetected;
+    onErrorRef.current = onError;
+  }, [onDetected, onError]);
+  const stop = useCallback(() => {
+    scanActiveRef.current = false;
+    if (scanTimerRef.current !== null) {
+      window.clearTimeout(scanTimerRef.current);
+      scanTimerRef.current = null;
+    }
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    if (videoRef.current) {
+      videoRef.current.pause();
+      videoRef.current.srcObject = null;
+    }
+    setScanning(false);
+  }, []);
+  useEffect(() => {
+    if (!active) {
+      stop();
+      return undefined;
+    }
+    let disposed = false;
     const Detector = (
       window as typeof window & {
         BarcodeDetector?: new () => {
@@ -394,45 +658,73 @@ function QrScanner({ onDetected }: { onDetected: (value: string) => void }) {
       }
     ).BarcodeDetector;
     if (!Detector || !navigator.mediaDevices?.getUserMedia) {
-      setMessage('Camera QR tidak didukung browser ini. Gunakan token manual.');
-      return;
+      onErrorRef.current('QR camera unavailable.');
+      return undefined;
     }
-    try {
-      streamRef.current = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment' },
-        audio: false,
-      });
-      if (!videoRef.current) return;
-      videoRef.current.srcObject = streamRef.current;
-      await videoRef.current.play();
-      setScanning(true);
-      const detector = new Detector();
-      let active = true;
-      const scan = async () => {
-        if (!active || !videoRef.current) return;
-        const results = await detector.detect(videoRef.current);
-        if (results[0]?.rawValue) {
-          active = false;
-          onDetected(results[0].rawValue);
-          setScanning(false);
-          streamRef.current?.getTracks().forEach((track) => track.stop());
+    const start = async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false,
+        });
+        if (disposed || !videoRef.current) {
+          stream.getTracks().forEach((track) => track.stop());
           return;
         }
-        window.setTimeout(() => void scan(), 250);
-      };
-      void scan();
-    } catch {
-      setMessage(
-        'Camera access ditolak atau tidak tersedia. Gunakan token manual.',
-      );
-    }
-  }
+        streamRef.current = stream;
+        videoRef.current.srcObject = streamRef.current;
+        await videoRef.current.play();
+        if (disposed) return;
+        setScanning(true);
+        scanActiveRef.current = true;
+        const detector = new Detector();
+        const scan = async () => {
+          if (!scanActiveRef.current || !videoRef.current) return;
+          try {
+            const results = await detector.detect(videoRef.current);
+            const value = results[0]?.rawValue?.trim();
+            if (value) {
+              stop();
+              onDetectedRef.current(value);
+              return;
+            }
+            scanTimerRef.current = window.setTimeout(() => void scan(), 250);
+          } catch {
+            stop();
+            onErrorRef.current('QR scanner unavailable.');
+          }
+        };
+        void scan();
+      } catch {
+        stop();
+        onErrorRef.current('Camera Permission Denied.');
+      }
+    };
+    void start();
+    return () => {
+      disposed = true;
+      stop();
+    };
+  }, [active, stop]);
+  if (!active) return null;
   return (
     <div className="qr-scanner">
-      <PixelButton onClick={() => void start()} disabled={scanning}>
-        {scanning ? 'SCANNING...' : 'SCAN QR CAMERA'}
-      </PixelButton>
-      {message && <Status kind="empty">{message}</Status>}
+      <div className="qr-scanner-heading">
+        <strong>SCAN EVENT QR</strong>
+        <button
+          className="qr-close"
+          type="button"
+          aria-label="Close attendance scanner"
+          onClick={() => {
+            stop();
+            onClose();
+          }}
+        >
+          X
+        </button>
+      </div>
+      <p className="qr-guide">Align the event QR inside the frame. Camera stays on this screen only.</p>
+      {!scanning && <Status kind="loading">Starting camera...</Status>}
       <video
         ref={videoRef}
         className={scanning ? 'qr-video' : 'qr-video hidden'}
@@ -445,11 +737,6 @@ function QrScanner({ onDetected }: { onDetected: (value: string) => void }) {
 }
 
 function RunPage({ featureState }: { featureState: RunFeatureState }) {
-  const [activities, setActivities] = useState<ActivityData[]>([]);
-  const [qrToken, setQrToken] = useState('');
-  const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
-  const [busy, setBusy] = useState(false);
   const [queued, setQueued] = useState(0);
   const [runState, setRunState] = useState<
     'idle' | 'running' | 'paused' | 'finished'
@@ -469,14 +756,6 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
   const featureFlags = featureState.flags;
   useEffect(() => {
     if (!featureFlags) return;
-    if (featureFlags.ACTIVITY_HISTORY_ENABLED) {
-      void api
-        .runActivityHistory()
-        .then((result) => setActivities(result.data.activities))
-        .catch((reason) => setError(messageOf(reason)));
-    } else {
-      setActivities([]);
-    }
     if (featureFlags.ACTIVITY_IMPORT_ENABLED) {
       void api
         .activityImportHistory()
@@ -499,16 +778,9 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
       return undefined;
     }
     const timer = window.setInterval(() => {
-      void Promise.all([
-        api.activityImportHistory(),
-        featureFlags.ACTIVITY_HISTORY_ENABLED
-          ? api.runActivityHistory()
-          : Promise.resolve(null),
-      ])
-        .then(([history, activityResult]) => {
-          setActivityImportHistory(history.data.items);
-          if (activityResult) setActivities(activityResult.data.activities);
-        })
+      void api
+        .activityImportHistory()
+        .then((history) => setActivityImportHistory(history.data.items))
         .catch(() => undefined);
     }, 5000);
     return () => window.clearInterval(timer);
@@ -521,25 +793,6 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
     );
     return () => window.clearInterval(timer);
   }, [runState]);
-  async function checkIn(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError('');
-    setMessage('');
-    if (!qrToken.trim()) {
-      setError('QR event token wajib diisi.');
-      return;
-    }
-    setBusy(true);
-    try {
-      const result = await api.attendance(qrToken.trim());
-      setMessage(`${result.data.status}: ${result.data.xp_awarded ?? 0} XP`);
-      setQrToken('');
-    } catch (reason) {
-      setError(messageOf(reason));
-    } finally {
-      setBusy(false);
-    }
-  }
   async function submitActivityImport() {
     setShowActivityImport(true);
     setActivityImportSubmitting(true);
@@ -573,14 +826,13 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
   const activeCardCount = featureFlags
     ? Number(liveRunActive) +
       Number(featureFlags.ACTIVITY_IMPORT_ENABLED) +
-      Number(featureFlags.ATTENDANCE_ENABLED) +
       Number(featureFlags.ACTIVITY_HISTORY_ENABLED)
     : 0;
   return (
     <>
       <header>
         <h1>RUN ADVENTURE</h1>
-        <p>LIVE RUN, EVENT CHECK-IN, AND ACTIVITY HISTORY</p>
+        <p>LIVE RUN AND STRAVA ACTIVITY IMPORT</p>
       </header>
       {!featureState.flags && featureState.loading && (
         <Status kind="loading">Checking Run module features...</Status>
@@ -599,8 +851,6 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
       )}
       {featureFlags && (
         <>
-          {error && <Status kind="error">{error}</Status>}
-          {message && <Status kind="empty">{message}</Status>}
           {liveRunActive && (
             <Panel title="LIVE RUN" icon="run.png">
               <div className="live-run-metric">
@@ -676,24 +926,6 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
               )}
             </Panel>
           )}
-          {featureFlags.ATTENDANCE_ENABLED && (
-            <Panel title="EVENT CHECK-IN" icon="location.png">
-              <QrScanner onDetected={setQrToken} />
-              <form onSubmit={(event) => void checkIn(event)}>
-                <label htmlFor="qr-token">EVENT QR TOKEN</label>
-                <input
-                  id="qr-token"
-                  value={qrToken}
-                  onChange={(event) => setQrToken(event.target.value)}
-                  autoComplete="off"
-                  required
-                />
-                <button className="pixel-button" type="submit" disabled={busy}>
-                  {busy ? 'CHECKING...' : 'CHECK IN'}
-                </button>
-              </form>
-            </Panel>
-          )}
           {featureFlags.ACTIVITY_IMPORT_ENABLED && (
             <Panel title="STRAVA IMPORT HISTORY" icon="adventure.png">
               {activityImportHistory.length === 0 ? (
@@ -729,20 +961,14 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
             </Panel>
           )}
           {featureFlags.ACTIVITY_HISTORY_ENABLED && (
-            <Panel title="ACTIVITY HISTORY" icon="adventure.png">
-              {activities.length === 0 ? (
-                <Status kind="empty">No activities recorded yet.</Status>
-              ) : (
-                activities.map((activity) => (
-                  <div className="activity-row" key={activity.id}>
-                    <strong>{activity.distance_km.toFixed(2)} KM</strong>
-                    <span>
-                      {Math.round(activity.duration_seconds / 60)} MIN ·{' '}
-                      {new Date(activity.started_at).toLocaleDateString()}
-                    </span>
-                  </div>
-                ))
-              )}
+            <Panel title="ADVENTURE LOG" icon="adventure.png">
+              <p>View the unified activity history in module YOU.</p>
+              <Link
+                className="pixel-button secondary"
+                to="/profile#adventure-log"
+              >
+                OPEN ADVENTURE LOG
+              </Link>
             </Panel>
           )}
           {activeCardCount === 0 && (
@@ -987,10 +1213,19 @@ function ProfilePage({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [activities, setActivities] = useState<ActivityData[]>([]);
+  const [activityLoading, setActivityLoading] = useState(true);
+  const [activityError, setActivityError] = useState('');
   useEffect(() => {
     void api
-      .activities(20)
-      .then((result) => setActivities(result.data.activities));
+      .activities(100)
+      .then((result) => setActivities(result.data.activities))
+      .catch(() => setActivityError('Unable to load adventure history.'))
+      .finally(() => setActivityLoading(false));
+    if (window.location.hash === '#adventure-log') {
+      window.requestAnimationFrame(() =>
+        document.getElementById('adventure-log')?.scrollIntoView(),
+      );
+    }
   }, []);
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1051,18 +1286,13 @@ function ProfilePage({
           />
         </div>
       </Panel>
-      <Panel title="ADVENTURE LOG" icon="adventure.png">
-        {activities.length === 0 ? (
-          <Status kind="empty">NO ADVENTURE YET</Status>
-        ) : (
-          activities.slice(0, 5).map((activity) => (
-            <div className="activity-row" key={activity.id}>
-              <strong>{activity.distance_km.toFixed(2)} KM</strong>
-              <span>{new Date(activity.started_at).toLocaleDateString()}</span>
-            </div>
-          ))
-        )}
-      </Panel>
+      <div id="adventure-log">
+        <UnifiedActivityHistory
+          activities={activities}
+          loading={activityLoading}
+          error={activityError}
+        />
+      </div>
     </>
   );
 }
@@ -1135,7 +1365,7 @@ export default function Application() {
           element={
             session ? (
               <Screen slug="home">
-                <Home session={session} />
+                <Home session={session} featureState={runFeatures} />
               </Screen>
             ) : (
               <Navigate to="/login" replace />

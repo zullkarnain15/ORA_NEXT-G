@@ -66,6 +66,7 @@ export interface QuestData {
 export interface ActivityData {
   id: string;
   activity_id: string | null;
+  activity_type?: string | null;
   source_system: string;
   started_at: string;
   ended_at: string | null;
