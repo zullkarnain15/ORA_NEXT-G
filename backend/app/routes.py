@@ -1409,14 +1409,33 @@ def admin_delete_guild(request: Request, guild_id: str, session: Session = Depen
     guild = session.get(Guild, guild_id)
     if not guild:
         raise DomainError("GUILD_NOT_FOUND", "Guild not found.", 404)
-    has_members = session.scalar(
-        select(ParticipantMembership.id).where(ParticipantMembership.guild_id == guild.id).limit(1)
+    membership_history_count = (
+        session.scalar(
+            select(func.count())
+            .select_from(ParticipantMembership)
+            .where(ParticipantMembership.guild_id == guild.id)
+        )
+        or 0
     )
-    if has_members:
+    if membership_history_count:
+        row_label = "row" if membership_history_count == 1 else "rows"
         raise DomainError(
             "GUILD_HAS_HISTORY",
-            "Guild has membership history; deactivate it instead of deleting.",
+            f"Guild has {membership_history_count} participant membership history {row_label}; "
+            "deactivate it instead of deleting.",
             409,
+            fields=[
+                {
+                    "field": "participant_memberships",
+                    "message": (
+                        f"{membership_history_count} historical membership {row_label} retained."
+                    ),
+                },
+                {
+                    "field": "recommended_action",
+                    "message": "Deactivate the guild instead of deleting it.",
+                },
+            ],
         )
     session.delete(guild)
     from .admin_services import _audit

@@ -2276,7 +2276,9 @@ function AdminConsole({
                   <div className="admin-row" key={guild.id}>
                     <strong>{guild.display_name || guild.name}</strong>
                     <span>
-                      {guild.member_count} members · {guild.total_xp} XP ·{' '}
+                      {guild.member_count} current members ·{' '}
+                      {guild.membership_history_count} membership history ·{' '}
+                      {guild.total_xp} XP ·{' '}
                       {guild.total_distance_km.toFixed(2)} KM
                     </span>
                     <span className={`admin-status ${guild.status}`}>
@@ -2296,11 +2298,27 @@ function AdminConsole({
                         <button
                           className="admin-button danger"
                           type="button"
+                          disabled={guild.membership_history_count > 0}
+                          title={
+                            guild.membership_history_count > 0
+                              ? 'Membership history is retained; deactivate this guild instead.'
+                              : 'Delete guild'
+                          }
                           onClick={() => void removeGuild(guild)}
                         >
-                          DELETE
+                          {guild.membership_history_count > 0
+                            ? 'DELETE BLOCKED'
+                            : 'DELETE'}
                         </button>
                       </>
+                    )}
+                    {guild.membership_history_count > 0 && (
+                      <small className="admin-field-hint" role="status">
+                        Cannot delete: {guild.membership_history_count} historical
+                        membership record
+                        {guild.membership_history_count === 1 ? '' : 's'} retained.
+                        Deactivate instead.
+                      </small>
                     )}
                   </div>
                 ))}

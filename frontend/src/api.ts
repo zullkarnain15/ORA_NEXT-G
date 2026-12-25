@@ -384,6 +384,7 @@ export const api = {
         status: string;
         sort_order: number;
         member_count: number;
+        membership_history_count: number;
         total_xp: number;
         total_distance_km: number;
       }>;

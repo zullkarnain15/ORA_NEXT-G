@@ -102,8 +102,21 @@ async function installApi(page: Page) {
             status: 'ACTIVE',
             sort_order: 1,
             member_count: 1,
+            membership_history_count: 1,
             total_xp: 120,
             total_distance_km: 24.5,
+          },
+          {
+            id: 'empty-guild-id',
+            name: 'EMPTY',
+            display_name: 'EMPTY GUILD',
+            description: null,
+            status: 'INACTIVE',
+            sort_order: 2,
+            member_count: 0,
+            membership_history_count: 0,
+            total_xp: 0,
+            total_distance_km: 0,
           },
         ],
       });
@@ -320,4 +333,23 @@ test('admin center exposes Batch 2 activity, athlete, and participant controls',
     .fill('UPDATED RUNNER');
   await page.getByRole('button', { name: 'SAVE CHANGES' }).click();
   await expect(page.getByText('Participant profile updated.')).toBeVisible();
+});
+
+test('guild history blocks hard delete with specific operator guidance', async ({
+  page,
+}) => {
+  await installApi(page);
+  await openAdmin(page);
+  await navigateAdmin(page, 'GUILD MANAGEMENT');
+
+  const historicalRow = page
+    .locator('.admin-row')
+    .filter({ hasText: 'FOREST GUILD' });
+  await expect(historicalRow.getByRole('button', { name: 'DELETE BLOCKED' })).toBeDisabled();
+  await expect(
+    historicalRow.getByText('Cannot delete: 1 historical membership record retained.'),
+  ).toBeVisible();
+
+  const emptyRow = page.locator('.admin-row').filter({ hasText: 'EMPTY GUILD' });
+  await expect(emptyRow.getByRole('button', { name: 'DELETE', exact: true })).toBeEnabled();
 });

@@ -891,6 +891,7 @@ def test_admin_owner_uat_management_endpoints(client, engine):
             )
         )
         participant = session.query(Participant).filter_by(nik="SYNTHETIC-PARTICIPANT-001").one()
+        participant_internal_id = participant.id
         session.commit()
         participant_id = str(participant.public_id)
 
@@ -915,6 +916,52 @@ def test_admin_owner_uat_management_endpoints(client, engine):
     guilds = owner.get("/api/v1/admin/guilds")
     assert guilds.status_code == 200
     assert "member_count" in guilds.json()["data"]["items"][0]
+
+    disposable_guild = owner.post(
+        "/api/v1/admin/guilds",
+        json={"name": f"Disposable Guild {suffix}"},
+    )
+    assert disposable_guild.status_code == 200, disposable_guild.text
+    disposable_guild_id = disposable_guild.json()["data"]["id"]
+    deleted_disposable = owner.delete(f"/api/v1/admin/guilds/{disposable_guild_id}")
+    assert deleted_disposable.status_code == 200, deleted_disposable.text
+    assert deleted_disposable.json()["data"]["deleted"] is True
+
+    history_guild = owner.post(
+        "/api/v1/admin/guilds",
+        json={"name": f"Historical Guild {suffix}"},
+    )
+    assert history_guild.status_code == 200, history_guild.text
+    history_guild_id = history_guild.json()["data"]["id"]
+    with session_factory(engine)() as session:
+        historical_guild = session.get(Guild, history_guild_id)
+        division = session.query(Division).filter_by(code="SYNTH-DIV-A").one()
+        session.add(
+            ParticipantMembership(
+                participant_id=participant_internal_id,
+                division_id=division.id,
+                guild_id=historical_guild.id,
+                valid_from=datetime(2026, 12, 23, 3, 0, tzinfo=UTC),
+                valid_to=datetime(2026, 12, 24, 3, 0, tzinfo=UTC),
+                current=False,
+            )
+        )
+        session.commit()
+
+    guilds_after_history = owner.get("/api/v1/admin/guilds")
+    assert guilds_after_history.status_code == 200
+    historical_summary = next(
+        item
+        for item in guilds_after_history.json()["data"]["items"]
+        if item["id"] == history_guild_id
+    )
+    assert historical_summary["member_count"] == 0
+    assert historical_summary["membership_history_count"] == 1
+
+    blocked_delete = owner.delete(f"/api/v1/admin/guilds/{history_guild_id}")
+    assert blocked_delete.status_code == 409
+    assert blocked_delete.json()["error"]["code"] == "GUILD_HAS_HISTORY"
+    assert "1 participant membership history" in blocked_delete.json()["error"]["message"]
 
     event = owner.post(
         "/api/v1/admin/events",

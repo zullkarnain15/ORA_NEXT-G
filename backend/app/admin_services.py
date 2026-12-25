@@ -487,6 +487,14 @@ def list_guilds(session: Session) -> list[dict]:
             ParticipantMembership.guild_id == row.id, ParticipantMembership.current.is_(True)
         )
         member_count = session.scalar(select(func.count()).select_from(member_ids.subquery())) or 0
+        membership_history_count = (
+            session.scalar(
+                select(func.count())
+                .select_from(ParticipantMembership)
+                .where(ParticipantMembership.guild_id == row.id)
+            )
+            or 0
+        )
         total_xp = (
             session.scalar(
                 select(func.coalesce(func.sum(XPBalance.total_xp), 0)).where(
@@ -512,6 +520,7 @@ def list_guilds(session: Session) -> list[dict]:
                 "status": row.status,
                 "sort_order": row.sort_order,
                 "member_count": int(member_count),
+                "membership_history_count": int(membership_history_count),
                 "total_xp": int(total_xp),
                 "total_distance_km": float(total_distance),
             }
