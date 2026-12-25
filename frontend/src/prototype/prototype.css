@@ -1094,8 +1094,43 @@
 .activity-import-result.failed {
   color: var(--red);
 }
-.activity-import-result.pending {
-  color: var(--gold);
+.activity-import-result.processing {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--blue);
+}
+.activity-import-latest {
+  padding: 12px 0;
+  border-bottom: 2px solid var(--brown);
+}
+.activity-import-latest-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.activity-import-latest-header strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.activity-import-failure {
+  margin: 10px 0 0;
+  color: var(--red);
+  overflow-wrap: anywhere;
+}
+.activity-import-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: activity-import-spin 0.8s linear infinite;
+}
+@keyframes activity-import-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 .pwa-update {
   position: fixed;

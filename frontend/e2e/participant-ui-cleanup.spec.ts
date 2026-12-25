@@ -66,6 +66,28 @@ async function installParticipantApi(page: Page) {
     flags: { ...allFlags },
     attendanceStatus: 'SUCCESS',
     attendanceCalls: 0,
+    importHistory: [
+      {
+        id: 'submission-latest',
+        activity_id: 'queued-latest',
+        source_url: 'https://strava.example/latest',
+        status: 'PENDING_REVIEW',
+        rejection_reason: null,
+        failure_reason: null,
+        created_at: '2026-12-25T08:00:00Z',
+        activity: { activity_title: 'Latest Submission' },
+      },
+      {
+        id: 'submission-old',
+        activity_id: 'delivered-old',
+        source_url: 'https://strava.example/old',
+        status: 'DELIVERED',
+        rejection_reason: null,
+        failure_reason: null,
+        created_at: '2026-12-24T08:00:00Z',
+        activity: { activity_title: 'Old Submission' },
+      },
+    ],
   };
   await page.route('**/api/v1/**', async (route: Route) => {
     const path = new globalThis.URL(route.request().url()).pathname;
@@ -112,7 +134,7 @@ async function installParticipantApi(page: Page) {
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify(envelope({ items: [] })),
+        body: JSON.stringify(envelope({ items: state.importHistory })),
       });
     }
     return route.fulfill({
@@ -177,8 +199,18 @@ test('Run uses the unified Adventure Log shortcut and YOU shows consistent histo
   await expect(page.getByRole('heading', { name: 'RUN ADVENTURE' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'ADVENTURE LOG' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'ACTIVITY HISTORY' })).toHaveCount(0);
-  await expect(page.getByText('OPEN ADVENTURE LOG')).toBeVisible();
-  await page.getByRole('link', { name: 'OPEN ADVENTURE LOG' }).click();
+  await expect(page.getByRole('heading', { name: 'LATEST SUBMISSION' })).toBeVisible();
+  await expect(page.getByText('Latest Submission', { exact: true })).toBeVisible();
+  await expect(page.getByText('PROCESSING', { exact: true })).toBeVisible();
+  await expect(page.locator('.activity-import-spinner')).toBeVisible();
+  await expect(page.getByText('Old Submission')).toHaveCount(0);
+  await expect(page.getByText('PENDING', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('VIEW ADVENTURE LOG')).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath('run-latest-submission.png'),
+    fullPage: true,
+  });
+  await page.getByRole('link', { name: 'VIEW ADVENTURE LOG' }).click();
   await expect(page).toHaveURL(/\/profile#adventure-log$/);
   await expect(page.getByRole('heading', { name: 'ADVENTURE LOG' })).toBeVisible();
   await expect(page.getByRole('list').getByText('STRAVA SYNC')).toBeVisible();
@@ -188,6 +220,30 @@ test('Run uses the unified Adventure Log shortcut and YOU shows consistent histo
   await expect(page.getByText('6:00 / KM')).toHaveCount(2);
   await expect(page.getByRole('list').getByText('ACCEPTED')).toHaveCount(2);
   await page.screenshot({ path: testInfo.outputPath('adventure-log.png'), fullPage: true });
+});
+
+test('Latest Submission maps success and failure to participant-safe statuses', async ({ page }) => {
+  const state = await installParticipantApi(page);
+  await page.goto('/run');
+  await expect(page.getByText('PROCESSING', { exact: true })).toBeVisible();
+
+  state.importHistory = [
+    {
+      ...state.importHistory[0],
+      status: 'FAILED',
+      failure_reason: 'The activity link could not be processed.',
+    },
+  ];
+  await page.reload();
+  await expect(page.getByText('FAILED', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('Reason: The activity link could not be processed.'),
+  ).toBeVisible();
+
+  state.importHistory = [{ ...state.importHistory[0], status: 'APPROVED' }];
+  await page.reload();
+  await expect(page.getByText('SUCCESS', { exact: true })).toBeVisible();
+  await expect(page.getByText('FAILED', { exact: true })).toHaveCount(0);
 });
 
 test('Attendance opens directly from Home and closes with camera cleanup', async ({ page }, testInfo) => {

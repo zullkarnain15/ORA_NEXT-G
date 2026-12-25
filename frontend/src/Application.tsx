@@ -218,6 +218,42 @@ function activityStatusLabel(status: string) {
   return status.trim().toUpperCase() || 'UNKNOWN';
 }
 
+type ActivityImportUiStatus = 'PROCESSING' | 'SUCCESS' | 'FAILED';
+
+function activityImportUiStatus(status: string): ActivityImportUiStatus {
+  const normalized = status.trim().toUpperCase();
+  if (['APPROVED', 'DELIVERED', 'ALREADY_SYNCED'].includes(normalized)) {
+    return 'SUCCESS';
+  }
+  if (['FAILED', 'REJECTED'].includes(normalized)) return 'FAILED';
+  return 'PROCESSING';
+}
+
+function activityImportFailureReason(item: {
+  failure_reason: string | null;
+  rejection_reason: string | null;
+}) {
+  return item.failure_reason || item.rejection_reason || 'Import failed.';
+}
+
+function ActivityImportStatusBadge({
+  status,
+}: {
+  status: ActivityImportUiStatus;
+}) {
+  return (
+    <span
+      className={`activity-import-result ${status.toLowerCase()}`}
+      aria-label={`Import status: ${status}`}
+    >
+      {status === 'PROCESSING' && (
+        <span className="activity-import-spinner" aria-hidden="true" />
+      )}
+      {status}
+    </span>
+  );
+}
+
 function formatActivityDate(startedAt: string) {
   return new Date(startedAt).toLocaleString('id-ID', {
     dateStyle: 'medium',
@@ -745,9 +781,8 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
   const [showActivityImport, setShowActivityImport] = useState(false);
   const [activityImportUrl, setActivityImportUrl] = useState('');
   const [activityImportMessage, setActivityImportMessage] = useState('');
-  const [activityImportResult, setActivityImportResult] = useState<
-    'SUCCESS' | 'FAILED' | null
-  >(null);
+  const [activityImportResult, setActivityImportResult] =
+    useState<ActivityImportUiStatus | null>(null);
   const [activityImportSubmitting, setActivityImportSubmitting] =
     useState(false);
   const [activityImportHistory, setActivityImportHistory] = useState<
@@ -804,11 +839,7 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
         return;
       }
       const result = await api.activityImportSubmit(activityImportUrl.trim());
-      setActivityImportResult(
-        ['FAILED', 'REJECTED'].includes(result.data.status)
-          ? 'FAILED'
-          : 'SUCCESS',
-      );
+      setActivityImportResult(activityImportUiStatus(result.data.status));
       setActivityImportUrl('');
       const history = await api.activityImportHistory();
       setActivityImportHistory(history.data.items);
@@ -914,11 +945,8 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
                 {activityImportSubmitting ? 'SUBMITTING...' : 'SUBMIT ACTIVITY'}
               </PixelButton>
               {activityImportResult && (
-                <p
-                  className={`activity-import-result ${activityImportResult.toLowerCase()}`}
-                  role="status"
-                >
-                  {activityImportResult}
+                <p role="status">
+                  <ActivityImportStatusBadge status={activityImportResult} />
                 </p>
               )}
               {showActivityImport && activityImportMessage && (
@@ -927,36 +955,32 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
             </Panel>
           )}
           {featureFlags.ACTIVITY_IMPORT_ENABLED && (
-            <Panel title="STRAVA IMPORT HISTORY" icon="adventure.png">
+            <Panel title="LATEST SUBMISSION" icon="adventure.png">
               {activityImportHistory.length === 0 ? (
                 <Status kind="empty">NO IMPORT SUBMISSIONS</Status>
               ) : (
-                activityImportHistory.map((item) => (
-                  <div className="activity-row" key={item.id}>
+                <div className="activity-import-latest">
+                  <div className="activity-import-latest-header">
                     <strong>
-                      {String(item.activity.activity_title || item.source_url)}
+                      {String(
+                        activityImportHistory[0].activity.activity_title ||
+                          activityImportHistory[0].source_url,
+                      )}
                     </strong>
-                    <span
-                      className={`activity-import-result ${
-                        ['APPROVED', 'DELIVERED', 'ALREADY_SYNCED'].includes(
-                          item.status,
-                        )
-                          ? 'success'
-                          : ['FAILED', 'REJECTED'].includes(item.status)
-                            ? 'failed'
-                            : 'pending'
-                      }`}
-                    >
-                      {['APPROVED', 'DELIVERED', 'ALREADY_SYNCED'].includes(
-                        item.status,
-                      )
-                        ? 'SUCCESS'
-                        : ['FAILED', 'REJECTED'].includes(item.status)
-                          ? 'FAILED'
-                          : 'PENDING'}
-                    </span>
+                    <ActivityImportStatusBadge
+                      status={activityImportUiStatus(
+                        activityImportHistory[0].status,
+                      )}
+                    />
                   </div>
-                ))
+                  {activityImportUiStatus(activityImportHistory[0].status) ===
+                    'FAILED' && (
+                    <p className="activity-import-failure">
+                      Reason:{' '}
+                      {activityImportFailureReason(activityImportHistory[0])}
+                    </p>
+                  )}
+                </div>
               )}
             </Panel>
           )}
@@ -967,7 +991,7 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
                 className="pixel-button secondary"
                 to="/profile#adventure-log"
               >
-                OPEN ADVENTURE LOG
+                VIEW ADVENTURE LOG
               </Link>
             </Panel>
           )}
