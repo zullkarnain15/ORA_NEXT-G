@@ -12,6 +12,7 @@ from sqlalchemy import select
 from .config import Settings
 from .database import configured_engine, session_factory
 from .models import (
+    Activity,
     ActivityImportSubmission,
     Participant,
     StravaAthlete,
@@ -20,7 +21,7 @@ from .models import (
     utc_now,
 )
 from .services import submit_activity
-from .strava_control import StravaControlError, request_configured_control
+from .strava_control import StravaControlError, request_browser_control
 
 logger = logging.getLogger("ora_next_g.activity_import")
 
@@ -107,7 +108,7 @@ class ActivityImportQueueWorker:
                 )
                 return
 
-            raw = request_configured_control(
+            raw = request_browser_control(
                 self.settings,
                 "POST",
                 "/activity/import/preview",
@@ -143,6 +144,37 @@ class ActivityImportQueueWorker:
                 row.payload["queue_key"] = row.payload.get("queue_key") or row.activity_id
                 row.status = "FAILED"
                 row.failure_reason = "Strava Athlete ID is not mapped to this participant."
+                session.commit()
+                return
+
+            existing_activity = session.scalar(
+                select(Activity).where(Activity.source_activity_id == activity_id)
+            )
+            if existing_activity:
+                row.athlete_id = athlete_id
+                row.payload = activity_payload
+                row.imported_activity_id = existing_activity.id
+                row.reviewed_by = "SYSTEM_QUEUE"
+                row.reviewed_at = utc_now()
+                row.failure_reason = None
+                row.status = "ALREADY_SYNCED"
+                session.commit()
+                return
+
+            existing_submission = session.scalar(
+                select(ActivityImportSubmission).where(
+                    ActivityImportSubmission.activity_id == activity_id,
+                    ActivityImportSubmission.id != row.id,
+                )
+            )
+            if existing_submission:
+                row.athlete_id = athlete_id
+                row.payload = activity_payload
+                row.reviewed_by = "SYSTEM_QUEUE"
+                row.reviewed_at = utc_now()
+                row.failure_reason = None
+                row.status = "ALREADY_SYNCED"
+                row.imported_activity_id = existing_submission.imported_activity_id
                 session.commit()
                 return
 

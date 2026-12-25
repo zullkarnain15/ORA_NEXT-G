@@ -4,10 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import time
 
 from .config import Settings
-from .strava_control import StravaControlError, request_configured_control
+from .strava_control import StravaControlError, ensure_browser_session
 
 logger = logging.getLogger("ora_next_g.strava_recovery")
 
@@ -23,7 +22,6 @@ class StravaRecoveryMonitor:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self._task: asyncio.Task[None] | None = None
-        self._last_trigger_monotonic = 0.0
 
     def start(self) -> None:
         if not self.settings.strava_auto_recovery_monitor_enabled:
@@ -51,48 +49,9 @@ class StravaRecoveryMonitor:
 
     async def poll_once(self) -> None:
         try:
-            account = await asyncio.to_thread(
-                request_configured_control,
-                self.settings,
-                "GET",
-                "/account",
-                timeout_seconds=10,
-            )
-        except (StravaControlError, OSError):
-            return
-
-        account_settings = account.get("account") or {}
-        if not bool(account_settings.get("auto_recovery_enabled")):
-            return
-        session = account.get("session") or {}
-        state = str(session.get("state") or "").strip().upper()
-        auth_state = str(session.get("auth_state") or "").strip().lower()
-        if state == "RECOVERING":
-            return
-        if state not in {"EXPIRED", "LOGIN_REQUIRED", "WAITING_FOR_LOGIN"} and auth_state not in {
-            "expired",
-            "login-required",
-            "logged-out",
-        }:
-            return
-
-        now = time.monotonic()
-        if (
-            now - self._last_trigger_monotonic
-            < self.settings.strava_auto_recovery_monitor_interval_seconds
-        ):
-            return
-        self._last_trigger_monotonic = now
-        try:
-            await asyncio.to_thread(
-                request_configured_control,
-                self.settings,
-                "POST",
-                "/account/session/reconnect",
-                timeout_seconds=90,
-            )
+            await asyncio.to_thread(ensure_browser_session, self.settings)
         except (StravaControlError, OSError) as exc:
             logger.warning(
-                "strava_recovery_trigger_failed",
+                "strava_session_check_failed",
                 extra={"error_type": type(exc).__name__},
             )

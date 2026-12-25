@@ -12,17 +12,19 @@ def test_monitor_delegates_one_reconnect_per_expiration_window(monkeypatch):
         if path == "/account":
             return {
                 "account": {"auto_recovery_enabled": True},
-                "session": {"state": "EXPIRED"},
+                "session": {"state": "CONNECTED"},
             }
-        return {"account": {"auto_recovery_enabled": True}, "session": {"state": "CONNECTED"}}
+        if path == "/account/session/check" and calls.count(
+            ("POST", "/account/session/check", 90)
+        ) == 1:
+            return {"session": {"state": "EXPIRED"}}
+        return {"session": {"state": "CONNECTED"}}
 
-    monkeypatch.setattr(
-        "app.strava_recovery_monitor.request_configured_control", fake_control
-    )
+    monkeypatch.setattr("app.strava_control.request_configured_control", fake_control)
     monitor = StravaRecoveryMonitor(
         Settings(
-            strava_sync_control_url="http://strava-sync",
-            strava_sync_control_token="test-token",
+            ORA_STRAVA_SYNC_CONTROL_URL="http://strava-sync",
+            ORA_STRAVA_SYNC_CONTROL_TOKEN="test-token",
             strava_auto_recovery_monitor_interval_seconds=60,
         )
     )
@@ -32,8 +34,11 @@ def test_monitor_delegates_one_reconnect_per_expiration_window(monkeypatch):
 
     assert calls == [
         ("GET", "/account", 10),
+        ("POST", "/account/session/check", 90),
         ("POST", "/account/session/reconnect", 90),
+        ("POST", "/account/session/check", 90),
         ("GET", "/account", 10),
+        ("POST", "/account/session/check", 90),
     ]
 
 
@@ -47,16 +52,14 @@ def test_monitor_does_not_reconnect_when_auto_relogin_is_off(monkeypatch):
             "session": {"state": "EXPIRED"},
         }
 
-    monkeypatch.setattr(
-        "app.strava_recovery_monitor.request_configured_control", fake_control
-    )
+    monkeypatch.setattr("app.strava_control.request_configured_control", fake_control)
     monitor = StravaRecoveryMonitor(
         Settings(
-            strava_sync_control_url="http://strava-sync",
-            strava_sync_control_token="test-token",
+            ORA_STRAVA_SYNC_CONTROL_URL="http://strava-sync",
+            ORA_STRAVA_SYNC_CONTROL_TOKEN="test-token",
         )
     )
 
     asyncio.run(monitor.poll_once())
 
-    assert calls == ["/account"]
+    assert calls == ["/account", "/account/session/check"]

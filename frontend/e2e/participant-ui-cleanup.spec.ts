@@ -119,14 +119,18 @@ async function installParticipantApi(page: Page) {
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify(envelope({ features: state.flags, verified: true })),
+        body: JSON.stringify(
+          envelope({ features: state.flags, verified: true }),
+        ),
       });
     }
     if (path.endsWith('/activities')) {
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify(envelope({ activities, total: activities.length })),
+        body: JSON.stringify(
+          envelope({ activities, total: activities.length }),
+        ),
       });
     }
     if (path.endsWith('/quests')) {
@@ -181,10 +185,13 @@ async function installCameraMock(page: Page) {
       configurable: true,
       value: {
         getUserMedia: async () => {
-          if (state.__oraCameraDenied) throw new Error('Camera permission denied.');
-          const MediaStreamCtor = (globalThis as unknown as {
-            MediaStream: new () => { getTracks(): unknown[] };
-          }).MediaStream;
+          if (state.__oraCameraDenied)
+            throw new Error('Camera permission denied.');
+          const MediaStreamCtor = (
+            globalThis as unknown as {
+              MediaStream: new () => { getTracks(): unknown[] };
+            }
+          ).MediaStream;
           const stream = new MediaStreamCtor();
           Object.defineProperty(stream, 'getTracks', {
             configurable: true,
@@ -209,14 +216,26 @@ async function installCameraMock(page: Page) {
   });
 }
 
-test('Run uses the unified Adventure Log shortcut and YOU shows consistent history', async ({ page }, testInfo) => {
+test('Run uses the unified Adventure Log shortcut and YOU shows consistent history', async ({
+  page,
+}, testInfo) => {
   await installParticipantApi(page);
   await page.goto('/run');
-  await expect(page.getByRole('heading', { name: 'RUN ADVENTURE' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'ADVENTURE LOG' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'ACTIVITY HISTORY' })).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'LATEST SUBMISSION' })).toBeVisible();
-  await expect(page.getByText('Latest Submission', { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'RUN ADVENTURE' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'ADVENTURE LOG' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'ACTIVITY HISTORY' }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('heading', { name: 'LATEST SUBMISSION' }),
+  ).toBeVisible();
+  await expect(
+    page.getByText('Latest Submission', { exact: true }),
+  ).toBeVisible();
   await expect(page.getByText('PROCESSING', { exact: true })).toBeVisible();
   await expect(page.locator('.activity-import-spinner')).toBeVisible();
   await expect(page.getByText('Old Submission')).toHaveCount(0);
@@ -228,17 +247,51 @@ test('Run uses the unified Adventure Log shortcut and YOU shows consistent histo
   });
   await page.getByRole('link', { name: 'VIEW ADVENTURE LOG' }).click();
   await expect(page).toHaveURL(/\/profile#adventure-log$/);
-  await expect(page.getByRole('heading', { name: 'ADVENTURE LOG' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'ADVENTURE LOG' }),
+  ).toBeVisible();
+  await expect(page.getByText('All Sources', { exact: true })).toBeVisible();
+  await expect(page.locator('#activity-history-source')).toHaveCount(0);
   await expect(page.getByRole('list').getByText('STRAVA SYNC')).toBeVisible();
   await expect(page.getByRole('list').getByText('LEGACY')).toBeVisible();
   await expect(page.getByText('5.00 KM')).toHaveCount(2);
   await expect(page.getByText('30 MIN')).toHaveCount(2);
   await expect(page.getByText('6:00 / KM')).toHaveCount(2);
   await expect(page.getByRole('list').getByText('ACCEPTED')).toHaveCount(2);
-  await page.screenshot({ path: testInfo.outputPath('adventure-log.png'), fullPage: true });
+  await page.screenshot({
+    path: testInfo.outputPath('adventure-log.png'),
+    fullPage: true,
+  });
 });
 
-test('Latest Submission maps success and failure to participant-safe statuses', async ({ page }) => {
+test('Adventure Log stays usable on a small phone with reduced motion', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await installParticipantApi(page);
+  await page.goto('/profile#adventure-log');
+  await expect(
+    page.getByRole('heading', { name: 'ADVENTURE LOG' }),
+  ).toBeVisible();
+  await expect(page.getByText('All Sources', { exact: true })).toBeVisible();
+  await expect(page.locator('#activity-history-source')).toHaveCount(0);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    )
+    .toBe(true);
+  await page.screenshot({
+    path: testInfo.outputPath('adventure-log-mobile.png'),
+    fullPage: true,
+  });
+});
+
+test('Latest Submission maps success and failure to participant-safe statuses', async ({
+  page,
+}) => {
   const state = await installParticipantApi(page);
   await page.goto('/run');
   await expect(page.getByText('PROCESSING', { exact: true })).toBeVisible();
@@ -253,8 +306,12 @@ test('Latest Submission maps success and failure to participant-safe statuses', 
   await page.reload();
   await expect(page.getByText('FAILED', { exact: true })).toBeVisible();
   await expect(
-    page.getByText('Reason: The activity link could not be processed.'),
+    page.getByText('Unable to import activity. Please try again later.'),
   ).toBeVisible();
+  await expect(
+    page.getByText(/The activity link could not be processed/),
+  ).toHaveCount(0);
+  await expect(page.getByText(/^Reason:/)).toHaveCount(0);
 
   state.importHistory = [{ ...state.importHistory[0], status: 'APPROVED' }];
   await page.reload();
@@ -262,19 +319,34 @@ test('Latest Submission maps success and failure to participant-safe statuses', 
   await expect(page.getByText('FAILED', { exact: true })).toHaveCount(0);
 });
 
-test('Attendance opens directly from Home and closes with camera cleanup', async ({ page }, testInfo) => {
+test('Attendance opens directly from Home and closes with camera cleanup', async ({
+  page,
+}, testInfo) => {
   const state = await installParticipantApi(page);
   await installCameraMock(page);
   await page.goto('/home');
-  await expect(page.getByRole('heading', { name: 'EVENT ATTENDANCE' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'RUN ADVENTURE' })).toHaveCount(0);
+  await expect(
+    page.getByRole('heading', { name: 'EVENT ATTENDANCE' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'RUN ADVENTURE' }),
+  ).toHaveCount(0);
   await page.getByRole('button', { name: 'OPEN QR SCANNER' }).click();
-  await expect(page.getByRole('button', { name: 'Close attendance scanner' })).toBeVisible();
-  await expect(page.getByText(/Align the event QR inside the frame/)).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Close attendance scanner' }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/Align the event QR inside the frame/),
+  ).toBeVisible();
   await expect(page.locator('#qr-token')).toHaveCount(0);
-  await page.screenshot({ path: testInfo.outputPath('attendance-scanner.png'), fullPage: true });
+  await page.screenshot({
+    path: testInfo.outputPath('attendance-scanner.png'),
+    fullPage: true,
+  });
   await page.getByRole('button', { name: 'Close attendance scanner' }).click();
-  await expect(page.getByRole('button', { name: 'OPEN QR SCANNER' })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'OPEN QR SCANNER' }),
+  ).toBeVisible();
   await expect(page).toHaveURL(/\/home$/);
   expect(state.attendanceCalls).toBe(0);
   await expect
@@ -288,7 +360,9 @@ test('Attendance opens directly from Home and closes with camera cleanup', async
     .toBeGreaterThan(0);
 });
 
-test('Attendance feedback handles success, duplicate, invalid QR, and denied camera', async ({ page }) => {
+test('Attendance feedback handles success, duplicate, invalid QR, and denied camera', async ({
+  page,
+}) => {
   const state = await installParticipantApi(page);
   await installCameraMock(page);
   await page.goto('/home');
@@ -322,17 +396,27 @@ test('Attendance feedback handles success, duplicate, invalid QR, and denied cam
   await expect(page.locator('input')).toHaveCount(0);
 });
 
-test('Attendance and Run history shortcut follow feature flags', async ({ page }) => {
+test('Attendance and Run history shortcut follow feature flags', async ({
+  page,
+}) => {
   const state = await installParticipantApi(page);
   await page.goto('/home');
-  await expect(page.getByRole('heading', { name: 'EVENT ATTENDANCE' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'EVENT ATTENDANCE' }),
+  ).toBeVisible();
 
   state.flags.ATTENDANCE_ENABLED = false;
   state.flags.ACTIVITY_HISTORY_ENABLED = false;
-  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await expect(page.getByRole('heading', { name: 'EVENT ATTENDANCE' })).toHaveCount(0);
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event('visibilitychange')),
+  );
+  await expect(
+    page.getByRole('heading', { name: 'EVENT ATTENDANCE' }),
+  ).toHaveCount(0);
 
   await page.goto('/run');
   await expect(page.getByText('OPEN ADVENTURE LOG')).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'EVENT CHECK-IN' })).toHaveCount(0);
+  await expect(
+    page.getByRole('heading', { name: 'EVENT CHECK-IN' }),
+  ).toHaveCount(0);
 });

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -11,7 +12,22 @@ from .config import Settings
 
 
 class StravaControlError(RuntimeError):
-    pass
+    def __init__(self, message: str, *, reason_code: str | None = None):
+        super().__init__(message)
+        self.reason_code = reason_code
+
+
+_CONTROL_LOCK = threading.RLock()
+_BROWSER_OPERATION_LOCK = threading.RLock()
+_SESSION_READY_STATES = {"CONNECTED", "READY", "ACTIVE"}
+_SESSION_READY_AUTH_STATES = {"active", "authenticated", "connected", "logged-in"}
+_SESSION_RECOVERY_STATES = {"EXPIRED", "LOGIN_REQUIRED", "WAITING_FOR_LOGIN"}
+_SESSION_ERROR_CODES = {
+    "BROWSER_SESSION_UNAVAILABLE",
+    "CDP_UNAVAILABLE",
+    "LOGIN_REQUIRED",
+    "VPS_BROWSER_SESSION",
+}
 
 
 def request_control(
@@ -33,13 +49,28 @@ def request_control(
         headers["Content-Type"] = "application/json"
     request = Request(f"{base}/{path.lstrip('/')}", data=body, headers=headers, method=method)
     try:
-        with urlopen(request, timeout=timeout_seconds) as response:
-            result = json.loads(response.read().decode("utf-8"))
+        with _CONTROL_LOCK:
+            with urlopen(request, timeout=timeout_seconds) as response:
+                result = json.loads(response.read().decode("utf-8"))
     except (HTTPError, URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
         raise StravaControlError(f"STRAVA_SYNC control unavailable: {type(exc).__name__}") from exc
-    if not result.get("ok", False):
-        raise StravaControlError("STRAVA_SYNC control returned an error.")
-    return result.get("data", {})
+    if not isinstance(result, dict) or result.get("ok") is not True:
+        error = result.get("error") if isinstance(result, dict) else None
+        if not isinstance(error, dict) and isinstance(result, dict):
+            error = result.get("data")
+        reason_code = None
+        if isinstance(error, dict):
+            reason_code = error.get("code") or error.get("reason_code")
+        if isinstance(result, dict):
+            reason_code = reason_code or result.get("reason_code")
+        raise StravaControlError(
+            "STRAVA_SYNC control returned an error.",
+            reason_code=str(reason_code).strip().upper() if reason_code else None,
+        )
+    data = result.get("data", {})
+    if not isinstance(data, dict):
+        raise StravaControlError("STRAVA_SYNC control returned an invalid response.")
+    return data
 
 
 def request_configured_control(
@@ -56,3 +87,87 @@ def request_configured_control(
     if result.get("status") == "NOT_CONFIGURED":
         raise StravaControlError("STRAVA_SYNC control is not configured.")
     return result
+
+
+def _session_data(payload: dict[str, Any]) -> dict[str, Any]:
+    session = payload.get("session")
+    return session if isinstance(session, dict) else payload
+
+
+def _session_is_ready(payload: dict[str, Any]) -> bool:
+    session = _session_data(payload)
+    state = str(session.get("state") or session.get("lifecycle_state") or "").strip().upper()
+    auth_state = str(session.get("auth_state") or "").strip().lower()
+    if state in _SESSION_RECOVERY_STATES or auth_state in {
+        "expired",
+        "login-required",
+        "logged-out",
+    }:
+        return False
+    return state in _SESSION_READY_STATES or auth_state in _SESSION_READY_AUTH_STATES
+
+
+def _session_needs_recovery(payload: dict[str, Any]) -> bool:
+    session = _session_data(payload)
+    state = str(session.get("state") or session.get("lifecycle_state") or "").strip().upper()
+    auth_state = str(session.get("auth_state") or "").strip().lower()
+    return state in _SESSION_RECOVERY_STATES or auth_state in {
+        "expired",
+        "login-required",
+        "logged-out",
+    }
+
+
+def ensure_browser_session(settings: Settings) -> dict[str, Any]:
+    """Return a fresh browser-session probe, using the existing bounded recovery path."""
+    with _BROWSER_OPERATION_LOCK:
+        account = request_configured_control(settings, "GET", "/account", timeout_seconds=10)
+        checked = request_configured_control(
+            settings, "POST", "/account/session/check", timeout_seconds=90
+        )
+        if _session_is_ready(checked):
+            return checked
+        account_settings = (
+            account.get("account") if isinstance(account.get("account"), dict) else {}
+        )
+        if not bool(account_settings.get("auto_recovery_enabled")) or not _session_needs_recovery(
+            checked
+        ):
+            raise StravaControlError(
+                "STRAVA_SYNC browser session is unavailable.", reason_code="SESSION_UNAVAILABLE"
+            )
+        request_configured_control(
+            settings, "POST", "/account/session/reconnect", timeout_seconds=90
+        )
+        recovered = request_configured_control(
+            settings, "POST", "/account/session/check", timeout_seconds=90
+        )
+        if not _session_is_ready(recovered):
+            raise StravaControlError(
+                "STRAVA_SYNC browser session is unavailable.", reason_code="SESSION_UNAVAILABLE"
+            )
+        return recovered
+
+
+def request_browser_control(
+    settings: Settings,
+    method: str,
+    path: str,
+    payload: dict[str, Any] | None = None,
+    *,
+    timeout_seconds: float = 5,
+) -> dict[str, Any]:
+    """Run one browser operation after a fresh session check, retrying once after recovery."""
+    with _BROWSER_OPERATION_LOCK:
+        ensure_browser_session(settings)
+        try:
+            return request_configured_control(
+                settings, method, path, payload, timeout_seconds=timeout_seconds
+            )
+        except StravaControlError as exc:
+            if exc.reason_code not in _SESSION_ERROR_CODES:
+                raise
+            ensure_browser_session(settings)
+            return request_configured_control(
+                settings, method, path, payload, timeout_seconds=timeout_seconds
+            )

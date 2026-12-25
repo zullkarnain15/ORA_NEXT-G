@@ -175,6 +175,15 @@
   gap: 5px;
   font-size: 12px;
 }
+.activity-history-source-label {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--cream-muted);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
 .activity-history-filters select {
   min-height: 44px;
   padding: 8px;
@@ -1114,9 +1123,9 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.activity-import-failure {
+.activity-import-user-message {
   margin: 10px 0 0;
-  color: var(--red);
+  color: var(--cream-muted);
   overflow-wrap: anywhere;
 }
 .activity-import-spinner {

@@ -188,11 +188,9 @@ export const api = {
     request<{
       items: Array<{
         id: string;
-        activity_id: string;
         source_url: string;
         status: string;
-        rejection_reason: string | null;
-        failure_reason: string | null;
+        user_message?: string | null;
         created_at: string;
         activity: Record<string, unknown>;
       }>;
@@ -502,14 +500,11 @@ export const api = {
       status?: string;
       processed?: number;
       failed?: number;
-    }>(
-      `/admin/strava/mappings/${encodeURIComponent(id)}`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify(payload),
-        headers: { 'Content-Type': 'application/json' },
-      },
-    ),
+    }>(`/admin/strava/mappings/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
   adminDeleteMapping: (id: string) =>
     request<{ id: string; active: boolean }>(
       `/admin/strava/mappings/${encodeURIComponent(id)}`,

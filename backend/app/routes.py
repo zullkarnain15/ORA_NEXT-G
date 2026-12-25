@@ -129,7 +129,12 @@ from .services import (
     update_nickname,
     utc_now,
 )
-from .strava_control import StravaControlError, request_configured_control, request_control
+from .strava_control import (
+    StravaControlError,
+    request_browser_control,
+    request_configured_control,
+    request_control,
+)
 
 router = APIRouter(prefix="/api/v1")
 settings = get_settings()
@@ -540,7 +545,12 @@ def activity_import_history(
     ).all()
     return success(
         request,
-        {"items": [_activity_import_submission_payload(session, row) for row in rows]},
+        {
+            "items": [
+                _activity_import_submission_payload(session, row, participant_view=True)
+                for row in rows
+            ]
+        },
     )
 
 
@@ -1125,7 +1135,10 @@ def admin_strava_control_status(request: Request, session: Session = Depends(get
 def admin_strava_control_account(request: Request, session: Session = Depends(get_db_session)):
     require_permission(session, admin_token_from_request(request), "strava.read")
     try:
-        result = request_configured_control(settings, "GET", "/account", timeout_seconds=10)
+        result = request_configured_control(
+            settings, "POST", "/account/session/check", timeout_seconds=90
+        )
+        result = _strava_account_envelope(result)
     except StravaControlError as exc:
         raise DomainError("STRAVA_SYNC_UNAVAILABLE", str(exc), 503) from exc
     return success(request, result)
@@ -1239,7 +1252,7 @@ def admin_strava_control_sync(
 ):
     principal = require_permission(session, admin_token_from_request(request), "strava.sync")
     try:
-        result = request_configured_control(
+        result = request_browser_control(
             settings,
             "POST",
             "/scrape/start",
@@ -1666,11 +1679,49 @@ def admin_get_activities(
     return success(request, {"items": items, "total": total, "limit": limit, "offset": offset})
 
 
-def _activity_import_submission_payload(session: Session, row: ActivityImportSubmission) -> dict:
+def _activity_import_user_message(row: ActivityImportSubmission) -> str:
+    status = row.status.strip().upper()
+    if status in {"QUEUED", "PENDING_REVIEW", "PROCESSING"}:
+        return "Your activity is being processed."
+    if status in {"DELIVERED", "APPROVED"}:
+        return "Activity successfully imported."
+    if status == "ALREADY_SYNCED":
+        return "This activity is already recorded."
+    reason = f"{row.failure_reason or ''} {row.rejection_reason or ''}".lower()
+    if "mapp" in reason or "athlete id" in reason:
+        return "Please contact your administrator."
+    return "Unable to import activity. Please try again later."
+
+
+def _activity_import_submission_payload(
+    session: Session, row: ActivityImportSubmission, *, participant_view: bool = False
+) -> dict:
     participant = session.get(Participant, row.participant_id)
     athlete = session.scalar(
         select(StravaAthlete).where(StravaAthlete.athlete_id == row.athlete_id)
     )
+    if participant_view:
+        activity = {
+            key: row.payload.get(key)
+            for key in (
+                "activity_title",
+                "activity_type",
+                "start_date_utc",
+                "activity_date",
+                "distance_km",
+                "duration_seconds",
+                "source_url",
+            )
+            if key in row.payload
+        }
+        return {
+            "id": str(row.id),
+            "source_url": row.source_url,
+            "status": row.status,
+            "user_message": _activity_import_user_message(row),
+            "created_at": row.created_at.isoformat(),
+            "activity": activity,
+        }
     return {
         "id": str(row.id),
         "activity_id": row.activity_id,

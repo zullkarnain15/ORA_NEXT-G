@@ -1,6 +1,16 @@
+from datetime import UTC, datetime
+from types import SimpleNamespace
+
 import pytest
 from app import routes
 from app.activity_import_worker import ActivityImportQueueWorker
+from app.config import Settings
+from app.strava_control import (
+    StravaControlError,
+    _session_is_ready,
+    request_browser_control,
+    request_control,
+)
 
 
 def test_activity_import_capability_reports_browser_control_configuration():
@@ -106,3 +116,175 @@ def test_activity_import_delivery_requires_timezone_aware_start_time():
     ).isoformat() == "2026-12-23T00:00:00+00:00"
     with pytest.raises(ValueError):
         ActivityImportQueueWorker._parse_activity_start({})
+
+
+def test_control_error_keeps_safe_reason_code_for_recovery(monkeypatch):
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def read(self):
+            return b'{"ok":false,"error":{"code":"VPS_BROWSER_SESSION"}}'
+
+    monkeypatch.setattr("app.strava_control.urlopen", lambda *args, **kwargs: Response())
+
+    with pytest.raises(StravaControlError) as error:
+        request_control(
+            Settings(
+                ORA_STRAVA_SYNC_CONTROL_URL="http://strava-sync",
+                ORA_STRAVA_SYNC_CONTROL_TOKEN="test-token",
+            ),
+            "POST",
+            "/activity/import/preview",
+            {"url": "https://strava.app.link/example"},
+        )
+
+    assert error.value.reason_code == "VPS_BROWSER_SESSION"
+
+
+def test_session_probe_does_not_treat_expired_auth_as_connected():
+    assert not _session_is_ready({"state": "CONNECTED", "auth_state": "expired"})
+
+
+def test_browser_control_checks_actual_session_and_recovers_before_operation(monkeypatch):
+    calls = []
+
+    def fake_control(settings, method, path, payload=None, *, timeout_seconds=5):
+        calls.append((method, path, timeout_seconds))
+        if path == "/account":
+            return {"account": {"auto_recovery_enabled": True}, "session": {"state": "CONNECTED"}}
+        if path == "/account/session/check":
+            if calls.count(("POST", "/account/session/check", 90)) == 1:
+                return {"session": {"state": "EXPIRED"}}
+            return {"session": {"state": "CONNECTED"}}
+        if path == "/account/session/reconnect":
+            return {"session": {"state": "RECOVERING"}}
+        return {"activity_id": "activity-1", "athlete_id": "athlete-1"}
+
+    monkeypatch.setattr("app.strava_control.request_configured_control", fake_control)
+
+    result = request_browser_control(
+        Settings(
+            ORA_STRAVA_SYNC_CONTROL_URL="http://strava-sync",
+            ORA_STRAVA_SYNC_CONTROL_TOKEN="test-token",
+        ),
+        "POST",
+        "/activity/import/preview",
+        {"url": "https://strava.app.link/example"},
+        timeout_seconds=90,
+    )
+
+    assert result["activity_id"] == "activity-1"
+    assert calls == [
+        ("GET", "/account", 10),
+        ("POST", "/account/session/check", 90),
+        ("POST", "/account/session/reconnect", 90),
+        ("POST", "/account/session/check", 90),
+        ("POST", "/activity/import/preview", 90),
+    ]
+
+
+def test_worker_marks_same_strava_activity_as_already_synced_before_delivery(monkeypatch):
+    participant = SimpleNamespace(id="participant-1")
+    mapping = SimpleNamespace(participant_id=participant.id)
+    existing = SimpleNamespace(
+        imported_activity_id="activity-row-1",
+        status="DELIVERED",
+    )
+    row = SimpleNamespace(
+        id="submission-2",
+        participant_id=participant.id,
+        source_url="https://strava.app.link/example",
+        activity_id="LINK:placeholder",
+        athlete_id="PENDING",
+        payload={"source_url": "https://strava.app.link/example"},
+        status="PROCESSING",
+        failure_reason=None,
+        imported_activity_id=None,
+        reviewed_by=None,
+        reviewed_at=None,
+    )
+
+    class Session:
+        def __init__(self):
+            self.calls = 0
+            self.commits = 0
+
+        def scalar(self, _query):
+            self.calls += 1
+            return {1: mapping, 2: None, 3: existing}.get(self.calls)
+
+        def get(self, _model, _identifier):
+            return participant
+
+        def commit(self):
+            self.commits += 1
+
+        def rollback(self):
+            raise AssertionError("duplicate handling must not rollback")
+
+    monkeypatch.setattr(
+        "app.activity_import_worker.request_browser_control",
+        lambda *args, **kwargs: {
+            "activity_id": "19431301404",
+            "athlete_id": "141522935",
+            "distance": 5,
+            "duration": 1800,
+            "start_date_utc": "2026-12-25T06:00:00Z",
+        },
+    )
+
+    session = Session()
+    ActivityImportQueueWorker(Settings())._resolve_one(session, row)
+
+    assert row.status == "ALREADY_SYNCED"
+    assert row.activity_id == "LINK:placeholder"
+    assert row.payload["activity_id"] == "19431301404"
+    assert row.imported_activity_id == "activity-row-1"
+    assert row.failure_reason is None
+    assert session.commits == 1
+
+
+def test_participant_submission_payload_hides_internal_failure_details():
+    participant = SimpleNamespace(
+        public_id="participant-public",
+        nik="SYNTHETIC-001",
+        nickname="PIXEL RUNNER",
+    )
+    row = SimpleNamespace(
+        id="submission-1",
+        participant_id="participant-1",
+        activity_id="LINK:placeholder",
+        athlete_id="athlete-1",
+        source_url="https://strava.app.link/example",
+        status="FAILED",
+        rejection_reason=None,
+        failure_reason="VPS_BROWSER_SESSION / Chromium CDP failed",
+        reviewed_by=None,
+        reviewed_at=None,
+        created_at=datetime.now(UTC),
+        payload={
+            "activity_id": "19431301404",
+            "athlete_id": "141522935",
+            "activity_title": "Morning Run",
+            "source_url": "https://strava.app.link/example",
+        },
+    )
+
+    class Session:
+        def get(self, _model, _identifier):
+            return participant
+
+        def scalar(self, _query):
+            return None
+
+    public = routes._activity_import_submission_payload(Session(), row, participant_view=True)
+    admin = routes._activity_import_submission_payload(Session(), row)
+
+    assert public["user_message"] == "Unable to import activity. Please try again later."
+    assert "failure_reason" not in public
+    assert "VPS_BROWSER_SESSION" not in str(public)
+    assert admin["failure_reason"] == row.failure_reason

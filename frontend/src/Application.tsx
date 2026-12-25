@@ -19,6 +19,7 @@ import {
 import { api } from './api';
 import { applyUpdate } from './pwa';
 import { syncQueued } from './offlineQueue';
+import { ApiError } from './types';
 import {
   AppShell,
   Asset,
@@ -229,11 +230,22 @@ function activityImportUiStatus(status: string): ActivityImportUiStatus {
   return 'PROCESSING';
 }
 
-function activityImportFailureReason(item: {
-  failure_reason: string | null;
-  rejection_reason: string | null;
-}) {
-  return item.failure_reason || item.rejection_reason || 'Import failed.';
+function activityImportUserMessage(
+  status: string,
+  serverMessage?: string | null,
+) {
+  if (serverMessage) return serverMessage;
+  const normalized = status.trim().toUpperCase();
+  if (['QUEUED', 'PENDING_REVIEW', 'PROCESSING'].includes(normalized)) {
+    return 'Your activity is being processed.';
+  }
+  if (['APPROVED', 'DELIVERED'].includes(normalized)) {
+    return 'Activity successfully imported.';
+  }
+  if (normalized === 'ALREADY_SYNCED') {
+    return 'This activity is already recorded.';
+  }
+  return 'Unable to import activity. Please try again later.';
 }
 
 function ActivityImportStatusBadge({
@@ -283,37 +295,20 @@ function UnifiedActivityHistory({
   loading: boolean;
   error: string;
 }) {
-  const [sourceFilter, setSourceFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const filtered = activities.filter((activity) => {
-    const sourceMatches =
-      sourceFilter === 'ALL' || activity.source_system === sourceFilter;
     const statusMatches =
       statusFilter === 'ALL' || activity.status.toUpperCase() === statusFilter;
-    return sourceMatches && statusMatches;
+    return statusMatches;
   });
   return (
     <Panel title="ADVENTURE LOG" icon="adventure.png">
       <p className="form-hint">
-        Unified activity history from Live Run, Strava, imports, and legacy records.
+        Unified activity history from Live Run, Strava, imports, and legacy
+        records.
       </p>
       <div className="activity-history-filters">
-        <label htmlFor="activity-history-source">
-          SOURCE
-          <select
-            id="activity-history-source"
-            value={sourceFilter}
-            onChange={(event) => setSourceFilter(event.target.value)}
-          >
-            <option value="ALL">ALL SOURCES</option>
-            <option value="gps">LIVE RUN</option>
-            <option value="offline">LIVE RUN OFFLINE</option>
-            <option value="strava_sync">STRAVA SYNC</option>
-            <option value="strava_import">STRAVA LINK IMPORT</option>
-            <option value="manual">ADMIN MANUAL</option>
-            <option value="legacy">LEGACY</option>
-          </select>
-        </label>
+        <span className="activity-history-source-label">All Sources</span>
         <label htmlFor="activity-history-status">
           STATUS
           <select
@@ -322,13 +317,15 @@ function UnifiedActivityHistory({
             onChange={(event) => setStatusFilter(event.target.value)}
           >
             <option value="ALL">ALL STATUSES</option>
-            {[...new Set(activities.map((activity) => activity.status.toUpperCase()))].map(
-              (status) => (
-                <option key={status} value={status}>
-                  {status}
-                </option>
+            {[
+              ...new Set(
+                activities.map((activity) => activity.status.toUpperCase()),
               ),
-            )}
+            ].map((status) => (
+              <option key={status} value={status}>
+                {status}
+              </option>
+            ))}
           </select>
         </label>
       </div>
@@ -344,7 +341,11 @@ function UnifiedActivityHistory({
       ) : (
         <div className="activity-history-list" role="list">
           {filtered.map((activity) => (
-            <article className="activity-history-entry" key={activity.id} role="listitem">
+            <article
+              className="activity-history-entry"
+              key={activity.id}
+              role="listitem"
+            >
               <div className="activity-history-heading">
                 <strong>{activityTypeLabel(activity)}</strong>
                 <span>{activitySourceLabel(activity.source_system)}</span>
@@ -367,7 +368,9 @@ function UnifiedActivityHistory({
                 </div>
                 <div>
                   <dt>PACE</dt>
-                  <dd>{formatActivityPace(activity.avg_pace_seconds_per_km)}</dd>
+                  <dd>
+                    {formatActivityPace(activity.avg_pace_seconds_per_km)}
+                  </dd>
                 </div>
               </dl>
             </article>
@@ -450,9 +453,7 @@ function AttendanceCard() {
           active
           onDetected={(value) => void submitAttendance(value)}
           onClose={() => setScannerOpen(false)}
-          onError={(message) =>
-            setFeedback({ kind: 'error', message })
-          }
+          onError={(message) => setFeedback({ kind: 'error', message })}
         />
       ) : (
         <PixelButton
@@ -759,7 +760,9 @@ function QrScanner({
           X
         </button>
       </div>
-      <p className="qr-guide">Align the event QR inside the frame. Camera stays on this screen only.</p>
+      <p className="qr-guide">
+        Align the event QR inside the frame. Camera stays on this screen only.
+      </p>
       {!scanning && <Status kind="loading">Starting camera...</Status>}
       <video
         ref={videoRef}
@@ -835,7 +838,8 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
     setActivityImportResult(null);
     try {
       if (!activityImportUrl.trim()) {
-        setActivityImportMessage('Paste a Strava activity link first.');
+        setActivityImportResult('FAILED');
+        setActivityImportMessage('Please enter a valid Strava activity link.');
         return;
       }
       const result = await api.activityImportSubmit(activityImportUrl.trim());
@@ -843,9 +847,13 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
       setActivityImportUrl('');
       const history = await api.activityImportHistory();
       setActivityImportHistory(history.data.items);
-    } catch {
+    } catch (reason) {
       setActivityImportResult('FAILED');
-      setActivityImportMessage('');
+      setActivityImportMessage(
+        reason instanceof ApiError && reason.status === 422
+          ? 'Please enter a valid Strava activity link.'
+          : 'Unable to import activity. Please try again later.',
+      );
     } finally {
       setActivityImportSubmitting(false);
     }
@@ -947,6 +955,9 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
               {activityImportResult && (
                 <p role="status">
                   <ActivityImportStatusBadge status={activityImportResult} />
+                  <span className="activity-import-user-message">
+                    {activityImportUserMessage(activityImportResult)}
+                  </span>
                 </p>
               )}
               {showActivityImport && activityImportMessage && (
@@ -973,13 +984,12 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
                       )}
                     />
                   </div>
-                  {activityImportUiStatus(activityImportHistory[0].status) ===
-                    'FAILED' && (
-                    <p className="activity-import-failure">
-                      Reason:{' '}
-                      {activityImportFailureReason(activityImportHistory[0])}
-                    </p>
-                  )}
+                  <p className="activity-import-user-message">
+                    {activityImportUserMessage(
+                      activityImportHistory[0].status,
+                      activityImportHistory[0].user_message,
+                    )}
+                  </p>
                 </div>
               )}
             </Panel>
