@@ -596,7 +596,7 @@ def _quest_progress(session: Session, participant: Participant, quest: Quest) ->
     activities = [
         item
         for item in _participant_activities(session, participant.id)
-        if in_quest_period(item.ended_at or item.started_at, quest)
+        if in_quest_period(item.started_at, quest)
     ]
     records = _attendance_records(session, participant.id)
     event_map = {
@@ -623,7 +623,7 @@ def _quest_progress(session: Session, participant: Participant, quest: Quest) ->
         progress = Decimal(sum(item.distance_km >= minimum_distance for item in activities))
     elif kind == "RUN_DAYS":
         progress = Decimal(
-            len({local_date(item.ended_at or item.started_at) for item in activities})
+            len({local_date(item.started_at) for item in activities})
         )
     elif kind == "SINGLE_RUN":
         progress = max((item.distance_km for item in activities), default=Decimal("0"))
@@ -635,7 +635,7 @@ def _quest_progress(session: Session, participant: Participant, quest: Quest) ->
             sum(activity_xp(item.distance_km, "COMPLETED", xp_per_km) for item in activities)
         )
     elif kind == "STREAK":
-        dates = sorted({local_date(item.ended_at or item.started_at) for item in activities})
+        dates = sorted({local_date(item.started_at) for item in activities})
         longest = current = 0
         previous = None
         for day in dates:

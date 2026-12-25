@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 from app.admin_services import seed_admin_catalog
@@ -29,6 +30,7 @@ from app.models import (
     XPLedger,
 )
 from app.security import hash_pin, hash_qr_token
+from app.services import _quest_progress, in_quest_period
 from fastapi.testclient import TestClient
 
 pytestmark = pytest.mark.integration
@@ -1338,3 +1340,155 @@ def test_admin_activity_sources_and_import_retry_use_existing_tables(client, eng
     retried = owner.post(f"/api/v1/admin/activity-imports/{submission_id}/retry")
     assert retried.status_code == 200, retried.text
     assert retried.json()["data"]["status"] == "QUEUED"
+
+
+def test_quest_progress_uses_started_at_for_boundaries_days_streak_and_sources(engine):
+    jakarta = ZoneInfo("Asia/Jakarta")
+    suffix = uuid4().hex
+    period_start = datetime(2026, 12, 10, 0, 0, tzinfo=jakarta)
+    period_end = datetime(2026, 12, 10, 23, 59, 59, tzinfo=jakarta)
+
+    with session_factory(engine)() as session:
+        def participant(label: str) -> Participant:
+            value = Participant(
+                nik=f"QUEST-DATE-{suffix}-{label}",
+                nickname="DATE TEST",
+                status="active",
+            )
+            session.add(value)
+            session.flush()
+            return value
+
+        def quest(label: str, quest_type: str, starts_at: datetime, ends_at: datetime) -> Quest:
+            value = Quest(
+                legacy_id=f"QUEST-DATE-{suffix}-{label}",
+                name=label,
+                quest_type=quest_type,
+                target_value=Decimal("1.000"),
+                unit="day" if quest_type in {"RUN_DAYS", "STREAK"} else "km",
+                reward_xp=0,
+                period_type="daily",
+                starts_at=starts_at,
+                ends_at=ends_at,
+                active=True,
+                archived=False,
+            )
+            session.add(value)
+            session.flush()
+            return value
+
+        def activity(
+            owner: Participant,
+            label: str,
+            source: str,
+            started_at: datetime,
+            ended_at: datetime,
+            distance_km: str = "1.000",
+        ) -> None:
+            session.add(
+                Activity(
+                    participant_id=owner.id,
+                    source_system=source,
+                    source_activity_id=f"QUEST-DATE-ACT-{suffix}-{label}",
+                    idempotency_key=f"QUEST-DATE-IDEM-{suffix}-{label}",
+                    started_at=started_at,
+                    ended_at=ended_at,
+                    duration_seconds=1800,
+                    distance_km=Decimal(distance_km),
+                    status="accepted",
+                )
+            )
+
+        boundary_owner = participant("BOUNDARIES")
+        boundary_quest = quest("BOUNDARIES", "DISTANCE", period_start, period_end)
+        activity(
+            boundary_owner,
+            "before",
+            "gps",
+            datetime(2026, 12, 9, 23, 30, tzinfo=jakarta),
+            datetime(2026, 12, 10, 0, 30, tzinfo=jakarta),
+            "4.000",
+        )
+        activity(
+            boundary_owner,
+            "inside",
+            "gps",
+            datetime(2026, 12, 10, 12, 0, tzinfo=jakarta),
+            datetime(2026, 12, 10, 12, 30, tzinfo=jakarta),
+        )
+        activity(
+            boundary_owner,
+            "crossing",
+            "gps",
+            datetime(2026, 12, 10, 23, 30, tzinfo=jakarta),
+            datetime(2026, 12, 11, 0, 30, tzinfo=jakarta),
+            "2.000",
+        )
+        activity(
+            boundary_owner,
+            "after",
+            "gps",
+            datetime(2026, 12, 11, 0, 10, tzinfo=jakarta),
+            datetime(2026, 12, 11, 0, 40, tzinfo=jakarta),
+            "8.000",
+        )
+
+        days_owner = participant("DAYS")
+        days_quest = quest(
+            "DAYS", "RUN_DAYS", period_start, datetime(2026, 12, 12, 23, 59, 59, tzinfo=jakarta)
+        )
+        activity(
+            days_owner,
+            "days-a",
+            "strava_sync",
+            datetime(2026, 12, 10, 0, 30, tzinfo=jakarta),
+            datetime(2026, 12, 10, 0, 45, tzinfo=jakarta),
+        )
+        activity(
+            days_owner,
+            "days-b",
+            "strava_sync",
+            datetime(2026, 12, 10, 23, 30, tzinfo=jakarta),
+            datetime(2026, 12, 12, 0, 30, tzinfo=jakarta),
+        )
+
+        streak_owner = participant("STREAK")
+        streak_quest = quest(
+            "STREAK", "STREAK", period_start, datetime(2026, 12, 13, 23, 59, 59, tzinfo=jakarta)
+        )
+        activity(
+            streak_owner,
+            "streak-a",
+            "strava_import",
+            datetime(2026, 12, 10, 0, 30, tzinfo=jakarta),
+            datetime(2026, 12, 10, 0, 45, tzinfo=jakarta),
+        )
+        activity(
+            streak_owner,
+            "streak-b",
+            "strava_import",
+            datetime(2026, 12, 11, 23, 30, tzinfo=jakarta),
+            datetime(2026, 12, 13, 0, 30, tzinfo=jakarta),
+        )
+
+        source_owner = participant("SOURCES")
+        source_quest = quest("SOURCES", "DISTANCE", period_start, period_end)
+        for source in ("gps", "strava_sync", "strava_import"):
+            activity(
+                source_owner,
+                f"source-{source}",
+                source,
+                datetime(2026, 12, 10, 23, 30, tzinfo=jakarta),
+                datetime(2026, 12, 11, 0, 30, tzinfo=jakarta),
+            )
+
+        session.flush()
+
+        assert _quest_progress(session, boundary_owner, boundary_quest)["progress"] == 3.0
+        assert _quest_progress(session, days_owner, days_quest)["progress"] == 1.0
+        assert _quest_progress(session, streak_owner, streak_quest)["progress"] == 2.0
+        assert _quest_progress(session, source_owner, source_quest)["progress"] == 3.0
+        assert in_quest_period(datetime(2026, 12, 9, 17, 0, tzinfo=UTC), boundary_quest)
+        assert in_quest_period(datetime(2026, 12, 10, 16, 59, 59, tzinfo=UTC), boundary_quest)
+        assert not in_quest_period(datetime(2026, 12, 9, 16, 59, 59, tzinfo=UTC), boundary_quest)
+        assert not in_quest_period(datetime(2026, 12, 10, 17, 0, tzinfo=UTC), boundary_quest)
