@@ -525,6 +525,7 @@ def activity_import_history(
     participant: Participant = Depends(participant_dependency),
     session: Session = Depends(get_db_session),
 ):
+    require_run_feature(session, "ACTIVITY_IMPORT_ENABLED")
     rows = session.scalars(
         select(ActivityImportSubmission)
         .where(ActivityImportSubmission.participant_id == participant.id)
