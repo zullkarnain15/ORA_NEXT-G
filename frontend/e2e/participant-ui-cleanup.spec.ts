@@ -61,8 +61,24 @@ function envelope(data: unknown) {
   return { data, meta: { request_id: 'participant-ui-cleanup' } };
 }
 
+type MockImportSubmission = {
+  id: string;
+  activity_id: string;
+  source_url: string;
+  status: string;
+  rejection_reason: string | null;
+  failure_reason: string | null;
+  created_at: string;
+  activity: { activity_title: string };
+};
+
 async function installParticipantApi(page: Page) {
-  const state = {
+  const state: {
+    flags: typeof allFlags;
+    attendanceStatus: string;
+    attendanceCalls: number;
+    importHistory: MockImportSubmission[];
+  } = {
     flags: { ...allFlags },
     attendanceStatus: 'SUCCESS',
     attendanceCalls: 0,
