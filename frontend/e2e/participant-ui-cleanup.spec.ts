@@ -557,3 +557,51 @@ test('Attendance and Run history shortcut follow feature flags', async ({
     page.getByRole('heading', { name: 'EVENT CHECK-IN' }),
   ).toHaveCount(0);
 });
+
+test('RUN scenic cards preserve a compact portrait layout', async ({
+  page,
+}, testInfo) => {
+  await installParticipantApi(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/run');
+
+  await expect(
+    page.getByRole('heading', { name: 'RUN ADVENTURE' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'STRAVA ACTIVITY IMPORT' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'LATEST SUBMISSION' }),
+  ).toBeVisible();
+  await page
+    .getByLabel('STRAVA ACTIVITY LINK')
+    .fill('https://strava.app.link/visual-check');
+  await page.getByRole('button', { name: 'SUBMIT ACTIVITY' }).click();
+  await expect(
+    page.getByText('Awaiting Verification', { exact: true }),
+  ).toBeVisible();
+
+  const backgroundUrls = await page
+    .locator('.run-page-header, .run-feature-panel')
+    .evaluateAll((nodes) =>
+      nodes.map((node) =>
+        [
+          window.getComputedStyle(node).backgroundImage,
+          window.getComputedStyle(node, '::before').backgroundImage,
+        ].join(' '),
+      ),
+    );
+  expect(backgroundUrls.join(' ')).toContain('run-header.png');
+  expect(backgroundUrls.join(' ')).toContain('run-import.png');
+  expect(backgroundUrls.join(' ')).toContain('run-finish.png');
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBeTruthy();
+  await page.screenshot({
+    path: testInfo.outputPath('run-visual-390.png'),
+    fullPage: true,
+  });
+});

@@ -144,3 +144,15 @@ Home participant cards use the mint `--orathia-card-border` token with stepped p
 ## Visual Sprint 02 — Quest Scenic Mission Cards
 
 The participant Quest Board uses `frontend/src/assets/orathia/quests/quest-header.png` for its banner and the individual `quest-*.png` panoramas for reusable mission cards. Map the structured `quest_type` exactly (`DISTANCE`, `RUN_COUNT`, `DURATION`, `RUN_DAYS`, `STREAK`, `XP`, `GUILD_DISTANCE`); unknown types fall back to the Orathia surface. Keep the panorama in the upper card area with a surface fade, then show live title, period, progress/target, percentage, status, reward XP and the existing claim action. Preserve the four All/Daily/Weekly/Monthly filters and all claim eligibility/feedback logic. No mockup screenshots, sticker images, white halos, stacked borders, backend changes or Phaser instances on Quest.
+
+## Visual Sprint 03 — RUN Adventure Scenic Import Cards
+
+The participant RUN page uses the real environment assets below as CSS background layers. The header keeps a dark text-safe left zone; Activity Import and Latest Submission use compact scenic strips that fade into opaque Orathia surfaces. Do not render these files as foreground images or use the approved reference screenshot as a UI background.
+
+| Surface | Asset |
+|---|---|
+| RUN header | `frontend/src/assets/orathia/environments/run-header.png` |
+| Strava Activity Import | `frontend/src/assets/orathia/environments/run-import.png` |
+| Latest Submission | `frontend/src/assets/orathia/environments/run-finish.png` |
+
+React remains the owner of real participant data, URL validation, submit/loading state, status badge/message, feature flags, View Activity navigation and all existing Strava import behavior. Keep the input and actions on readable opaque surfaces, preserve 44px controls and no horizontal overflow at 360/390/430px portrait widths. Use Orathia `#142E2A`, `#1E4038`, `#2E594A`, `#43C6B4`, `#8DDA78`, `#F6C65B`, `#FF8379` and `#FFF3DB`; pending is gold, success green and failure coral. Preserve Live Run, Activity Import, Attendance, OCR, Activity History, duplicate protection and background worker behavior. No backend, database, queue, auth, XP, quest, reward or Admin Center changes. Avoid stickers, white halos, stacked borders and Phaser on RUN.

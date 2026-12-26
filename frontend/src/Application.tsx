@@ -960,8 +960,8 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
     ? activityImportUiStatus(latestSubmission.status)
     : null;
   return (
-    <>
-      <header>
+    <div className="run-page">
+      <header className="run-page-header">
         <h1>RUN ADVENTURE</h1>
         <p>LIVE RUN AND STRAVA ACTIVITY IMPORT</p>
       </header>
@@ -983,7 +983,11 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
       {featureFlags && (
         <>
           {liveRunActive && (
-            <Panel title="LIVE RUN" icon="run.png">
+            <Panel
+              title="LIVE RUN"
+              icon="run.png"
+              className="run-feature-panel run-live-panel"
+            >
               <div className="live-run-metric">
                 {String(Math.floor(runSeconds / 60)).padStart(2, '0')}:
                 {String(runSeconds % 60).padStart(2, '0')}
@@ -1023,7 +1027,11 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
             </Panel>
           )}
           {featureFlags.ACTIVITY_IMPORT_ENABLED && (
-            <Panel title="STRAVA ACTIVITY IMPORT" icon="adventure.png">
+            <Panel
+              title="STRAVA ACTIVITY IMPORT"
+              icon="adventure.png"
+              className="run-feature-panel run-import-panel"
+            >
               <label htmlFor="strava-activity-link">STRAVA ACTIVITY LINK</label>
               <input
                 id="strava-activity-link"
@@ -1067,7 +1075,11 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
             </Panel>
           )}
           {featureFlags.ACTIVITY_IMPORT_ENABLED && (
-            <Panel title="LATEST SUBMISSION" icon="adventure.png">
+            <Panel
+              title="LATEST SUBMISSION"
+              icon="adventure.png"
+              className="run-feature-panel run-latest-panel"
+            >
               {activityImportHistory.length === 0 ? (
                 <Status kind="empty">NO IMPORT SUBMISSIONS</Status>
               ) : (
@@ -1116,7 +1128,7 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
           {queued} activity waiting for connection.
         </Status>
       )}
-    </>
+    </div>
   );
 }
 

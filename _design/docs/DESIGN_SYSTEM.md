@@ -81,6 +81,20 @@ The Quest Board extends Orathia Emerald with a scenic banner and reusable missio
 
 Use `quests/quest-header.png` as the Quest Board header background with a dark left text zone. Quest cards keep a scenic upper section that fades into the flat surface information area. Progress, percentage, status, reward XP, title, period and claim controls remain live React UI. Preserve All/Daily/Weekly/Monthly filters, claim eligibility, loading/error/empty states and actual units. Unknown types use the plain surface fallback. Keep four filters readable at 360px, wrap long names without clipping, use one stepped border, and avoid stickers, white halos, stacked frames and Phaser on Quest.
 
+## 8. RUN Adventure — Scenic Import and Submission Cards v1.0
+
+The participant RUN page uses the following environment backgrounds from the approved RUN visual pack. These are CSS background layers only; React owns all live headings, form controls, status values, actions and feature-flag behavior.
+
+| Surface | Background asset | Treatment |
+|---|---|---|
+| RUN header | `environments/run-header.png` | compact header panorama with a dark left text-safe gradient |
+| Strava Activity Import | `environments/run-import.png` | compact 80–112px scenic strip fading into the surface |
+| Latest Submission | `environments/run-finish.png` | subdued top/right finish scene fading into the surface |
+
+Use `#142E2A` / `#1E4038` surfaces, `#43C6B4` filled primary actions, `#8DDA78` success, `#F6C65B` pending, `#FF8379` failure and `#FFF3DB` text. Keep the input on an opaque surface below the import strip; never place artwork behind readable form content. Keep a single restrained card border, no stickers, white halos, stacked frames or screenshot backgrounds. Preserve the existing Live Run, Activity Import, Attendance, OCR and Activity History feature flags, real Strava submission/status flow, duplicate protection and View Activity destination. No backend, database, queue, auth, XP, quest, reward or Admin Center changes are part of this visual update.
+
+At 360px, 390px and 430px portrait widths, keep the title, URL field, submit action, latest status/message and View Activity action readable with no horizontal overflow. Use 44px minimum controls and retain the existing status text and terminal-state behavior.
+
 Reference sources: reference/home-approved.png, ui-kit-approved.png, decor-master.png, icon-master.png, character-source/. The UI mockup is never to be displayed as a flat screenshot. Preserve its composition and use live data. The UI kit includes incidental mock branding/tab labels; those are not adopted.
 
 ## 5. Phaser and future extensions

@@ -2344,3 +2344,220 @@
     padding-inline: 2px;
   }
 }
+
+/* RUN Adventure — Scenic visual pack v1.0. Keep all live controls above the
+   artwork; the environment images are compact CSS background strips only. */
+.run-page {
+  --run-background: #142e2a;
+  --run-surface: #1e4038;
+  --run-raised: #2e594a;
+  --run-accent: #43c6b4;
+  --run-progress: #8dda78;
+  --run-achievement: #f6c65b;
+  --run-text: #fff3db;
+  --run-danger: #ff8379;
+  color: var(--run-text);
+}
+.run-page-header {
+  position: relative;
+  display: flex;
+  min-height: 174px;
+  flex-direction: column;
+  justify-content: center;
+  isolation: isolate;
+  overflow: hidden;
+  margin: -20px -16px 20px;
+  padding: 24px 18px;
+  border-bottom: 1px solid var(--orathia-card-border);
+  background-image:
+    linear-gradient(90deg, rgb(9 21 15 / 0.96) 0%, rgb(9 21 15 / 0.84) 38%, rgb(9 21 15 / 0.18) 78%, rgb(9 21 15 / 0.08) 100%),
+    url('../assets/orathia/environments/run-header.png');
+  background-position: center, center right;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+.run-page-header h1 {
+  position: relative;
+  z-index: 1;
+  max-width: 54%;
+  margin: 0;
+  color: var(--run-achievement);
+  font-size: clamp(24px, 8vw, 44px);
+  line-height: 1.18;
+  text-shadow: 2px 2px 0 rgb(9 21 15 / 0.7);
+}
+.run-page-header p {
+  position: relative;
+  z-index: 1;
+  max-width: 55%;
+  margin: 10px 0 0;
+  color: var(--run-text);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+.run-page .run-feature-panel {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin: 0 0 18px;
+  border: 1px solid var(--orathia-card-border);
+  border-radius: 4px;
+  background: linear-gradient(180deg, rgb(30 64 56 / 0.98), rgb(20 46 42 / 0.99));
+  color: var(--run-text);
+}
+.run-page .run-feature-panel::before,
+.run-page .run-feature-panel::after {
+  position: absolute;
+  z-index: -1;
+  inset-inline: 0;
+  pointer-events: none;
+  content: '';
+}
+.run-page .run-feature-panel::before {
+  top: 0;
+  height: 112px;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+.run-page .run-feature-panel::after {
+  top: 0;
+  height: 128px;
+  background: linear-gradient(
+    180deg,
+    rgb(20 46 42 / 0.08) 0%,
+    rgb(20 46 42 / 0.24) 38%,
+    rgb(30 64 56 / 0.98) 100%
+  );
+}
+.run-page .run-feature-panel h2,
+.run-page .run-feature-panel > * {
+  position: relative;
+  z-index: 1;
+}
+.run-page .run-feature-panel h2 {
+  margin-bottom: 14px;
+  color: var(--run-achievement);
+  font-size: clamp(15px, 4.4vw, 22px);
+  line-height: 1.35;
+}
+.run-page .run-live-panel {
+  background: linear-gradient(180deg, rgb(46 89 74 / 0.9), rgb(20 46 42 / 0.99));
+}
+.run-page .run-import-panel {
+  padding-top: 126px;
+}
+.run-page .run-import-panel::before {
+  background-image: url('../assets/orathia/environments/run-import.png');
+}
+.run-page .run-latest-panel {
+  padding-top: 146px;
+}
+.run-page .run-latest-panel::before {
+  height: 144px;
+  background-position: center right;
+  background-image: url('../assets/orathia/environments/run-finish.png');
+}
+.run-page .run-latest-panel::after {
+  height: 162px;
+  background: linear-gradient(
+    180deg,
+    rgb(20 46 42 / 0.08) 0%,
+    rgb(20 46 42 / 0.32) 42%,
+    rgb(30 64 56 / 0.99) 100%
+  );
+}
+.run-page label {
+  color: var(--run-text);
+}
+.run-page input {
+  border: 2px solid var(--run-accent);
+  border-radius: 4px;
+  background: rgb(9 21 15 / 0.72);
+  color: var(--run-text);
+}
+.run-page input::placeholder {
+  color: rgb(255 243 219 / 0.62);
+}
+.run-page .form-hint {
+  color: rgb(255 243 219 / 0.82);
+}
+.run-page .run-import-panel > .pixel-button {
+  width: 100%;
+  border-color: var(--run-accent);
+  background: var(--run-accent);
+  color: var(--orathia-action-ink);
+  font-size: clamp(13px, 3.8vw, 17px);
+}
+.run-page .run-import-panel > .pixel-button:hover:not(:disabled),
+.run-page .run-import-panel > .pixel-button:focus-visible {
+  background: var(--run-progress);
+  border-color: var(--run-progress);
+}
+.run-page .activity-import-latest {
+  margin: 10px 0 16px;
+  padding: 16px 0 14px;
+  border-top: 2px solid rgb(67 198 180 / 0.7);
+  border-bottom: 0;
+}
+.run-page .activity-import-latest-header {
+  align-items: flex-start;
+}
+.run-page .activity-import-latest-header strong {
+  color: var(--run-text);
+  font-size: clamp(17px, 4.6vw, 25px);
+  line-height: 1.3;
+}
+.run-page .activity-import-user-message {
+  display: block;
+  margin-top: 10px;
+  color: rgb(255 243 219 / 0.9);
+}
+.run-page .activity-import-result {
+  letter-spacing: 0.04em;
+}
+.run-page .activity-import-result.processing {
+  color: var(--run-achievement);
+}
+.run-page .activity-import-result.success {
+  color: var(--run-progress);
+}
+.run-page .activity-import-result.failed {
+  color: var(--run-danger);
+}
+.run-page .run-latest-panel > .pixel-button {
+  border-color: var(--run-accent);
+  background: transparent;
+  color: var(--run-accent);
+}
+.run-page .run-latest-panel > .pixel-button:hover,
+.run-page .run-latest-panel > .pixel-button:focus-visible {
+  background: var(--run-accent);
+  color: var(--orathia-action-ink);
+}
+.run-page .status-message {
+  border-color: var(--run-achievement);
+  background: rgb(30 64 56 / 0.9);
+}
+.run-page .status-message[data-kind='error'] {
+  border-color: var(--run-danger);
+}
+@media (max-width: 380px) {
+  .run-page-header {
+    min-height: 158px;
+  }
+  .run-page-header h1,
+  .run-page-header p {
+    max-width: 60%;
+  }
+  .run-page .run-feature-panel {
+    padding-inline: 14px;
+  }
+  .run-page .run-import-panel {
+    padding-top: 118px;
+  }
+  .run-page .run-latest-panel {
+    padding-top: 136px;
+  }
+}
