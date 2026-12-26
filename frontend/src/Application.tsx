@@ -31,11 +31,6 @@ import {
   Stat,
   Status,
 } from './ui/Pixel';
-import decorActivities from './assets/orathia/decor/decor-activities.png';
-import decorDistance from './assets/orathia/decor/decor-distance.png';
-import decorEvent from './assets/orathia/decor/decor-event.png';
-import decorLevel from './assets/orathia/decor/decor-level.png';
-import decorTime from './assets/orathia/decor/decor-time.png';
 import homeCityPromenade from './assets/orathia/environments/home-city-promenade.png';
 import { OrathiaCard, OrathiaCardHeading, OrathiaStat } from './ui/Orathia';
 import { PhaserRunner } from './ui/PhaserRunner';
@@ -464,16 +459,13 @@ function AttendanceCard() {
     <Panel
       title="EVENT ATTENDANCE"
       icon="location.png"
-      className="feature-card attendance-card orathia-attendance-card"
+      className="feature-card attendance-card orathia-attendance-card orathia-background-card"
     >
       <div className="orathia-attendance-content">
-        <div>
-          <p>SCAN EVENT QR - CLAIM YOUR XP</p>
-          <p className="form-hint">
-            Check in at an ORA event to claim your reward.
-          </p>
-        </div>
-        <img src={decorEvent} alt="" aria-hidden="true" />
+        <p>SCAN EVENT QR - CLAIM YOUR XP</p>
+        <p className="form-hint">
+          Check in at an ORA event to claim your reward.
+        </p>
       </div>
       {feedback && (
         <Status kind={feedback.kind === 'error' ? 'error' : 'empty'}>
@@ -545,14 +537,8 @@ function Home({
           <PhaserRunner />
         </div>
       </OrathiaCard>
-      <OrathiaCard className="orathia-level-card">
+      <OrathiaCard className="orathia-level-card orathia-background-card">
         <OrathiaCardHeading>LEVEL PROGRESS</OrathiaCardHeading>
-        <img
-          className="orathia-level-decor"
-          src={decorLevel}
-          alt=""
-          aria-hidden="true"
-        />
         <LevelBadge>
           LEVEL {stats.current_level} · {stats.current_level_name}
         </LevelBadge>
@@ -577,17 +563,17 @@ function Home({
         <OrathiaStat
           label="ACTIVITIES"
           value={String(stats.total_activities)}
-          image={decorActivities}
+          className="orathia-stat--activities"
         />
         <OrathiaStat
           label="DISTANCE"
           value={`${stats.total_distance_km.toFixed(1)} KM`}
-          image={decorDistance}
+          className="orathia-stat--distance"
         />
         <OrathiaStat
           label="TIME"
           value={`${Math.round(stats.total_duration_seconds / 60)} MIN`}
-          image={decorTime}
+          className="orathia-stat--time"
         />
       </div>
       {featureState.flags?.ATTENDANCE_ENABLED === true && <AttendanceCard />}

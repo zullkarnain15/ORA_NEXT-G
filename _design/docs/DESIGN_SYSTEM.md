@@ -26,7 +26,7 @@ Use dark ink on filled bright buttons/badges. Do not rely on color alone for sta
 ## 3. Typography and layout
 - Preserve existing licensed pixel font for short titles and display headings; regular existing sans-serif for body, actions, and numbers. Do not add a new font without checking its license.
 - Portrait first, use safe areas, responsive spacing (suggested 4/8/12/16/24px), minimum 44px touch targets and no horizontal overflow.
-- Card: dark forest surface, restrained stepped pixel corners, readable cream text. One optional decorative illustration positioned behind or alongside data with no overlap.
+- Card: dark forest surface, restrained stepped pixel corners, readable cream text. Card artwork uses full-bleed CSS backgrounds with a surface-colored readability fade; never render decorative sticker/cutout images above card content.
 - Primary action: teal fill with dark text; secondary: teal outline, dark background and cream text; destructive: coral outline + label; disabled: muted but readable.
 - XP: green progress fill with gold accent. Keep XP number outside the fill or high-contrast against either segment.
 - Status: preserve actual state values and wording from existing behavior; green success, gold pending, coral error. Never imply a different backend status.
@@ -50,6 +50,20 @@ Paths relative to frontend/src/assets/. All artwork in the pack is original conc
 | icons/nav-run.png | running shoe |
 | icons/nav-guild.png | shield |
 | icons/nav-you.png | cropped from approved base sprite, no goggles |
+
+### Card background correction v1.1
+
+The five Home card illustrations use the full-bleed background assets below. They are CSS `background-image` layers, not foreground `<img>` elements. Keep all labels, values, buttons, progress and borders as live UI above the artwork.
+
+| Card | Background asset |
+|---|---|
+| Activities | `backgrounds/cards/card-bg-activities.png` |
+| Distance | `backgrounds/cards/card-bg-distance.png` |
+| Time | `backgrounds/cards/card-bg-time.png` |
+| Level Progress | `backgrounds/cards/card-bg-level.png` |
+| Event Attendance | `backgrounds/cards/card-bg-event.png` |
+
+Use `background-position: right center`, no-repeat, and a surface-colored left-to-right fade so the artwork blends into `#1E4038` and the left text safe zone remains readable. Use `cover` for compact stat cards; use a right-aligned `auto 100%` layer for wide level and event cards. Do not add white halos, sticker outlines, stacked borders, or extra decorative layers. Crop or suppress artwork at narrow widths when required to preserve 4.5:1 normal text contrast and keep values/actions fully readable. The previous `decor-*` files remain in the registry for rollback only and must not render on the Home cards.
 
 Reference sources: reference/home-approved.png, ui-kit-approved.png, decor-master.png, icon-master.png, character-source/. The UI mockup is never to be displayed as a flat screenshot. Preserve its composition and use live data. The UI kit includes incidental mock branding/tab labels; those are not adopted.
 

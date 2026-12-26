@@ -30,19 +30,18 @@ export function OrathiaCardHeading({
 export function OrathiaStat({
   label,
   value,
-  image,
+  className = '',
 }: {
   label: string;
   value: string;
-  image: string;
+  className?: string;
 }) {
   return (
-    <div className="orathia-stat">
+    <div className={`orathia-stat ${className}`.trim()}>
       <div>
         <span>{label}</span>
         <strong>{value}</strong>
       </div>
-      <img src={image} alt="" aria-hidden="true" />
     </div>
   );
 }

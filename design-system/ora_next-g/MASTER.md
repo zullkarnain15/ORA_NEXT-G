@@ -133,3 +133,7 @@ Use this participant-facing extension for the Home visual foundation. It is an a
 | `--orathia-danger` | `#FF8379` | error and danger |
 
 Orathia pages use the existing licensed pixel font for short headings and the existing readable sans-serif for body copy and values. Preserve five navigation items in this order: Home, Quest, Run, Guild, You. Use the supplied Trail Runner sheet at 64×64 frames, define Idle/Walk/Run animations, run Idle on Home, pause when hidden, honor reduced motion, destroy Phaser on unmount, and provide a static fallback. Reference screenshots are visual references only and must never become flat dashboard backgrounds.
+
+### Card background correction v1.1
+
+Home Activities, Distance, Time, Level Progress and Event Attendance cards use the new `frontend/src/assets/orathia/backgrounds/cards/card-bg-*.png` artwork as CSS `background-image` layers. Keep text, values, progress, buttons and borders as live UI; do not render the old `decor-*` cutouts as foreground images. Right-align the artwork, use a surface-colored readability fade over it, and remove sticker halos or stacked card outlines. Compact stat cards may use `cover`; wide level/event cards should keep the art right-aligned with `auto 100%`. Crop or reduce the art on narrow screens whenever needed to preserve normal-text contrast and readable values.

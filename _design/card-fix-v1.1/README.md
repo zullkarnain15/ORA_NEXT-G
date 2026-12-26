@@ -1,0 +1,2 @@
+# ORA Card Background Fix v1.1
+Extract into D:\ORA_NEXT-G\_design\card-fix-v1.1. Copy assets into the matching repository asset folder, or adapt paths to existing structure. Read docs/DESIGN_SYSTEM_CARD_BACKGROUND_ADDENDUM.md and merge the revised usage rule into DESIGN_SYSTEM.md. Replace the old five decorative cutouts on Home with the full-bleed background artwork. Run local visual tests; no backend change, main merge, or VPS deployment. Artwork and archive checked; app integration is not performed here.

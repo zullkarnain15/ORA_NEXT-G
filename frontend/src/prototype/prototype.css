@@ -1123,6 +1123,13 @@
   pointer-events: none;
   position: absolute;
 }
+.orathia-background-card {
+  border: 1px solid var(--orathia-raised);
+  box-shadow: none;
+}
+.orathia-background-card::after {
+  display: none;
+}
 .orathia-card > * {
   position: relative;
   z-index: 1;
@@ -1210,15 +1217,22 @@
   width: 100%;
 }
 .orathia-level-card {
-  padding-right: 20%;
-}
-.orathia-level-decor {
-  bottom: -30px;
-  opacity: 0.5;
-  position: absolute;
-  right: 0;
-  width: 180px;
-  z-index: 0 !important;
+  background-color: var(--orathia-surface);
+  background-image: linear-gradient(
+      90deg,
+      var(--orathia-surface) 0%,
+      rgb(var(--orathia-surface-rgb) / 0.98) 34%,
+      rgb(var(--orathia-surface-rgb) / 0.78) 60%,
+      rgb(var(--orathia-surface-rgb) / 0.16) 100%
+    ),
+    url('../assets/orathia/backgrounds/cards/card-bg-level.png');
+  background-position:
+    center,
+    right center;
+  background-repeat: no-repeat, no-repeat;
+  background-size:
+    100% 100%,
+    auto 100%;
 }
 .orathia-level-card .badge {
   background: transparent;
@@ -1260,6 +1274,9 @@
 .orathia-stat {
   background: var(--orathia-surface);
   border: 2px solid var(--orathia-raised);
+  background-position: right center;
+  background-repeat: no-repeat;
+  background-size: cover;
   min-height: 112px;
   overflow: hidden;
   padding: 14px;
@@ -1285,30 +1302,64 @@
   margin-top: 6px;
   overflow-wrap: anywhere;
 }
-.orathia-stat img {
-  bottom: -12px;
-  max-width: 62%;
-  opacity: 0.58;
-  position: absolute;
-  right: -4px;
-  width: 120px;
+.orathia-stat--activities {
+  background-image: linear-gradient(
+      90deg,
+      var(--orathia-surface) 0%,
+      rgb(var(--orathia-surface-rgb) / 0.98) 36%,
+      rgb(var(--orathia-surface-rgb) / 0.72) 65%,
+      rgb(var(--orathia-surface-rgb) / 0.12) 100%
+    ),
+    url('../assets/orathia/backgrounds/cards/card-bg-activities.png');
+}
+.orathia-stat--distance {
+  background-image: linear-gradient(
+      90deg,
+      var(--orathia-surface) 0%,
+      rgb(var(--orathia-surface-rgb) / 0.98) 36%,
+      rgb(var(--orathia-surface-rgb) / 0.72) 65%,
+      rgb(var(--orathia-surface-rgb) / 0.12) 100%
+    ),
+    url('../assets/orathia/backgrounds/cards/card-bg-distance.png');
+}
+.orathia-stat--time {
+  background-image: linear-gradient(
+      90deg,
+      var(--orathia-surface) 0%,
+      rgb(var(--orathia-surface-rgb) / 0.98) 36%,
+      rgb(var(--orathia-surface-rgb) / 0.72) 65%,
+      rgb(var(--orathia-surface-rgb) / 0.12) 100%
+    ),
+    url('../assets/orathia/backgrounds/cards/card-bg-time.png');
 }
 .orathia-attendance-card {
-  background: var(--orathia-surface);
+  background-color: var(--orathia-surface);
+  background-image: linear-gradient(
+      90deg,
+      var(--orathia-surface) 0%,
+      rgb(var(--orathia-surface-rgb) / 0.98) 32%,
+      rgb(var(--orathia-surface-rgb) / 0.78) 58%,
+      rgb(var(--orathia-surface-rgb) / 0.12) 100%
+    ),
+    url('../assets/orathia/backgrounds/cards/card-bg-event.png');
+  background-position:
+    center,
+    right center;
+  background-repeat: no-repeat, no-repeat;
+  background-size:
+    100% 100%,
+    auto 100%;
   border-color: var(--orathia-raised);
 }
 .orathia-attendance-content {
-  align-items: center;
-  display: flex;
-  gap: 12px;
-  justify-content: space-between;
-}
-.orathia-attendance-content > div {
+  max-width: 60%;
   min-width: 0;
 }
-.orathia-attendance-content img {
-  max-width: 38%;
-  width: 150px;
+.orathia-attendance-content p {
+  margin-top: 0;
+}
+.orathia-attendance-content .form-hint {
+  margin-top: 10px;
 }
 .orathia-support-panel {
   background: var(--orathia-surface);
