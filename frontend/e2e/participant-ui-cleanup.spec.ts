@@ -72,38 +72,21 @@ type MockImportSubmission = {
   activity: { activity_title: string };
 };
 
+type TerminalImportStatus = 'APPROVED' | 'FAILED' | 'ALREADY_SYNCED';
+
 async function installParticipantApi(page: Page) {
   const state: {
     flags: typeof allFlags;
     attendanceStatus: string;
     attendanceCalls: number;
     importHistory: MockImportSubmission[];
+    terminalImportStatus: TerminalImportStatus | null;
   } = {
     flags: { ...allFlags },
     attendanceStatus: 'SUCCESS',
     attendanceCalls: 0,
-    importHistory: [
-      {
-        id: 'submission-latest',
-        activity_id: 'queued-latest',
-        source_url: 'https://strava.example/latest',
-        status: 'PENDING_REVIEW',
-        rejection_reason: null,
-        failure_reason: null,
-        created_at: '2026-12-25T08:00:00Z',
-        activity: { activity_title: 'Latest Submission' },
-      },
-      {
-        id: 'submission-old',
-        activity_id: 'delivered-old',
-        source_url: 'https://strava.example/old',
-        status: 'DELIVERED',
-        rejection_reason: null,
-        failure_reason: null,
-        created_at: '2026-12-24T08:00:00Z',
-        activity: { activity_title: 'Old Submission' },
-      },
-    ],
+    importHistory: [],
+    terminalImportStatus: null,
   };
   await page.route('**/api/v1/**', async (route: Route) => {
     const path = new globalThis.URL(route.request().url()).pathname;
@@ -150,7 +133,35 @@ async function installParticipantApi(page: Page) {
         ),
       });
     }
+    if (path.endsWith('/activity-import/submit') && method === 'POST') {
+      state.importHistory = [
+        {
+          id: 'submission-current',
+          activity_id: 'queued-current',
+          source_url: 'https://strava.example/current',
+          status: 'PROCESSING',
+          rejection_reason: null,
+          failure_reason: null,
+          created_at: '2026-12-26T08:00:00Z',
+          activity: { activity_title: 'Current Submission' },
+        },
+      ];
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(
+          envelope({
+            status: 'QUEUED',
+            submission_id: 'submission-current',
+            activity: {},
+          }),
+        ),
+      });
+    }
     if (path.endsWith('/activity-import/history')) {
+      if (state.terminalImportStatus && state.importHistory.length > 0) {
+        state.importHistory[0].status = state.terminalImportStatus;
+      }
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -216,17 +227,29 @@ async function installCameraMock(page: Page) {
   });
 }
 
-test('Run uses the unified Adventure Log shortcut and YOU shows consistent history', async ({
+test('Run keeps activity navigation inside Latest Submission', async ({
   page,
 }, testInfo) => {
-  await installParticipantApi(page);
+  const state = await installParticipantApi(page);
+  state.importHistory = [
+    {
+      id: 'submission-latest',
+      activity_id: 'queued-latest',
+      source_url: 'https://strava.example/latest',
+      status: 'PENDING_REVIEW',
+      rejection_reason: null,
+      failure_reason: null,
+      created_at: '2026-12-25T08:00:00Z',
+      activity: { activity_title: 'Latest Submission' },
+    },
+  ];
   await page.goto('/run');
   await expect(
     page.getByRole('heading', { name: 'RUN ADVENTURE' }),
   ).toBeVisible();
   await expect(
     page.getByRole('heading', { name: 'ADVENTURE LOG' }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await expect(
     page.getByRole('heading', { name: 'ACTIVITY HISTORY' }),
   ).toHaveCount(0);
@@ -236,16 +259,12 @@ test('Run uses the unified Adventure Log shortcut and YOU shows consistent histo
   await expect(
     page.getByText('Latest Submission', { exact: true }),
   ).toBeVisible();
-  await expect(page.getByText('PROCESSING', { exact: true })).toBeVisible();
-  await expect(page.locator('.activity-import-spinner')).toBeVisible();
-  await expect(page.getByText('Old Submission')).toHaveCount(0);
-  await expect(page.getByText('PENDING', { exact: true })).toHaveCount(0);
-  await expect(page.getByText('VIEW ADVENTURE LOG')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'VIEW ACTIVITY' })).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath('run-latest-submission.png'),
     fullPage: true,
   });
-  await page.getByRole('link', { name: 'VIEW ADVENTURE LOG' }).click();
+  await page.getByRole('link', { name: 'VIEW ACTIVITY' }).click();
   await expect(page).toHaveURL(/\/profile#adventure-log$/);
   await expect(
     page.getByRole('heading', { name: 'ADVENTURE LOG' }),
@@ -293,8 +312,20 @@ test('Latest Submission maps success and failure to participant-safe statuses', 
   page,
 }) => {
   const state = await installParticipantApi(page);
+  state.importHistory = [
+    {
+      id: 'submission-latest',
+      activity_id: 'queued-latest',
+      source_url: 'https://strava.example/latest',
+      status: 'PENDING_REVIEW',
+      rejection_reason: null,
+      failure_reason: null,
+      created_at: '2026-12-25T08:00:00Z',
+      activity: { activity_title: 'Latest Submission' },
+    },
+  ];
   await page.goto('/run');
-  await expect(page.getByText('PROCESSING', { exact: true })).toBeVisible();
+  await expect(page.getByText('PROCESSING', { exact: true })).toHaveCount(2);
 
   state.importHistory = [
     {
@@ -318,6 +349,51 @@ test('Latest Submission maps success and failure to participant-safe statuses', 
   await expect(page.getByText('SUCCESS', { exact: true })).toBeVisible();
   await expect(page.getByText('FAILED', { exact: true })).toHaveCount(0);
 });
+
+for (const terminalStatus of [
+  'APPROVED',
+  'FAILED',
+  'ALREADY_SYNCED',
+] as const) {
+  test(`Import loading stops after ${terminalStatus}`, async ({ page }) => {
+    const state = await installParticipantApi(page);
+    await page.goto('/run');
+    await page
+      .getByLabel('STRAVA ACTIVITY LINK')
+      .fill('https://strava.app.link/current');
+    await page.getByRole('button', { name: 'SUBMIT ACTIVITY' }).click();
+    await expect(page.getByText('PROCESSING', { exact: true })).toHaveCount(2);
+    await expect(
+      page.locator('.activity-import-spinner').first(),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'SUBMITTING...' }),
+    ).toBeDisabled();
+
+    state.terminalImportStatus = terminalStatus;
+    await expect(
+      page
+        .getByText(terminalStatus === 'FAILED' ? 'FAILED' : 'SUCCESS', {
+          exact: true,
+        })
+        .first(),
+    ).toBeVisible({ timeout: 7000 });
+    await expect(
+      page.getByText(terminalStatus === 'FAILED' ? 'FAILED' : 'SUCCESS', {
+        exact: true,
+      }),
+    ).toHaveCount(2);
+    await expect(page.locator('.activity-import-spinner')).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: 'SUBMIT ACTIVITY' }),
+    ).toBeEnabled();
+    await page.reload();
+    await expect(page.locator('.activity-import-spinner')).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: 'SUBMIT ACTIVITY' }),
+    ).toBeEnabled();
+  });
+}
 
 test('Attendance opens directly from Home and closes with camera cleanup', async ({
   page,
@@ -415,7 +491,9 @@ test('Attendance and Run history shortcut follow feature flags', async ({
   ).toHaveCount(0);
 
   await page.goto('/run');
-  await expect(page.getByText('OPEN ADVENTURE LOG')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'VIEW ACTIVITY' })).toHaveCount(
+    0,
+  );
   await expect(
     page.getByRole('heading', { name: 'EVENT CHECK-IN' }),
   ).toHaveCount(0);

@@ -221,6 +221,10 @@ function activityStatusLabel(status: string) {
 
 type ActivityImportUiStatus = 'PROCESSING' | 'SUCCESS' | 'FAILED';
 
+type ActivityImportHistoryItem = Awaited<
+  ReturnType<typeof api.activityImportHistory>
+>['data']['items'][number];
+
 function activityImportUiStatus(status: string): ActivityImportUiStatus {
   const normalized = status.trim().toUpperCase();
   if (['APPROVED', 'DELIVERED', 'ALREADY_SYNCED'].includes(normalized)) {
@@ -228,6 +232,12 @@ function activityImportUiStatus(status: string): ActivityImportUiStatus {
   }
   if (['FAILED', 'REJECTED'].includes(normalized)) return 'FAILED';
   return 'PROCESSING';
+}
+
+function activityImportIsProcessing(status: string) {
+  return ['QUEUED', 'PENDING_REVIEW', 'PROCESSING'].includes(
+    status.trim().toUpperCase(),
+  );
 }
 
 function activityImportUserMessage(
@@ -792,12 +802,30 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
     Awaited<ReturnType<typeof api.activityImportHistory>>['data']['items']
   >([]);
   const featureFlags = featureState.flags;
+  const applyActivityImportHistory = useCallback(
+    (items: ActivityImportHistoryItem[]) => {
+      setActivityImportHistory(items);
+      const latest = items[0];
+      if (!latest) {
+        setActivityImportSubmitting(false);
+        setActivityImportResult(null);
+        return;
+      }
+      const processing = activityImportIsProcessing(latest.status);
+      setActivityImportSubmitting(processing);
+      setActivityImportResult((current) => {
+        if (current === null && !processing) return current;
+        return activityImportUiStatus(latest.status);
+      });
+    },
+    [],
+  );
   useEffect(() => {
     if (!featureFlags) return;
     if (featureFlags.ACTIVITY_IMPORT_ENABLED) {
       void api
         .activityImportHistory()
-        .then((result) => setActivityImportHistory(result.data.items))
+        .then((result) => applyActivityImportHistory(result.data.items))
         .catch(() => undefined);
     } else {
       setActivityImportHistory([]);
@@ -805,7 +833,7 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
     void syncQueued()
       .then((result) => setQueued(result.remaining))
       .catch(() => undefined);
-  }, [featureFlags]);
+  }, [applyActivityImportHistory, featureFlags]);
   useEffect(() => {
     if (!featureFlags?.ACTIVITY_IMPORT_ENABLED) return undefined;
     if (
@@ -818,11 +846,11 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
     const timer = window.setInterval(() => {
       void api
         .activityImportHistory()
-        .then((history) => setActivityImportHistory(history.data.items))
+        .then((history) => applyActivityImportHistory(history.data.items))
         .catch(() => undefined);
     }, 5000);
     return () => window.clearInterval(timer);
-  }, [activityImportHistory, featureFlags]);
+  }, [activityImportHistory, applyActivityImportHistory, featureFlags]);
   useEffect(() => {
     if (runState !== 'running') return undefined;
     const timer = window.setInterval(
@@ -844,18 +872,20 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
       }
       const result = await api.activityImportSubmit(activityImportUrl.trim());
       setActivityImportResult(activityImportUiStatus(result.data.status));
+      setActivityImportSubmitting(
+        activityImportIsProcessing(result.data.status),
+      );
       setActivityImportUrl('');
       const history = await api.activityImportHistory();
-      setActivityImportHistory(history.data.items);
+      applyActivityImportHistory(history.data.items);
     } catch (reason) {
       setActivityImportResult('FAILED');
+      setActivityImportSubmitting(false);
       setActivityImportMessage(
         reason instanceof ApiError && reason.status === 422
           ? 'Please enter a valid Strava activity link.'
           : 'Unable to import activity. Please try again later.',
       );
-    } finally {
-      setActivityImportSubmitting(false);
     }
   }
   const liveRunActive =
@@ -863,9 +893,7 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
     runState === 'running' ||
     runState === 'paused';
   const activeCardCount = featureFlags
-    ? Number(liveRunActive) +
-      Number(featureFlags.ACTIVITY_IMPORT_ENABLED) +
-      Number(featureFlags.ACTIVITY_HISTORY_ENABLED)
+    ? Number(liveRunActive) + Number(featureFlags.ACTIVITY_IMPORT_ENABLED)
     : 0;
   return (
     <>
@@ -992,17 +1020,14 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
                   </p>
                 </div>
               )}
-            </Panel>
-          )}
-          {featureFlags.ACTIVITY_HISTORY_ENABLED && (
-            <Panel title="ADVENTURE LOG" icon="adventure.png">
-              <p>View the unified activity history in module YOU.</p>
-              <Link
-                className="pixel-button secondary"
-                to="/profile#adventure-log"
-              >
-                VIEW ADVENTURE LOG
-              </Link>
+              {featureFlags.ACTIVITY_HISTORY_ENABLED && (
+                <Link
+                  className="pixel-button secondary"
+                  to="/profile#adventure-log"
+                >
+                  VIEW ACTIVITY
+                </Link>
+              )}
             </Panel>
           )}
           {activeCardCount === 0 && (

@@ -104,9 +104,9 @@ for (const width of [375, 1366]) {
 
     flags = { ...allDisabled, ACTIVITY_HISTORY_ENABLED: true };
     await page.reload();
-    await expect(
-      page.getByRole('heading', { name: 'ADVENTURE LOG' }),
-    ).toBeVisible();
+    await expect(page.getByRole('link', { name: 'VIEW ACTIVITY' })).toHaveCount(
+      0,
+    );
     await expect(page.getByRole('heading', { name: 'LIVE RUN' })).toHaveCount(
       0,
     );
