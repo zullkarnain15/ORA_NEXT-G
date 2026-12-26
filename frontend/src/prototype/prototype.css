@@ -2369,17 +2369,12 @@
   margin: -20px -16px 20px;
   padding: 24px 18px;
   border-bottom: 1px solid var(--orathia-card-border);
-  background-image:
-    linear-gradient(90deg, rgb(9 21 15 / 0.96) 0%, rgb(9 21 15 / 0.84) 38%, rgb(9 21 15 / 0.18) 78%, rgb(9 21 15 / 0.08) 100%),
-    url('../assets/orathia/environments/run-header.png');
-  background-position: center, center right;
-  background-repeat: no-repeat;
-  background-size: cover;
+  background: linear-gradient(180deg, rgb(20 46 42 / 0.98), rgb(9 21 15 / 0.98));
 }
 .run-page-header h1 {
   position: relative;
   z-index: 1;
-  max-width: 54%;
+  max-width: 100%;
   margin: 0;
   color: var(--run-achievement);
   font-size: clamp(24px, 8vw, 44px);
@@ -2389,7 +2384,7 @@
 .run-page-header p {
   position: relative;
   z-index: 1;
-  max-width: 55%;
+  max-width: 100%;
   margin: 10px 0 0;
   color: var(--run-text);
   font-size: 11px;
@@ -2549,7 +2544,7 @@
   }
   .run-page-header h1,
   .run-page-header p {
-    max-width: 60%;
+    max-width: 100%;
   }
   .run-page .run-feature-panel {
     padding-inline: 14px;
@@ -2620,8 +2615,30 @@
   isolation: isolate;
   overflow: hidden;
   margin: 0 0 18px;
-  border: 1px solid var(--orathia-card-border);
+  border: 2px solid var(--orathia-card-border);
   border-radius: 0;
+  clip-path: polygon(
+    0 10px,
+    4px 10px,
+    4px 4px,
+    10px 4px,
+    10px 0,
+    calc(100% - 10px) 0,
+    calc(100% - 10px) 4px,
+    calc(100% - 4px) 4px,
+    calc(100% - 4px) 10px,
+    100% 10px,
+    100% calc(100% - 10px),
+    calc(100% - 4px) calc(100% - 10px),
+    calc(100% - 4px) calc(100% - 4px),
+    calc(100% - 10px) calc(100% - 4px),
+    calc(100% - 10px) 100%,
+    10px 100%,
+    10px calc(100% - 4px),
+    4px calc(100% - 4px),
+    4px calc(100% - 10px),
+    0 calc(100% - 10px)
+  );
   background: linear-gradient(180deg, rgb(30 64 56 / 0.98), rgb(20 46 42 / 0.99));
 }
 .guild-page .guild-panel h2,

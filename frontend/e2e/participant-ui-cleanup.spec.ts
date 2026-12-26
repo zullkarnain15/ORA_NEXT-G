@@ -582,19 +582,19 @@ test('RUN scenic cards preserve a compact portrait layout', async ({
     page.getByText('Awaiting Verification', { exact: true }),
   ).toBeVisible();
 
-  const backgroundUrls = await page
-    .locator('.run-page-header, .run-feature-panel')
+  const headerBackground = await page
+    .locator('.run-page-header')
+    .evaluate((node) => window.getComputedStyle(node).backgroundImage);
+  expect(headerBackground).not.toContain('run-header.png');
+  const scenicBackgrounds = await page
+    .locator('.run-import-panel, .run-latest-panel')
     .evaluateAll((nodes) =>
       nodes.map((node) =>
-        [
-          window.getComputedStyle(node).backgroundImage,
-          window.getComputedStyle(node, '::before').backgroundImage,
-        ].join(' '),
+        window.getComputedStyle(node, '::before').backgroundImage,
       ),
     );
-  expect(backgroundUrls.join(' ')).toContain('run-header.png');
-  expect(backgroundUrls.join(' ')).toContain('run-import.png');
-  expect(backgroundUrls.join(' ')).toContain('run-finish.png');
+  expect(scenicBackgrounds.join(' ')).toContain('run-import.png');
+  expect(scenicBackgrounds.join(' ')).toContain('run-finish.png');
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,

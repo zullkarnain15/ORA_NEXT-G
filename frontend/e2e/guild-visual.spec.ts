@@ -126,6 +126,12 @@ test('Guild Hall keeps dynamic tabs and scenic portrait layout', async ({
     .locator('.guild-hero-panel')
     .evaluate((node) => window.getComputedStyle(node, '::before').backgroundImage);
   expect(backgroundImage).toContain('guild-hall.png');
+  const heroBorder = await page.locator('.guild-hero-panel').evaluate((node) => {
+    const style = window.getComputedStyle(node);
+    return { borderWidth: style.borderTopWidth, clipPath: style.clipPath };
+  });
+  expect(heroBorder.borderWidth).toBe('2px');
+  expect(heroBorder.clipPath).toContain('polygon');
 
   expect(
     await page.evaluate(

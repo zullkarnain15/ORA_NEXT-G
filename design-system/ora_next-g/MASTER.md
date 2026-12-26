@@ -151,7 +151,7 @@ The participant RUN page uses the real environment assets below as CSS backgroun
 
 | Surface | Asset |
 |---|---|
-| RUN header | `frontend/src/assets/orathia/environments/run-header.png` |
+| RUN header | Plain Orathia gradient (`run-header.png` retained as pack reference only) |
 | Strava Activity Import | `frontend/src/assets/orathia/environments/run-import.png` |
 | Latest Submission | `frontend/src/assets/orathia/environments/run-finish.png` |
 

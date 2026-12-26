@@ -87,7 +87,7 @@ The participant RUN page uses the following environment backgrounds from the app
 
 | Surface | Background asset | Treatment |
 |---|---|---|
-| RUN header | `environments/run-header.png` | compact header panorama with a dark left text-safe gradient |
+| RUN header | Plain Orathia gradient | keep the RUN ADVENTURE title calm; `run-header.png` remains a pack reference and is not rendered behind the title |
 | Strava Activity Import | `environments/run-import.png` | compact 80–112px scenic strip fading into the surface |
 | Latest Submission | `environments/run-finish.png` | subdued top/right finish scene fading into the surface |
 
