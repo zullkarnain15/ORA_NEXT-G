@@ -116,24 +116,26 @@ test('Guild Hall keeps dynamic tabs and scenic portrait layout', async ({
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/guild');
+  await expect(page.getByRole('heading', { name: 'GUILD HALL' })).toBeVisible();
   await expect(
-    page.getByRole('heading', { name: 'GUILD HALL' }),
+    page.getByRole('heading', { name: 'EMERALD GUILD' }),
   ).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'EMERALD GUILD' })).toBeVisible();
   await expect(page.getByText('54.1 KM', { exact: true })).toBeVisible();
 
   const backgroundImage = await page
     .locator('.guild-hero-artwork')
     .evaluate((node) => window.getComputedStyle(node).backgroundImage);
   expect(backgroundImage).toContain('guild-hall.webp');
-  const heroBorder = await page.locator('.guild-hero-panel').evaluate((node) => {
-    const style = window.getComputedStyle(node);
-    return {
-      borderWidth: style.borderTopWidth,
-      clipPath: style.clipPath,
-      hasSharedFrame: node.classList.contains('ora-pixel-frame'),
-    };
-  });
+  const heroBorder = await page
+    .locator('.guild-hero-panel')
+    .evaluate((node) => {
+      const style = window.getComputedStyle(node);
+      return {
+        borderWidth: style.borderTopWidth,
+        clipPath: style.clipPath,
+        hasSharedFrame: node.classList.contains('ora-pixel-frame'),
+      };
+    });
   expect(heroBorder.borderWidth).toBe('0px');
   expect(heroBorder.clipPath).toBe('none');
   expect(heroBorder.hasSharedFrame).toBeTruthy();
@@ -149,10 +151,14 @@ test('Guild Hall keeps dynamic tabs and scenic portrait layout', async ({
   });
 
   await page.getByRole('tab', { name: 'GLOBAL RANKING' }).click();
-  await expect(page.getByRole('table', { name: 'Global ranking' })).toBeVisible();
+  await expect(
+    page.getByRole('table', { name: 'Global ranking' }),
+  ).toBeVisible();
   await expect(page.getByText('Your rank: 1', { exact: true })).toBeVisible();
 
   await page.getByRole('tab', { name: 'GUILD RANKING' }).click();
-  await expect(page.getByRole('table', { name: 'Guild ranking' })).toBeVisible();
+  await expect(
+    page.getByRole('table', { name: 'Guild ranking' }),
+  ).toBeVisible();
   await expect(page.getByText('EMERALD GUILD', { exact: true })).toBeVisible();
 });

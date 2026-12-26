@@ -27,7 +27,9 @@ function response(data: unknown) {
   return { data, meta: { request_id: 'synthetic-athlete-mapping-ui' } };
 }
 
-test('admin can map an unmapped athlete with recovery feedback', async ({ page }) => {
+test('admin can map an unmapped athlete with recovery feedback', async ({
+  page,
+}) => {
   let mapped = false;
   let mappingPostCount = 0;
   let mappingPayload: Record<string, unknown> | null = null;
@@ -134,7 +136,10 @@ test('admin can map an unmapped athlete with recovery feedback', async ({ page }
         processed: mapped ? 0 : 0,
         failed: 0,
       };
-    } else if (path.endsWith('/strava/mappings') && request.method() === 'POST') {
+    } else if (
+      path.endsWith('/strava/mappings') &&
+      request.method() === 'POST'
+    ) {
       mappingPostCount += 1;
       mappingPayload = request.postDataJSON() as Record<string, unknown>;
       await new Promise((resolve) => setTimeout(resolve, 250));
@@ -151,7 +156,12 @@ test('admin can map an unmapped athlete with recovery feedback', async ({ page }
       data = {
         server: 'online',
         session: { state: 'CONNECTED', auth_state: 'active' },
-        sync: { PENDING: 0, SYNCED: mapped ? 1 : 0, UNMAPPED: mapped ? 0 : 1, FAILED: 0 },
+        sync: {
+          PENDING: 0,
+          SYNCED: mapped ? 1 : 0,
+          UNMAPPED: mapped ? 0 : 1,
+          FAILED: 0,
+        },
         scheduler: { enabled: false, interval_minutes: 60, config_version: 1 },
         ora: { connection_status: 'CONNECTED' },
         active_job: null,
@@ -197,9 +207,7 @@ test('admin can map an unmapped athlete with recovery feedback', async ({ page }
 
   await page.goto('/admin/');
   if ((page.viewportSize()?.width ?? 1366) <= 700) {
-    await page
-      .getByRole('button', { name: 'Toggle admin navigation' })
-      .click();
+    await page.getByRole('button', { name: 'Toggle admin navigation' }).click();
   }
   await page.getByRole('button', { name: 'STRAVA INTEGRATION' }).click();
   await page.getByRole('button', { name: 'ATHLETES', exact: true }).click();
@@ -207,7 +215,10 @@ test('admin can map an unmapped athlete with recovery feedback', async ({ page }
 
   await page.getByRole('button', { name: 'MAPPING', exact: true }).click();
   await page.getByLabel('PARTICIPANT NIK OR NICKNAME').fill('SYNTHETIC-001');
-  const saveButton = page.getByRole('button', { name: 'SAVE MAPPING', exact: true });
+  const saveButton = page.getByRole('button', {
+    name: 'SAVE MAPPING',
+    exact: true,
+  });
   await page.getByLabel('PARTICIPANT NIK OR NICKNAME').fill('UNKNOWN-999');
   await saveButton.click();
   await expect(page.getByRole('alert')).toContainText(
@@ -219,8 +230,12 @@ test('admin can map an unmapped athlete with recovery feedback', async ({ page }
     page.getByRole('button', { name: 'SAVING...', exact: true }),
   ).toBeDisabled();
   await expect(page.getByText(/Mapping saved\./)).toBeVisible();
-  await expect(page.getByRole('cell', { name: 'MAPPED', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'CHANGE MAPPING' })).toBeVisible();
+  await expect(
+    page.getByRole('cell', { name: 'MAPPED', exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'CHANGE MAPPING' }),
+  ).toBeVisible();
 
   expect(mappingPostCount).toBe(1);
   expect(mappingPayload).toMatchObject({

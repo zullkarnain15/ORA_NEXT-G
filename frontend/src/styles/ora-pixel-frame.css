@@ -3,7 +3,7 @@
    Decorative pseudo-elements; keep other artwork on nested banner. */
 .ora-pixel-frame {
   --ora-frame-line: #397765;
-  --ora-frame-surface: #1E4038;
+  --ora-frame-surface: #1e4038;
   --ora-frame-glint: #669954;
   --ora-frame-step: 8px;
   --ora-frame-small-step: 4px;
@@ -16,23 +16,28 @@
 }
 .ora-pixel-frame::before,
 .ora-pixel-frame::after {
-  content: "";
+  content: '';
   position: absolute;
   pointer-events: none;
   clip-path: polygon(
-    var(--ora-frame-step) 0, calc(100% - var(--ora-frame-step)) 0,
+    var(--ora-frame-step) 0,
+    calc(100% - var(--ora-frame-step)) 0,
     calc(100% - var(--ora-frame-step)) var(--ora-frame-small-step),
     calc(100% - var(--ora-frame-small-step)) var(--ora-frame-small-step),
     calc(100% - var(--ora-frame-small-step)) var(--ora-frame-step),
-    100% var(--ora-frame-step), 100% calc(100% - var(--ora-frame-step)),
+    100% var(--ora-frame-step),
+    100% calc(100% - var(--ora-frame-step)),
     calc(100% - var(--ora-frame-small-step)) calc(100% - var(--ora-frame-step)),
-    calc(100% - var(--ora-frame-small-step)) calc(100% - var(--ora-frame-small-step)),
+    calc(100% - var(--ora-frame-small-step))
+      calc(100% - var(--ora-frame-small-step)),
     calc(100% - var(--ora-frame-step)) calc(100% - var(--ora-frame-small-step)),
-    calc(100% - var(--ora-frame-step)) 100%, var(--ora-frame-step) 100%,
+    calc(100% - var(--ora-frame-step)) 100%,
+    var(--ora-frame-step) 100%,
     var(--ora-frame-step) calc(100% - var(--ora-frame-small-step)),
     var(--ora-frame-small-step) calc(100% - var(--ora-frame-small-step)),
     var(--ora-frame-small-step) calc(100% - var(--ora-frame-step)),
-    0 calc(100% - var(--ora-frame-step)), 0 var(--ora-frame-step),
+    0 calc(100% - var(--ora-frame-step)),
+    0 var(--ora-frame-step),
     var(--ora-frame-small-step) var(--ora-frame-step),
     var(--ora-frame-small-step) var(--ora-frame-small-step),
     var(--ora-frame-step) var(--ora-frame-small-step)
@@ -48,19 +53,27 @@
   --ora-frame-step: 7px;
   --ora-frame-small-step: 3px;
   background:
-    linear-gradient(var(--ora-frame-glint), var(--ora-frame-glint)) 9px 7px / 5px 3px no-repeat,
-    linear-gradient(var(--ora-frame-glint), var(--ora-frame-glint)) 7px 10px / 3px 5px no-repeat,
-    linear-gradient(var(--ora-frame-glint), var(--ora-frame-glint)) calc(100% - 9px) 7px / 5px 3px no-repeat,
-    linear-gradient(var(--ora-frame-glint), var(--ora-frame-glint)) calc(100% - 7px) 10px / 3px 5px no-repeat,
-    linear-gradient(var(--ora-frame-glint), var(--ora-frame-glint)) 9px calc(100% - 7px) / 5px 3px no-repeat,
-    linear-gradient(var(--ora-frame-glint), var(--ora-frame-glint)) 7px calc(100% - 10px) / 3px 5px no-repeat,
-    linear-gradient(var(--ora-frame-glint), var(--ora-frame-glint)) calc(100% - 9px) calc(100% - 7px) / 5px 3px no-repeat,
-    linear-gradient(var(--ora-frame-glint), var(--ora-frame-glint)) calc(100% - 7px) calc(100% - 10px) / 3px 5px no-repeat,
+    linear-gradient(var(--ora-frame-glint), var(--ora-frame-glint)) 9px 7px /
+      5px 3px no-repeat,
+    linear-gradient(var(--ora-frame-glint), var(--ora-frame-glint)) 7px 10px /
+      3px 5px no-repeat,
+    linear-gradient(var(--ora-frame-glint), var(--ora-frame-glint))
+      calc(100% - 9px) 7px / 5px 3px no-repeat,
+    linear-gradient(var(--ora-frame-glint), var(--ora-frame-glint))
+      calc(100% - 7px) 10px / 3px 5px no-repeat,
+    linear-gradient(var(--ora-frame-glint), var(--ora-frame-glint)) 9px
+      calc(100% - 7px) / 5px 3px no-repeat,
+    linear-gradient(var(--ora-frame-glint), var(--ora-frame-glint)) 7px
+      calc(100% - 10px) / 3px 5px no-repeat,
+    linear-gradient(var(--ora-frame-glint), var(--ora-frame-glint))
+      calc(100% - 9px) calc(100% - 7px) / 5px 3px no-repeat,
+    linear-gradient(var(--ora-frame-glint), var(--ora-frame-glint))
+      calc(100% - 7px) calc(100% - 10px) / 3px 5px no-repeat,
     var(--ora-frame-surface);
   z-index: -1;
 }
 .ora-pixel-frame:focus-within {
-  --ora-frame-line: #43C6B4;
+  --ora-frame-line: #43c6b4;
 }
 
 /* Panel adapter: one shared frame with separate artwork and live-content layers. */
@@ -99,6 +112,12 @@
   z-index: 1;
 }
 @supports not (clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%)) {
-  .ora-pixel-frame { border: 2px solid var(--ora-frame-line); background: var(--ora-frame-surface); }
-  .ora-pixel-frame::before, .ora-pixel-frame::after { display: none; }
+  .ora-pixel-frame {
+    border: 2px solid var(--ora-frame-line);
+    background: var(--ora-frame-surface);
+  }
+  .ora-pixel-frame::before,
+  .ora-pixel-frame::after {
+    display: none;
+  }
 }

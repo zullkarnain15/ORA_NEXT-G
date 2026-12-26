@@ -345,11 +345,19 @@ test('guild history blocks hard delete with specific operator guidance', async (
   const historicalRow = page
     .locator('.admin-row')
     .filter({ hasText: 'FOREST GUILD' });
-  await expect(historicalRow.getByRole('button', { name: 'DELETE BLOCKED' })).toBeDisabled();
   await expect(
-    historicalRow.getByText('Cannot delete: 1 historical membership record retained.'),
+    historicalRow.getByRole('button', { name: 'DELETE BLOCKED' }),
+  ).toBeDisabled();
+  await expect(
+    historicalRow.getByText(
+      'Cannot delete: 1 historical membership record retained.',
+    ),
   ).toBeVisible();
 
-  const emptyRow = page.locator('.admin-row').filter({ hasText: 'EMPTY GUILD' });
-  await expect(emptyRow.getByRole('button', { name: 'DELETE', exact: true })).toBeEnabled();
+  const emptyRow = page
+    .locator('.admin-row')
+    .filter({ hasText: 'EMPTY GUILD' });
+  await expect(
+    emptyRow.getByRole('button', { name: 'DELETE', exact: true }),
+  ).toBeEnabled();
 });

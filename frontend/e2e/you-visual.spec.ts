@@ -94,7 +94,9 @@ test('YOU keeps profile actions, idle runner, frames, and legacy navigation', as
     page.getByRole('heading', { name: 'ADVENTURER PROFILE' }),
   ).toBeVisible();
   await expect(page.getByRole('heading', { name: 'IDENTITY' })).toBeVisible();
-  await expect(page.getByText('Guild: EMERALD GUILD', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('Guild: EMERALD GUILD', { exact: true }),
+  ).toBeVisible();
   await expect(page.locator('.you-profile-runner')).toBeVisible();
   await expect(page.locator('.you-card.ora-pixel-frame')).toHaveCount(3);
 

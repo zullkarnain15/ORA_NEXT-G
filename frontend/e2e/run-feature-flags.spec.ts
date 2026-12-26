@@ -94,10 +94,14 @@ for (const width of [375, 1366]) {
     await page.getByRole('button', { name: 'START ADVENTURE' }).click();
     await expect(page.getByRole('button', { name: 'FINISH' })).toBeVisible();
     flags = { ...allDisabled };
-    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event('visibilitychange')),
+    );
     await expect(page.getByRole('button', { name: 'FINISH' })).toBeVisible();
     await page.getByRole('button', { name: 'FINISH' }).click();
-    await expect(page.getByRole('heading', { name: 'LIVE RUN' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'LIVE RUN' })).toHaveCount(
+      0,
+    );
     await expect(
       page.getByText('Run module features are currently inactive.'),
     ).toBeVisible();

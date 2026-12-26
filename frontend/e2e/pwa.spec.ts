@@ -99,9 +99,13 @@ test('manifest, registration, offline shell, and responsive layout', async ({
     );
   });
   expect(
-    cachedStaticPaths.some((path) => /\/assets\/home-city-promenade-.*\.webp$/.test(path)),
+    cachedStaticPaths.some((path) =>
+      /\/assets\/home-city-promenade-.*\.webp$/.test(path),
+    ),
   ).toBe(true);
-  expect(cachedStaticPaths.some((path) => path.startsWith('/api/'))).toBe(false);
+  expect(cachedStaticPaths.some((path) => path.startsWith('/api/'))).toBe(
+    false,
+  );
   await context.setOffline(true);
   await page.reload();
   await expect(

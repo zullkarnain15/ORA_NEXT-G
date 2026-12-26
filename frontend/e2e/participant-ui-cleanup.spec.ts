@@ -589,9 +589,7 @@ test('RUN scenic cards preserve a compact portrait layout', async ({
   const scenicBackgrounds = await page
     .locator('.run-import-artwork, .run-latest-artwork')
     .evaluateAll((nodes) =>
-      nodes.map((node) =>
-        window.getComputedStyle(node).backgroundImage,
-      ),
+      nodes.map((node) => window.getComputedStyle(node).backgroundImage),
     );
   expect(scenicBackgrounds.join(' ')).toContain('run-import.webp');
   expect(scenicBackgrounds.join(' ')).toContain('run-finish.webp');

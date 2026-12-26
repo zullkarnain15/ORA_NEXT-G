@@ -68,7 +68,9 @@ function App() {
       {update && (
         <div className="pwa-update" role="status">
           A new ORA version is ready.{' '}
-          <PixelButton onClick={() => void applyUpdate()}>UPDATE NOW</PixelButton>
+          <PixelButton onClick={() => void applyUpdate()}>
+            UPDATE NOW
+          </PixelButton>
         </div>
       )}
       {content}

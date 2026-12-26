@@ -248,9 +248,11 @@ async function installApi(
 
 async function login(page: Page) {
   await page.goto('/admin/');
-  await expect(page.locator('.admin-login, .admin-topbar').first()).toBeVisible({
-    timeout: 10000,
-  });
+  await expect(page.locator('.admin-login, .admin-topbar').first()).toBeVisible(
+    {
+      timeout: 10000,
+    },
+  );
   if (await page.getByLabel('USERNAME').isVisible()) {
     await page.getByLabel('USERNAME').fill('owner');
     await page.getByLabel('PASSWORD').fill('test-password');

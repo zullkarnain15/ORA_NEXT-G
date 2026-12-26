@@ -961,7 +961,8 @@
   height: 168px;
   margin: -2px -2px 14px;
   overflow: hidden;
-  background: url('../assets/orathia/environments/profile-stage.webp') center right / cover no-repeat;
+  background: url('../assets/orathia/environments/profile-stage.webp') center
+    right / cover no-repeat;
 }
 .you-page .you-profile-copy {
   display: grid;
@@ -2527,7 +2528,11 @@
   margin: -20px -16px 20px;
   padding: 24px 18px;
   border-bottom: 1px solid var(--orathia-card-border);
-  background: linear-gradient(180deg, rgb(20 46 42 / 0.98), rgb(9 21 15 / 0.98));
+  background: linear-gradient(
+    180deg,
+    rgb(20 46 42 / 0.98),
+    rgb(9 21 15 / 0.98)
+  );
 }
 .run-page-header h1 {
   position: relative;
@@ -2565,7 +2570,11 @@
   --ora-frame-surface: transparent;
 }
 .run-page .run-live-panel .pixel-panel-frame-artwork {
-  background: linear-gradient(180deg, rgb(46 89 74 / 0.9), rgb(20 46 42 / 0.99));
+  background: linear-gradient(
+    180deg,
+    rgb(46 89 74 / 0.9),
+    rgb(20 46 42 / 0.99)
+  );
 }
 .run-page .run-import-panel {
   padding-top: 16px;
@@ -2721,7 +2730,11 @@
   margin: -20px -16px 18px;
   padding: 30px 18px 22px;
   border-bottom: 1px solid var(--orathia-card-border);
-  background: linear-gradient(180deg, rgb(20 46 42 / 0.98), rgb(9 21 15 / 0.98));
+  background: linear-gradient(
+    180deg,
+    rgb(20 46 42 / 0.98),
+    rgb(9 21 15 / 0.98)
+  );
 }
 .guild-page-header h1 {
   margin: 0;
@@ -2783,8 +2796,12 @@
   background-size: cover;
 }
 .guild-page .guild-hero-artwork::after {
-  background:
-    linear-gradient(90deg, rgb(20 46 42 / 0.96) 0%, rgb(20 46 42 / 0.68) 32%, rgb(20 46 42 / 0.12) 72%),
+  background: linear-gradient(
+      90deg,
+      rgb(20 46 42 / 0.96) 0%,
+      rgb(20 46 42 / 0.68) 32%,
+      rgb(20 46 42 / 0.12) 72%
+    ),
     linear-gradient(180deg, rgb(20 46 42 / 0.04) 42%, rgb(30 64 56 / 0.99) 100%);
   content: '';
   inset: 0;
