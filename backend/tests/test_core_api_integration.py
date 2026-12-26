@@ -26,11 +26,12 @@ from app.models import (
     ParticipantCredential,
     ParticipantMembership,
     Quest,
+    RewardTransaction,
     StravaAthleteMapping,
     XPLedger,
 )
 from app.security import hash_pin, hash_qr_token
-from app.services import _quest_progress, in_quest_period
+from app.services import _quest_progress, in_quest_period, period_key
 from fastapi.testclient import TestClient
 
 pytestmark = pytest.mark.integration
@@ -173,6 +174,66 @@ def test_quest_claim_and_attendance_cannot_pay_twice(client, engine):
     assert attendance[0].json()["data"]["base_xp"] == 11
     assert attendance[0].json()["data"]["xp_awarded"] == 11
     assert attendance[1].json()["data"]["status"] == "ALREADY_CHECKED_IN"
+
+
+def test_quest_claim_recovers_existing_reward_without_double_xp(client, engine):
+    login(client)
+    now = datetime.now(UTC)
+    suffix = uuid4().hex
+    with session_factory(engine)() as session:
+        participant = session.query(Participant).filter_by(nik="SYNTHETIC-PARTICIPANT-001").one()
+        quest = Quest(
+            legacy_id=f"API-QUEST-RECOVERY-{suffix}",
+            name="API Synthetic Quest Recovery",
+            quest_type="distance",
+            target_value=Decimal("1.000"),
+            unit="km",
+            reward_xp=19,
+            period_type="daily",
+            starts_at=now - timedelta(hours=1),
+            ends_at=now + timedelta(hours=1),
+            active=True,
+        )
+        activity = Activity(
+            participant_id=participant.id,
+            source_system="synthetic-test",
+            source_activity_id=f"API-QUEST-RECOVERY-ACT-{suffix}",
+            idempotency_key=f"API-QUEST-RECOVERY-IDEM-{suffix}",
+            started_at=now - timedelta(minutes=30),
+            ended_at=now - timedelta(minutes=1),
+            duration_seconds=1800,
+            distance_km=Decimal("2.000"),
+            status="accepted",
+        )
+        session.add_all([quest, activity])
+        session.flush()
+        period = period_key(quest, now)
+        session.add(
+            RewardTransaction(
+                participant_id=participant.id,
+                business_key=f"reward:quest:{quest.id}:{period}",
+                source_entity="quest",
+                source_id=str(quest.id),
+                reward_type="quest",
+                xp_delta=19,
+                occurred_at=now,
+                created_by="synthetic-test",
+            )
+        )
+        session.commit()
+        quest_id = str(quest.id)
+
+    claim = client.post(f"/api/v1/quests/{quest_id}/claim")
+    assert claim.status_code == 200, claim.text
+    assert claim.json()["data"]["status"] == "ALREADY_CLAIMED"
+    assert claim.json()["data"]["xp_awarded"] == 0
+    with session_factory(engine)() as session:
+        assert (
+            session.query(RewardTransaction)
+            .filter(RewardTransaction.source_id == quest_id)
+            .count()
+            == 1
+        )
 
 
 def test_guild_distance_quest_aggregates_active_guild_members(client, engine):

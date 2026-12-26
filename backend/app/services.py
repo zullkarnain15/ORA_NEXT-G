@@ -758,6 +758,50 @@ def claim_quest(session: Session, participant: Participant, quest_id: str) -> di
     if not progress["completed"] or not progress["claimable"]:
         raise DomainError("QUEST_NOT_COMPLETED", "Quest belum selesai.")
     key = period_key(quest)
+    business_key = f"quest:{participant.id}:{quest.id}:{key}"
+    legacy_business_key = f"quest:{quest.id}:{key}"
+
+    def recover_existing_reward(reward: RewardTransaction) -> dict:
+        recovered = QuestClaim(
+            participant_id=participant.id,
+            quest_id=quest.id,
+            period_key=key,
+            reward_xp=reward.xp_delta,
+            status="claimed",
+        )
+        session.add(recovered)
+        try:
+            session.flush()
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            existing_claim = session.scalar(
+                select(QuestClaim).where(
+                    QuestClaim.participant_id == participant.id,
+                    QuestClaim.quest_id == quest.id,
+                    QuestClaim.period_key == key,
+                )
+            )
+            if existing_claim:
+                return {
+                    "status": "ALREADY_CLAIMED",
+                    "claim_id": str(existing_claim.id),
+                    "xp_awarded": 0,
+                }
+            raise
+        return {"status": "ALREADY_CLAIMED", "claim_id": str(recovered.id), "xp_awarded": 0}
+
+    existing_reward = session.scalar(
+        select(RewardTransaction).where(
+            RewardTransaction.participant_id == participant.id,
+            RewardTransaction.business_key.in_(
+                [f"reward:{business_key}", f"reward:{legacy_business_key}"]
+            ),
+        )
+    )
+    if existing_reward:
+        return recover_existing_reward(existing_reward)
+
     claim = QuestClaim(
         participant_id=participant.id,
         quest_id=quest.id,
@@ -773,7 +817,7 @@ def claim_quest(session: Session, participant: Participant, quest_id: str) -> di
         quest.reward_xp,
         "quest",
         str(quest.id),
-        f"quest:{quest.id}:{key}",
+        business_key,
         "quest",
         utc_now(),
     )
@@ -790,6 +834,16 @@ def claim_quest(session: Session, participant: Participant, quest_id: str) -> di
         )
         if existing:
             return {"status": "ALREADY_CLAIMED", "claim_id": str(existing.id), "xp_awarded": 0}
+        existing_reward = session.scalar(
+            select(RewardTransaction).where(
+                RewardTransaction.participant_id == participant.id,
+                RewardTransaction.business_key.in_(
+                    [f"reward:{business_key}", f"reward:{legacy_business_key}"]
+                ),
+            )
+        )
+        if existing_reward:
+            return recover_existing_reward(existing_reward)
         raise
     return {"status": "CLAIMED", "claim_id": str(claim.id), "xp_awarded": quest.reward_xp}
 
