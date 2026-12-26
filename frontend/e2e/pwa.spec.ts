@@ -85,9 +85,7 @@ test('manifest, registration, offline shell, and responsive layout', async ({
     { timeout: 10000 },
   );
   await page.reload();
-  await expect(
-    page.getByRole('heading', { name: 'ADVENTURER CARD' }).first(),
-  ).toBeVisible();
+  await expect(page.locator('.orathia-hero-card').first()).toBeVisible();
   const cachedStaticPaths = await page.evaluate(async () => {
     const cacheName = (await caches.keys()).find((key) =>
       key.startsWith('ora-shell-'),
@@ -108,17 +106,13 @@ test('manifest, registration, offline shell, and responsive layout', async ({
   );
   await context.setOffline(true);
   await page.reload();
-  await expect(
-    page.getByRole('heading', { name: 'ADVENTURER CARD' }).first(),
-  ).toBeVisible();
+  await expect(page.locator('.orathia-hero-card').first()).toBeVisible();
   await expect(
     page.getByText('Offline. Data actions will wait for a connection.'),
   ).toBeVisible();
   await context.setOffline(false);
   await page.reload();
-  await expect(
-    page.getByRole('heading', { name: 'ADVENTURER CARD' }).first(),
-  ).toBeVisible();
+  await expect(page.locator('.orathia-hero-card').first()).toBeVisible();
 });
 
 test('offers an update and removes the previous shell cache', async ({

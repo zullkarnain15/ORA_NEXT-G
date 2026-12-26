@@ -521,11 +521,6 @@ function Home({
     : 100;
   return (
     <div className="orathia-home">
-      <header className="orathia-home-header">
-        <p className="orathia-eyebrow">ADVENTURER CARD</p>
-        <h1>ADVENTURER CARD</h1>
-        <p>YOUR ORA JOURNEY</p>
-      </header>
       <OrathiaCard className="orathia-hero-card">
         <div className="orathia-hero-copy">
           <OrathiaCardHeading eyebrow="WELCOME BACK">
@@ -534,7 +529,6 @@ function Home({
           <p className="orathia-division">
             {participant.division || 'Division pending'}
           </p>
-          <span className="orathia-hero-rule" aria-hidden="true" />
         </div>
         <div className="orathia-promenade" aria-hidden="true">
           <img src={homeCityPromenade} alt="" />
