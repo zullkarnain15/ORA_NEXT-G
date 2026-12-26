@@ -163,6 +163,10 @@ The participant Guild Hall uses `frontend/src/assets/orathia/environments/guild-
 
 Preserve the existing `api.guild()` and `api.leaderboard()` behavior, My Guild / Global Ranking / Guild Ranking tabs, emblem data, real member ordering, current-user ranking highlight, loading/error/no-guild semantics and responsive table behavior. Use the established Orathia tokens only, keep one visible border, 44px tab targets, long-name wrapping, large-value safety and no horizontal overflow at 360px, 390px or desktop widths. No backend, Admin Center, membership, XP, reward, navigation or Phaser changes.
 
+## Shared participant pixel frame
+
+Use `frontend/src/styles/ora-pixel-frame.css` and the `ora-pixel-frame` class for the outer participant card hierarchy. YOU RPG Stats and the Home Adventurer Card, Level Progress, statistic cards and Event Attendance share this frame for identical stepped corners, emerald double-line border, corner glints, surface tone and border weight. Keep artwork and live content in a nested surface layer with no nested pixel frame or duplicate border.
+
 ## Visual Sprint 05 — YOU Profile Pixel Frame and Trail Runner
 
 The participant YOU page keeps its existing identity, nickname save, logout, Adventure Log filters/statuses/rows and real values. Use the brighter `frontend/src/assets/orathia/environments/profile-stage.png` from `ORA-You-Brightness-Fix-v1.1` as one integrated Identity-card scene. Its baked text-safe fade belongs on the left, with live identity copy there and the animated Trail Runner on the right over the stone path. Apply the reusable `frontend/src/styles/ora-pixel-frame.css` stepped frame to the Identity, RPG Stats and Adventure Log outer cards. Do not add an inner border, opacity, brightness filter or full-width dark scrim over this scene. Nested stat tiles and activity rows remain simple dividers.

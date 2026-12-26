@@ -23,6 +23,10 @@ Version 1.0 | Approved design direction, prototype asset delivery | 2026-12-26
 
 Use dark ink on filled bright buttons/badges. Do not rely on color alone for status; include existing text or icon. Contrast check text at 4.5:1 for normal text, 3:1 for large text and essential non-text boundaries; use appropriate contrast overlays for background imagery. CSS variable values are defined in the included prototype tokens file. Avoid scattered hardcoded colors. Home card borders use the `--orathia-card-border` mint token and stepped pixel corners; do not add neon outer outlines or rounded corners to the participant card family.
 
+### Shared participant pixel frame
+
+Use `frontend/src/styles/ora-pixel-frame.css` and the `ora-pixel-frame` class on every outer participant card that belongs to the main card hierarchy. This is the shared frame used by YOU RPG Stats and Home Adventurer Card, Level Progress, statistic cards and Event Attendance. It owns the stepped corners, emerald double-line treatment, small green corner glints, surface tone and border weight. Artwork and live content belong in a nested surface layer without another frame. Do not nest `ora-pixel-frame` elements or add a second border to the same card.
+
 ## 3. Typography and layout
 - Preserve existing licensed pixel font for short titles and display headings; regular existing sans-serif for body, actions, and numbers. Do not add a new font without checking its license.
 - Portrait first, use safe areas, responsive spacing (suggested 4/8/12/16/24px), minimum 44px touch targets and no horizontal overflow.

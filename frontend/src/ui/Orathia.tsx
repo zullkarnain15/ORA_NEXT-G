@@ -8,7 +8,9 @@ export function OrathiaCard({
   className?: string;
 }) {
   return (
-    <section className={`orathia-card ${className}`.trim()}>{children}</section>
+    <section className={`orathia-card ora-pixel-frame ${className}`.trim()}>
+      <div className="orathia-card-content">{children}</div>
+    </section>
   );
 }
 
@@ -37,10 +39,12 @@ export function OrathiaStat({
   className?: string;
 }) {
   return (
-    <div className={`orathia-stat ${className}`.trim()}>
-      <div>
-        <span>{label}</span>
-        <strong>{value}</strong>
+    <div className={`orathia-stat ora-pixel-frame ${className}`.trim()}>
+      <div className="orathia-stat-content">
+        <div>
+          <span>{label}</span>
+          <strong>{value}</strong>
+        </div>
       </div>
     </div>
   );

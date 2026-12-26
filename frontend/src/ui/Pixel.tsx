@@ -65,20 +65,31 @@ export function Panel({
   title,
   icon,
   className = '',
+  frameContent = false,
   children,
 }: {
   title: string;
   icon?: string;
   className?: string;
+  frameContent?: boolean;
   children: ReactNode;
 }) {
-  return (
-    <section className={`pixel-panel ${className}`.trim()}>
+  const content = (
+    <>
       <h2>
         {icon && <Asset name={icon} alt="" size={26} />}
         {title}
       </h2>
       {children}
+    </>
+  );
+  return (
+    <section className={`pixel-panel ${className}`.trim()}>
+      {frameContent ? (
+        <div className="pixel-panel-frame-content">{content}</div>
+      ) : (
+        content
+      )}
     </section>
   );
 }

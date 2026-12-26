@@ -462,7 +462,8 @@ function AttendanceCard() {
     <Panel
       title="EVENT ATTENDANCE"
       icon="location.png"
-      className="feature-card attendance-card orathia-attendance-card orathia-background-card"
+      className="feature-card attendance-card orathia-attendance-card ora-pixel-frame"
+      frameContent
     >
       <div className="orathia-attendance-content">
         <p>SCAN EVENT QR - CLAIM YOUR XP</p>

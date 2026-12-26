@@ -1505,63 +1505,19 @@
   margin-bottom: 6px;
 }
 .orathia-card {
-  background: var(--orathia-surface);
-  border: 2px solid var(--orathia-raised);
-  box-shadow:
-    0 0 0 3px var(--orathia-background),
-    0 0 0 5px var(--orathia-accent);
   min-width: 0;
+  overflow: visible;
+  padding: 0;
+  position: relative;
+}
+.orathia-card-content {
+  background: var(--orathia-surface);
+  min-height: inherit;
   overflow: hidden;
   padding: var(--orathia-space-4);
   position: relative;
 }
-.orathia-card::after {
-  border: 1px solid rgb(255 243 219 / 18%);
-  content: '';
-  inset: 6px;
-  pointer-events: none;
-  position: absolute;
-}
-.orathia-home .orathia-card,
-.orathia-home .orathia-stat,
-.orathia-home .pixel-panel {
-  border: 2px solid var(--orathia-card-border);
-  border-radius: 0;
-  box-shadow: none;
-  clip-path: polygon(
-    0 10px,
-    4px 10px,
-    4px 4px,
-    10px 4px,
-    10px 0,
-    calc(100% - 10px) 0,
-    calc(100% - 10px) 4px,
-    calc(100% - 4px) 4px,
-    calc(100% - 4px) 10px,
-    100% 10px,
-    100% calc(100% - 10px),
-    calc(100% - 4px) calc(100% - 10px),
-    calc(100% - 4px) calc(100% - 4px),
-    calc(100% - 10px) calc(100% - 4px),
-    calc(100% - 10px) 100%,
-    10px 100%,
-    10px calc(100% - 4px),
-    4px calc(100% - 4px),
-    4px calc(100% - 10px),
-    0 calc(100% - 10px)
-  );
-}
-.orathia-home .orathia-card::after {
-  display: none;
-}
-.orathia-background-card {
-  border: 1px solid var(--orathia-raised);
-  box-shadow: none;
-}
-.orathia-background-card::after {
-  display: none;
-}
-.orathia-card > * {
+.orathia-card-content > * {
   position: relative;
   z-index: 1;
 }
@@ -1574,6 +1530,8 @@
 }
 .orathia-hero-card {
   min-height: 270px;
+}
+.orathia-hero-card .orathia-card-content {
   padding: 20px;
 }
 .orathia-hero-copy {
@@ -1647,7 +1605,7 @@
   image-rendering: pixelated;
   width: 100%;
 }
-.orathia-level-card {
+.orathia-level-card .orathia-card-content {
   background-color: var(--orathia-surface);
   background-image: linear-gradient(
       90deg,
@@ -1703,17 +1661,19 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .orathia-stat {
-  background: var(--orathia-surface);
-  border: 2px solid var(--orathia-raised);
-  background-position: right center;
-  background-repeat: no-repeat;
-  background-size: cover;
   min-height: 112px;
+  overflow: visible;
+  padding: 0;
+  position: relative;
+}
+.orathia-stat-content {
+  background: var(--orathia-surface);
+  min-height: inherit;
   overflow: hidden;
   padding: 14px;
   position: relative;
 }
-.orathia-stat > div {
+.orathia-stat-content > div {
   position: relative;
   z-index: 1;
 }
@@ -1733,7 +1693,7 @@
   margin-top: 6px;
   overflow-wrap: anywhere;
 }
-.orathia-stat--activities {
+.orathia-stat--activities .orathia-stat-content {
   background-image: linear-gradient(
       90deg,
       var(--orathia-surface) 0%,
@@ -1743,7 +1703,7 @@
     ),
     url('../assets/orathia/backgrounds/cards/card-bg-activities.png');
 }
-.orathia-stat--distance {
+.orathia-stat--distance .orathia-stat-content {
   background-image: linear-gradient(
       90deg,
       var(--orathia-surface) 0%,
@@ -1753,7 +1713,7 @@
     ),
     url('../assets/orathia/backgrounds/cards/card-bg-distance.png');
 }
-.orathia-stat--time {
+.orathia-stat--time .orathia-stat-content {
   background-image: linear-gradient(
       90deg,
       var(--orathia-surface) 0%,
@@ -1764,6 +1724,14 @@
     url('../assets/orathia/backgrounds/cards/card-bg-time.png');
 }
 .orathia-attendance-card {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+  padding: 0;
+}
+.orathia-attendance-card .pixel-panel-frame-content {
   background-color: var(--orathia-surface);
   background-image: linear-gradient(
       90deg,
@@ -1780,7 +1748,13 @@
   background-size:
     100% 100%,
     auto 100%;
-  border-color: var(--orathia-raised);
+  overflow: hidden;
+  padding: 18px;
+  position: relative;
+}
+.orathia-attendance-card .pixel-panel-frame-content > * {
+  position: relative;
+  z-index: 1;
 }
 .orathia-attendance-content {
   max-width: 60%;
