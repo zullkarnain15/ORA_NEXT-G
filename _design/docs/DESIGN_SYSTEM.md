@@ -40,6 +40,7 @@ Paths relative to frontend/src/assets/. All artwork in the pack is original conc
 | characters/base/trail-runner.png | 512×192 transparent, 24 cells of 64×64 |
 | characters/base/trail-runner.json | animation metadata |
 | environments/home-city-promenade.png | Home city scene; no baked text or player |
+| environments/profile-stage.png | Compact YOU identity-card scenery with readability fade |
 | decor/decor-activities.png | jogging track |
 | decor/decor-distance.png | bridge |
 | decor/decor-time.png | clock tower |
@@ -50,6 +51,10 @@ Paths relative to frontend/src/assets/. All artwork in the pack is original conc
 | icons/nav-run.png | running shoe |
 | icons/nav-guild.png | shield |
 | icons/nav-you.png | cropped from approved base sprite, no goggles |
+
+### User-approved legacy participant navigation override
+
+The participant bottom navigation must use the existing legacy artwork from `/local-ora-assets/`: `home.png`, `quest.png`, `run.png`, `guild.png`, and `you.png`, in that order with labels HOME, QUEST, RUN, GUILD and YOU. The RUN icon is the running-person sprite, not the newer shoe icon. Do not replace these five images with mockup icons, emoji, Lucide icons or cropped screenshots; this override applies globally to all participant screens.
 
 ### Card background correction v1.1
 
@@ -100,6 +105,12 @@ At 360px, 390px and 430px portrait widths, keep the title, URL field, submit act
 The participant Guild Hall uses `environments/guild-hall.png` as one integrated CSS background for the My Guild hero card. The scenic clubhouse is right-weighted with a dark emerald readability fade; guild name, emblem, Members, Guild XP and Distance remain live React content. Do not render the panorama as a sticker or use the approved reference screenshot as a UI background.
 
 Keep the existing My Guild, Global Ranking and Guild Ranking tabs, real emblem, member rows, rank values, columns, current-user highlight, loading/error/no-guild semantics and API behavior. Use solid Orathia surfaces for ranking cards, teal active tabs, gold display values and cream body text. Preserve one visible border, no white halos or stacked frames, 44px tab targets, readable long names/large values and no horizontal overflow at 360px, 390px or desktop widths. No backend, Admin Center, membership, XP, activity, reward or navigation changes.
+
+## 10. YOU Profile — Pixel Frame and Trail Runner v1.0
+
+The participant YOU page keeps the existing profile, nickname save, logout and Adventure Log behavior. Use `frontend/src/assets/orathia/environments/profile-stage.png` as the compact Identity-card scenery with an emerald readability fade; keep fields, values, inputs and actions as live UI on solid surfaces. Use the reusable `ora-pixel-frame.css` stepped frame for the Identity, RPG Stats and Adventure Log outer cards. Nested stat tiles and activity rows use simple borders/dividers only—no stacked frames.
+
+Mount the existing `PhaserRunner` adapter with the approved `trail-runner` spritesheet and metadata for the Identity card idle character. Preserve lazy loading, idle animation, reduced-motion behavior, visibility pause, destroy-on-unmount and static fallback. Do not add equipment/customization UI or a second renderer per card. Preserve all five legacy participant navigation images defined above. Keep RPG Stats 2x2 on portrait, Adventure Log filters/statuses/rows/order and all real values unchanged. Validate 360px, 390px and desktop with no horizontal overflow and minimum 44px controls.
 
 Reference sources: reference/home-approved.png, ui-kit-approved.png, decor-master.png, icon-master.png, character-source/. The UI mockup is never to be displayed as a flat screenshot. Preserve its composition and use live data. The UI kit includes incidental mock branding/tab labels; those are not adopted.
 

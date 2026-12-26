@@ -1,17 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import navGuild from '../assets/orathia/icons/nav-guild.png';
-import navHome from '../assets/orathia/icons/nav-home.png';
-import navQuest from '../assets/orathia/icons/nav-quest.png';
-import navRun from '../assets/orathia/icons/nav-run.png';
-import navYou from '../assets/orathia/icons/nav-you.png';
 
 export const pages = [
-  ['home', 'HOME', navHome],
-  ['quest', 'QUEST', navQuest],
-  ['run', 'RUN', navRun],
-  ['guild', 'GUILD', navGuild],
-  ['profile', 'YOU', navYou],
+  ['home', 'HOME', '/local-ora-assets/home.png'],
+  ['quest', 'QUEST', '/local-ora-assets/quest.png'],
+  ['run', 'RUN', '/local-ora-assets/run.png'],
+  ['guild', 'GUILD', '/local-ora-assets/guild.png'],
+  ['profile', 'YOU', '/local-ora-assets/you.png'],
 ] as const;
 
 export function Asset({

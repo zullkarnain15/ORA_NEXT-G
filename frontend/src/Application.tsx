@@ -45,6 +45,7 @@ import type {
 } from './types';
 import './prototype/prototype.css';
 import './styles/orathia-tokens.css';
+import './styles/ora-pixel-frame.css';
 
 type Session = { participant: ParticipantData; stats: ParticipantStats };
 type RunFeatureState = {
@@ -309,10 +310,12 @@ function UnifiedActivityHistory({
   activities,
   loading,
   error,
+  className = '',
 }: {
   activities: ActivityData[];
   loading: boolean;
   error: string;
+  className?: string;
 }) {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const filtered = activities.filter((activity) => {
@@ -321,7 +324,7 @@ function UnifiedActivityHistory({
     return statusMatches;
   });
   return (
-    <Panel title="ADVENTURE LOG" icon="adventure.png">
+    <Panel title="ADVENTURE LOG" icon="adventure.png" className={className}>
       <p className="form-hint">
         Unified activity history from Live Run, Strava, imports, and legacy
         records.
@@ -1407,14 +1410,21 @@ function ProfilePage({
     }
   }
   return (
-    <>
-      <header>
+    <div className="you-page">
+      <header className="you-page-header">
         <h1>ADVENTURER PROFILE</h1>
         <p>PARTICIPANT SETTINGS</p>
       </header>
-      <Panel title="IDENTITY" icon="you.png">
+      <Panel
+        title="IDENTITY"
+        icon="you.png"
+        className="ora-pixel-frame you-card you-identity-card"
+      >
         {error && <Status kind="error">{error}</Status>}
         {message && <Status kind="empty">{message}</Status>}
+        <div className="you-profile-stage" aria-hidden="true">
+          <PhaserRunner className="you-profile-runner" label="" />
+        </div>
         <p>NIK: {session.participant.nik}</p>
         <p>Division: {session.participant.division || '—'}</p>
         <p>Guild: {session.participant.guild || '—'}</p>
@@ -1436,8 +1446,12 @@ function ProfilePage({
           LOG OUT
         </PixelButton>
       </Panel>
-      <Panel title="RPG STATS" icon="trophy.png">
-        <div className="stat-grid">
+      <Panel
+        title="RPG STATS"
+        icon="trophy.png"
+        className="ora-pixel-frame you-card you-stats-card"
+      >
+        <div className="stat-grid you-stats-grid">
           <Stat label="LEVEL" value={`${session.stats.current_level}`} />
           <Stat label="TOTAL XP" value={`${session.stats.total_xp} XP`} />
           <Stat
@@ -1455,9 +1469,10 @@ function ProfilePage({
           activities={activities}
           loading={activityLoading}
           error={activityError}
+          className="ora-pixel-frame you-card you-history-card"
         />
       </div>
-    </>
+    </div>
   );
 }
 

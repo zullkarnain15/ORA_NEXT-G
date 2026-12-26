@@ -911,6 +911,145 @@
   }
 }
 
+/* YOU Profile — shared reusable frame with live profile data above it. */
+.you-page {
+  --you-surface: #1e4038;
+  --you-raised: #2e594a;
+  --you-accent: #43c6b4;
+  --you-gold: #f6c65b;
+  --you-text: #fff3db;
+  color: var(--you-text);
+}
+.you-page-header {
+  margin-bottom: 18px;
+}
+.you-page-header h1 {
+  margin: 0;
+  color: var(--you-gold);
+  font-size: clamp(23px, 7.5vw, 40px);
+  line-height: 1.2;
+}
+.you-page-header p {
+  margin: 8px 0 0;
+  color: var(--you-text);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+.you-page .you-card {
+  min-width: 0;
+  margin: 0 0 18px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.you-page .you-card > * {
+  position: relative;
+  z-index: 1;
+}
+.you-page .you-card h2 {
+  margin-bottom: 14px;
+  color: var(--you-gold);
+  font-size: clamp(15px, 4.5vw, 22px);
+  line-height: 1.35;
+}
+.you-page .you-identity-card {
+  min-height: 430px;
+}
+.you-page .you-profile-stage {
+  position: relative;
+  z-index: 1;
+  height: 154px;
+  margin: -2px 0 14px;
+  overflow: hidden;
+  border: 1px solid rgb(67 198 180 / 0.58);
+  background-image:
+    linear-gradient(90deg, rgb(20 46 42 / 0.98) 0%, rgb(20 46 42 / 0.76) 40%, rgb(20 46 42 / 0.1) 100%),
+    linear-gradient(180deg, rgb(20 46 42 / 0.08) 44%, rgb(30 64 56 / 0.94) 100%),
+    url('../assets/orathia/environments/profile-stage.png');
+  background-position: center, center, center right;
+  background-repeat: no-repeat;
+  background-size: 100% 100%, 100% 100%, cover;
+}
+.you-page .you-profile-runner {
+  bottom: -6px;
+  height: 156px;
+  right: 4%;
+  width: 140px;
+}
+.you-page .you-identity-card form {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+.you-page .you-identity-card input {
+  min-height: 48px;
+  border-color: var(--you-gold);
+  background: var(--you-text);
+  color: var(--orathia-action-ink);
+}
+.you-page .you-identity-card form .pixel-button {
+  width: 100%;
+  border-color: var(--you-accent);
+  background: var(--you-accent);
+  color: var(--orathia-action-ink);
+}
+.you-page .you-identity-card > .pixel-button {
+  margin-top: 10px;
+  border-color: var(--you-gold);
+  background: transparent;
+  color: var(--you-text);
+}
+.you-page .you-stats-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 4px;
+}
+.you-page .you-stats-grid .stat {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid rgb(67 198 180 / 0.66);
+  background: rgb(9 21 15 / 0.2);
+}
+.you-page .you-stats-grid .stat span {
+  color: var(--you-text);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.you-page .you-stats-grid .stat strong {
+  display: block;
+  margin-top: 4px;
+  color: var(--you-gold);
+  font-size: clamp(17px, 4.8vw, 25px);
+  overflow-wrap: anywhere;
+}
+.you-page .you-history-card {
+  margin-bottom: 0;
+}
+.you-page .activity-history-entry {
+  border-color: rgb(120 199 150 / 0.64);
+  background: rgb(9 21 15 / 0.18);
+}
+.you-page .activity-history-status {
+  color: var(--orathia-progress);
+}
+@media (max-width: 380px) {
+  .you-page .you-profile-stage {
+    height: 136px;
+  }
+  .you-page .you-profile-runner {
+    bottom: -10px;
+    height: 138px;
+    right: 1%;
+    width: 124px;
+  }
+  .you-page .you-stats-grid .stat {
+    padding: 10px 8px;
+  }
+}
+
 /* Admin activity workflow: compact, aligned, and mobile-safe. */
 .admin-center .admin-toolbar {
   display: flex;
