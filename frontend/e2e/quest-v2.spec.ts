@@ -101,9 +101,20 @@ function envelope(data: unknown) {
 
 async function installQuestApi(page: Page) {
   let quests = baseQuests.map((quest) => ({ ...quest }));
+  let failNextSessionRefresh = false;
   await page.route('**/api/v1/**', async (route: Route) => {
     const url = new globalThis.URL(route.request().url());
     if (url.pathname.endsWith('/auth/me')) {
+      if (failNextSessionRefresh) {
+        failNextSessionRefresh = false;
+        return route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            error: { message: 'An unexpected error occurred.' },
+          }),
+        });
+      }
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -124,6 +135,7 @@ async function installQuestApi(page: Page) {
       url.pathname.endsWith('/quests/quest-claimable/claim') &&
       route.request().method() === 'POST'
     ) {
+      failNextSessionRefresh = true;
       quests = quests.map((quest) =>
         quest.id === 'quest-claimable'
           ? { ...quest, claimed: true, claimable: false, claim_id: 'claim-1' }
@@ -192,6 +204,22 @@ test('Quest filters and claim eligibility remain functional', async ({
   await page.getByRole('button', { name: 'CLAIM REWARD' }).click();
   await expect(page.getByText('CLAIMED: 50 XP')).toBeVisible();
   await expect(page.getByText('Claimed for this period.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'CLAIM REWARD' })).toHaveCount(
+    0,
+  );
+});
+
+test('Quest claim is not marked failed when profile refresh fails afterward', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await installQuestApi(page);
+  await page.goto('/quest');
+
+  await page.getByRole('button', { name: 'CLAIM REWARD' }).click();
+  await expect(page.getByText('CLAIMED: 50 XP')).toBeVisible();
+  await expect(page.getByText('Claimed for this period.')).toBeVisible();
+  await expect(page.getByText('An unexpected error occurred.')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'CLAIM REWARD' })).toHaveCount(
     0,
   );

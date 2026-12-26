@@ -1,4 +1,4 @@
-import { expect, test, type Route } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 
 const session = {
   participant: {
@@ -24,9 +24,7 @@ function envelope(data: unknown) {
   return { data, meta: { request_id: 'guild-visual' } };
 }
 
-test('Guild Hall keeps dynamic tabs and scenic portrait layout', async ({
-  page,
-}, testInfo) => {
+async function installGuildApi(page: Page) {
   await page.route('**/api/v1/**', async (route: Route) => {
     const path = new globalThis.URL(route.request().url()).pathname;
     if (path.endsWith('/auth/me')) {
@@ -76,6 +74,15 @@ test('Guild Hall keeps dynamic tabs and scenic portrait layout', async ({
                 total_xp: 540,
                 total_distance_km: 54.1,
               },
+              {
+                rank: 2,
+                id: 'long-guild-name',
+                emblem: 'guild.png',
+                name: 'THE EVERGREEN TRAILKEEPERS COMMUNITY',
+                member_count: 18,
+                total_xp: 4200,
+                total_distance_km: 321.7,
+              },
             ],
           }),
         ),
@@ -101,6 +108,17 @@ test('Guild Hall keeps dynamic tabs and scenic portrait layout', async ({
                 total_activities: 9,
                 current_level: 2,
               },
+              {
+                rank: 2,
+                nickname: 'LONG NAME RUNNER',
+                nik: 'GUILD-002',
+                guild: 'THE EVERGREEN TRAILKEEPERS COMMUNITY',
+                guild_emblem: 'guild.png',
+                total_xp: 420,
+                total_distance_km: 42.7,
+                total_activities: 7,
+                current_level: 2,
+              },
             ],
             current_user_rank: 1,
           }),
@@ -113,6 +131,12 @@ test('Guild Hall keeps dynamic tabs and scenic portrait layout', async ({
       body: JSON.stringify(envelope({})),
     });
   });
+}
+
+test('Guild Hall keeps dynamic tabs and scenic portrait layout', async ({
+  page,
+}, testInfo) => {
+  await installGuildApi(page);
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/guild');
@@ -161,4 +185,54 @@ test('Guild Hall keeps dynamic tabs and scenic portrait layout', async ({
     page.getByRole('table', { name: 'Guild ranking' }),
   ).toBeVisible();
   await expect(page.getByText('EMERALD GUILD', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('THE EVERGREEN TRAILKEEPERS COMMUNITY', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.locator('.ranking-row--guilds:not(.ranking-heading)'),
+  ).toHaveCount(2);
+  await expect(
+    page.locator('.ranking-row--guilds:not(.ranking-heading)').nth(1),
+  ).toHaveCSS('grid-template-columns', /.+/);
 });
+
+for (const width of [360, 375, 390, 412, 430]) {
+  test(`Guild rankings fit ${width}px portrait`, async ({ page }, testInfo) => {
+    await installGuildApi(page);
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/guild');
+    await page.getByRole('tab', { name: 'GUILD RANKING' }).click();
+
+    await expect(
+      page.locator('.ranking-row--guilds:not(.ranking-heading)'),
+    ).toHaveCount(2);
+    await expect(
+      page.locator('.ranking-row--guilds:not(.ranking-heading)').nth(1),
+    ).toBeVisible();
+    await expect(
+      page.getByText('THE EVERGREEN TRAILKEEPERS COMMUNITY', { exact: true }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBeTruthy();
+
+    await page.getByRole('tab', { name: 'GLOBAL RANKING' }).click();
+    await expect(
+      page.locator('.ranking-row--global:not(.ranking-heading)'),
+    ).toHaveCount(2);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBeTruthy();
+
+    if (width === 390) {
+      await page.screenshot({
+        path: testInfo.outputPath('guild-ranking-390.png'),
+        fullPage: true,
+      });
+    }
+  });
+}

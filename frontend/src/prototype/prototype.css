@@ -263,6 +263,17 @@
 .ranking-row > * {
   min-width: 0;
 }
+.ranking-row-primary,
+.ranking-row-secondary {
+  display: contents;
+}
+.ranking-row-primary > *,
+.ranking-row-secondary > * {
+  min-width: 0;
+}
+.ranking-mobile-label {
+  display: none;
+}
 .ranking-row--members {
   grid-template-columns: minmax(0, 1fr) 3.5rem 4rem 2.75rem;
 }
@@ -2846,8 +2857,7 @@
   background: transparent;
 }
 .guild-page .ranking-table {
-  overflow-x: auto;
-  scrollbar-width: thin;
+  overflow-x: hidden;
 }
 .guild-page .ranking-row {
   border-bottom-color: rgb(120 199 150 / 0.62);
@@ -2861,7 +2871,8 @@
 }
 .guild-page .ranking-name strong {
   color: var(--guild-text);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 .guild-page .ranking-name small {
   color: rgb(255 243 219 / 0.72);
@@ -2869,6 +2880,56 @@
 .guild-page .ranking-guild-name .pixel-asset {
   width: 28px;
   height: 28px;
+}
+@media (max-width: 600px) {
+  .guild-page .ranking-row:not(.ranking-heading) {
+    align-items: stretch;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 7px;
+    min-height: 0;
+    padding: 10px 0;
+  }
+  .guild-page .ranking-row-primary,
+  .guild-page .ranking-row-secondary {
+    display: grid;
+    min-width: 0;
+  }
+  .guild-page .ranking-row-primary {
+    align-items: center;
+    column-gap: 8px;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .guild-page .ranking-row--members .ranking-row-primary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .guild-page .ranking-row-secondary {
+    column-gap: 8px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .guild-page .ranking-row-secondary > * {
+    display: grid;
+    gap: 2px;
+    justify-items: end;
+    min-width: 0;
+    text-align: right;
+  }
+  .guild-page .ranking-mobile-label {
+    display: block;
+    color: rgb(255 243 219 / 0.66);
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    line-height: 1;
+  }
+  .guild-page .ranking-heading {
+    display: none;
+  }
+  .guild-page .ranking-guild-name {
+    align-items: flex-start;
+  }
+  .guild-page .ranking-guild-name strong {
+    min-width: 0;
+  }
 }
 @media (max-width: 380px) {
   .guild-page .guild-view-tabs {

@@ -616,23 +616,40 @@ function QuestPage({ onSession }: { onSession: (session: Session) => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const load = async () => {
     try {
-      setQuests((await api.quests()).data.quests);
+      const result = await api.quests();
+      setQuests(result.data.quests);
+      setError('');
+      return true;
     } catch (reason) {
       setError(messageOf(reason));
+      return false;
     }
   };
   useEffect(() => {
     void load();
   }, []);
   async function claim(id: string) {
+    if (busy) return;
     setBusy(id);
     setError('');
     setMessage('');
     try {
       const result = await api.claimQuest(id);
       setMessage(`${result.data.status}: ${result.data.xp_awarded} XP`);
-      onSession((await api.me()).data);
-      await load();
+      setError('');
+
+      // The claim response is authoritative. Session refresh keeps XP current,
+      // but must not turn a completed claim into a false Quest error.
+      try {
+        onSession((await api.me()).data);
+      } catch {
+        // Keep the claim success visible; the next page visit refreshes session data.
+      }
+      if (!(await load())) {
+        setError(
+          'Reward claimed, but the Quest Board could not refresh. Try again.',
+        );
+      }
     } catch (reason) {
       setError(messageOf(reason));
     } finally {
@@ -1239,22 +1256,56 @@ function GuildPage({ session }: { session: Session }) {
                   role="row"
                   aria-current={current ? 'true' : undefined}
                 >
-                  <span className="ranking-cell--rank" role="cell">
-                    #{entry.rank}
-                  </span>
-                  <span className="ranking-name" role="cell">
-                    <strong>{entry.nickname}</strong>
-                    <small>{entry.guild || 'NO GUILD'}</small>
-                  </span>
-                  <span className="ranking-cell--numeric" role="cell">
-                    {entry.total_distance_km.toFixed(1)}
-                  </span>
-                  <span className="ranking-cell--numeric" role="cell">
-                    {entry.total_xp}
-                  </span>
-                  <span className="ranking-cell--level" role="cell">
-                    {entry.current_level}
-                  </span>
+                  <div className="ranking-row-primary" role="presentation">
+                    <span className="ranking-cell--rank" role="cell">
+                      #{entry.rank}
+                    </span>
+                    <span className="ranking-name" role="cell">
+                      <strong>{entry.nickname}</strong>
+                      <small>{entry.guild || 'NO GUILD'}</small>
+                    </span>
+                  </div>
+                  <div className="ranking-row-secondary" role="presentation">
+                    <span
+                      className="ranking-cell--numeric"
+                      role="cell"
+                      aria-label={`Distance ${entry.total_distance_km.toFixed(1)} KM`}
+                    >
+                      <small
+                        className="ranking-mobile-label"
+                        aria-hidden="true"
+                      >
+                        KM
+                      </small>
+                      {entry.total_distance_km.toFixed(1)}
+                    </span>
+                    <span
+                      className="ranking-cell--numeric"
+                      role="cell"
+                      aria-label={`XP ${entry.total_xp}`}
+                    >
+                      <small
+                        className="ranking-mobile-label"
+                        aria-hidden="true"
+                      >
+                        XP
+                      </small>
+                      {entry.total_xp}
+                    </span>
+                    <span
+                      className="ranking-cell--level"
+                      role="cell"
+                      aria-label={`Level ${entry.current_level}`}
+                    >
+                      <small
+                        className="ranking-mobile-label"
+                        aria-hidden="true"
+                      >
+                        LV
+                      </small>
+                      {entry.current_level}
+                    </span>
+                  </div>
                 </div>
               );
             })}
@@ -1295,18 +1346,43 @@ function GuildPage({ session }: { session: Session }) {
                 key={`${member.nickname}-${member.current_level}`}
                 role="row"
               >
-                <span className="ranking-name" role="cell">
-                  {member.nickname}
-                </span>
-                <span className="ranking-cell--numeric" role="cell">
-                  {member.total_distance_km.toFixed(1)}
-                </span>
-                <span className="ranking-cell--numeric" role="cell">
-                  {member.total_xp}
-                </span>
-                <span className="ranking-cell--level" role="cell">
-                  {member.current_level}
-                </span>
+                <div className="ranking-row-primary" role="presentation">
+                  <span className="ranking-name" role="cell">
+                    {member.nickname}
+                  </span>
+                </div>
+                <div className="ranking-row-secondary" role="presentation">
+                  <span
+                    className="ranking-cell--numeric"
+                    role="cell"
+                    aria-label={`Distance ${member.total_distance_km.toFixed(1)} KM`}
+                  >
+                    <small className="ranking-mobile-label" aria-hidden="true">
+                      KM
+                    </small>
+                    {member.total_distance_km.toFixed(1)}
+                  </span>
+                  <span
+                    className="ranking-cell--numeric"
+                    role="cell"
+                    aria-label={`XP ${member.total_xp}`}
+                  >
+                    <small className="ranking-mobile-label" aria-hidden="true">
+                      XP
+                    </small>
+                    {member.total_xp}
+                  </span>
+                  <span
+                    className="ranking-cell--level"
+                    role="cell"
+                    aria-label={`Level ${member.current_level}`}
+                  >
+                    <small className="ranking-mobile-label" aria-hidden="true">
+                      LV
+                    </small>
+                    {member.current_level}
+                  </span>
+                </div>
               </div>
             ))}
           </div>
@@ -1348,22 +1424,47 @@ function GuildPage({ session }: { session: Session }) {
                 key={entry.id}
                 role="row"
               >
-                <span className="ranking-cell--rank" role="cell">
-                  #{entry.rank}
-                </span>
-                <span className="ranking-name ranking-guild-name" role="cell">
-                  <Asset name="guild.png" alt="" size={28} />
-                  <strong>{entry.name}</strong>
-                </span>
-                <span className="ranking-cell--numeric" role="cell">
-                  {entry.member_count}
-                </span>
-                <span className="ranking-cell--numeric" role="cell">
-                  {entry.total_distance_km.toFixed(1)}
-                </span>
-                <span className="ranking-cell--numeric" role="cell">
-                  {entry.total_xp}
-                </span>
+                <div className="ranking-row-primary" role="presentation">
+                  <span className="ranking-cell--rank" role="cell">
+                    #{entry.rank}
+                  </span>
+                  <span className="ranking-name ranking-guild-name" role="cell">
+                    <Asset name="guild.png" alt="" size={28} />
+                    <strong>{entry.name}</strong>
+                  </span>
+                </div>
+                <div className="ranking-row-secondary" role="presentation">
+                  <span
+                    className="ranking-cell--numeric"
+                    role="cell"
+                    aria-label={`Members ${entry.member_count}`}
+                  >
+                    <small className="ranking-mobile-label" aria-hidden="true">
+                      MEMBERS
+                    </small>
+                    {entry.member_count}
+                  </span>
+                  <span
+                    className="ranking-cell--numeric"
+                    role="cell"
+                    aria-label={`Distance ${entry.total_distance_km.toFixed(1)} KM`}
+                  >
+                    <small className="ranking-mobile-label" aria-hidden="true">
+                      KM
+                    </small>
+                    {entry.total_distance_km.toFixed(1)}
+                  </span>
+                  <span
+                    className="ranking-cell--numeric"
+                    role="cell"
+                    aria-label={`XP ${entry.total_xp}`}
+                  >
+                    <small className="ranking-mobile-label" aria-hidden="true">
+                      XP
+                    </small>
+                    {entry.total_xp}
+                  </span>
+                </div>
               </div>
             ))}
           </div>
