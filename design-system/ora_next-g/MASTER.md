@@ -167,6 +167,8 @@ Preserve the existing `api.guild()` and `api.leaderboard()` behavior, My Guild /
 
 Use `frontend/src/styles/ora-pixel-frame.css` and the `ora-pixel-frame` class for the outer participant card hierarchy. YOU RPG Stats and the Home Adventurer Card, Level Progress, statistic cards and Event Attendance share this frame for identical stepped corners, emerald double-line border, corner glints, surface tone and border weight. Keep artwork and live content in a nested surface layer with no nested pixel frame or duplicate border.
 
+Home scenic cards use a separate absolute artwork layer at `inset: 2px`, above the frame surface and below live content. Text and controls use `z-index: 1`, while frame glints remain above the artwork. Keep readability gradients on the left text zone and preserve clear scenery on the right. Avoid artwork backgrounds on padded content surfaces, which create gaps before the inner frame.
+
 ## Visual Sprint 05 — YOU Profile Pixel Frame and Trail Runner
 
 The participant YOU page keeps its existing identity, nickname save, logout, Adventure Log filters/statuses/rows and real values. Use the brighter `frontend/src/assets/orathia/environments/profile-stage.png` from `ORA-You-Brightness-Fix-v1.1` as one integrated Identity-card scene. Its baked text-safe fade belongs on the left, with live identity copy there and the animated Trail Runner on the right over the stone path. Apply the reusable `frontend/src/styles/ora-pixel-frame.css` stepped frame to the Identity, RPG Stats and Adventure Log outer cards. Do not add an inner border, opacity, brightness filter or full-width dark scrim over this scene. Nested stat tiles and activity rows remain simple dividers.

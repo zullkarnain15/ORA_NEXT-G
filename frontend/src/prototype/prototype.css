@@ -1510,16 +1510,33 @@
   padding: 0;
   position: relative;
 }
+.orathia-card.ora-pixel-frame {
+  padding: 16px;
+}
+.orathia-card-artwork,
+.orathia-stat-artwork,
+.pixel-panel-frame-artwork {
+  background-color: var(--orathia-surface);
+  inset: 2px;
+  pointer-events: none;
+  position: absolute;
+  z-index: 0;
+}
 .orathia-card-content {
-  background: var(--orathia-surface);
+  background: transparent;
   min-height: inherit;
   overflow: hidden;
   padding: var(--orathia-space-4);
   position: relative;
+  z-index: 1;
 }
 .orathia-card-content > * {
   position: relative;
   z-index: 1;
+}
+.orathia-home .ora-pixel-frame::after {
+  --ora-frame-surface: transparent;
+  z-index: 2;
 }
 .orathia-card-heading h2 {
   color: var(--orathia-achievement);
@@ -1532,11 +1549,12 @@
   min-height: 270px;
 }
 .orathia-hero-card .orathia-card-content {
-  padding: 20px;
+  padding: 0;
+  overflow: visible;
 }
 .orathia-hero-copy {
   max-width: 54%;
-  padding-top: 10px;
+  padding: 30px 20px 20px;
   z-index: 3 !important;
 }
 .orathia-hero-copy .orathia-card-heading h2 {
@@ -1557,7 +1575,7 @@
   width: 56px;
 }
 .orathia-promenade {
-  inset: 0;
+  inset: -14px;
   overflow: hidden;
   position: absolute;
 }
@@ -1605,8 +1623,7 @@
   image-rendering: pixelated;
   width: 100%;
 }
-.orathia-level-card .orathia-card-content {
-  background-color: var(--orathia-surface);
+.orathia-level-card .orathia-card-artwork {
   background-image: linear-gradient(
       90deg,
       var(--orathia-surface) 0%,
@@ -1666,12 +1683,21 @@
   padding: 0;
   position: relative;
 }
+.orathia-stat.ora-pixel-frame {
+  padding: 16px;
+}
 .orathia-stat-content {
-  background: var(--orathia-surface);
+  background: transparent;
   min-height: inherit;
   overflow: hidden;
   padding: 14px;
   position: relative;
+  z-index: 1;
+}
+.orathia-stat-artwork {
+  background-position: right center;
+  background-repeat: no-repeat;
+  background-size: cover;
 }
 .orathia-stat-content > div {
   position: relative;
@@ -1693,7 +1719,7 @@
   margin-top: 6px;
   overflow-wrap: anywhere;
 }
-.orathia-stat--activities .orathia-stat-content {
+.orathia-stat--activities .orathia-stat-artwork {
   background-image: linear-gradient(
       90deg,
       var(--orathia-surface) 0%,
@@ -1703,7 +1729,7 @@
     ),
     url('../assets/orathia/backgrounds/cards/card-bg-activities.png');
 }
-.orathia-stat--distance .orathia-stat-content {
+.orathia-stat--distance .orathia-stat-artwork {
   background-image: linear-gradient(
       90deg,
       var(--orathia-surface) 0%,
@@ -1713,7 +1739,7 @@
     ),
     url('../assets/orathia/backgrounds/cards/card-bg-distance.png');
 }
-.orathia-stat--time .orathia-stat-content {
+.orathia-stat--time .orathia-stat-artwork {
   background-image: linear-gradient(
       90deg,
       var(--orathia-surface) 0%,
@@ -1731,8 +1757,16 @@
   overflow: visible;
   padding: 0;
 }
+.orathia-attendance-card.ora-pixel-frame {
+  padding: 16px;
+}
 .orathia-attendance-card .pixel-panel-frame-content {
-  background-color: var(--orathia-surface);
+  background: transparent;
+  padding: 18px;
+  position: relative;
+  z-index: 1;
+}
+.orathia-attendance-artwork {
   background-image: linear-gradient(
       90deg,
       var(--orathia-surface) 0%,
@@ -1748,9 +1782,6 @@
   background-size:
     100% 100%,
     auto 100%;
-  overflow: hidden;
-  padding: 18px;
-  position: relative;
 }
 .orathia-attendance-card .pixel-panel-frame-content > * {
   position: relative;

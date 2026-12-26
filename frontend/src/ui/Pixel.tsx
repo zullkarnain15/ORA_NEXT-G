@@ -66,12 +66,14 @@ export function Panel({
   icon,
   className = '',
   frameContent = false,
+  frameArtworkClassName = '',
   children,
 }: {
   title: string;
   icon?: string;
   className?: string;
   frameContent?: boolean;
+  frameArtworkClassName?: string;
   children: ReactNode;
 }) {
   const content = (
@@ -86,7 +88,13 @@ export function Panel({
   return (
     <section className={`pixel-panel ${className}`.trim()}>
       {frameContent ? (
-        <div className="pixel-panel-frame-content">{content}</div>
+        <>
+          <div
+            className={`pixel-panel-frame-artwork ${frameArtworkClassName}`.trim()}
+            aria-hidden="true"
+          />
+          <div className="pixel-panel-frame-content">{content}</div>
+        </>
       ) : (
         content
       )}

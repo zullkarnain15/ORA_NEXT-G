@@ -27,6 +27,8 @@ Use dark ink on filled bright buttons/badges. Do not rely on color alone for sta
 
 Use `frontend/src/styles/ora-pixel-frame.css` and the `ora-pixel-frame` class on every outer participant card that belongs to the main card hierarchy. This is the shared frame used by YOU RPG Stats and Home Adventurer Card, Level Progress, statistic cards and Event Attendance. It owns the stepped corners, emerald double-line treatment, small green corner glints, surface tone and border weight. Artwork and live content belong in a nested surface layer without another frame. Do not nest `ora-pixel-frame` elements or add a second border to the same card.
 
+Home artwork layering uses a separate absolute artwork layer at `inset: 2px` inside the shared frame. The artwork layer sits at `z-index: 0`, live headings, values and controls sit at `z-index: 1`, and the shared frame glints sit above both. The surface remains the frame base. Use a left-side readability gradient only on the artwork layer and keep the right-side scenery visible. Do not place artwork on the padded content surface, because that creates a gap before the inner frame.
+
 ## 3. Typography and layout
 - Preserve existing licensed pixel font for short titles and display headings; regular existing sans-serif for body, actions, and numbers. Do not add a new font without checking its license.
 - Portrait first, use safe areas, responsive spacing (suggested 4/8/12/16/24px), minimum 44px touch targets and no horizontal overflow.

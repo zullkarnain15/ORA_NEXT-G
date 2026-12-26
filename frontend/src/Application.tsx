@@ -464,6 +464,7 @@ function AttendanceCard() {
       icon="location.png"
       className="feature-card attendance-card orathia-attendance-card ora-pixel-frame"
       frameContent
+      frameArtworkClassName="orathia-attendance-artwork"
     >
       <div className="orathia-attendance-content">
         <p>SCAN EVENT QR - CLAIM YOUR XP</p>
@@ -541,7 +542,7 @@ function Home({
           <PhaserRunner />
         </div>
       </OrathiaCard>
-      <OrathiaCard className="orathia-level-card orathia-background-card">
+      <OrathiaCard className="orathia-level-card">
         <OrathiaCardHeading>LEVEL PROGRESS</OrathiaCardHeading>
         <LevelBadge>
           LEVEL {stats.current_level} · {stats.current_level_name}
