@@ -700,3 +700,100 @@ class ReconciliationResult(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False
     )
+
+
+class CharacterEvolutionVersion(TimestampMixin, Base):
+    """Versioned character evolution master configuration."""
+
+    __tablename__ = "character_evolution_versions"
+    __table_args__ = (UniqueConstraint("version", name="uq_character_evolution_version"),)
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="DRAFT", nullable=False)
+    created_by: Mapped[str | None] = mapped_column(String(120))
+    applied_by: Mapped[str | None] = mapped_column(String(120))
+    applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class CharacterEvolution(Base):
+    __tablename__ = "character_evolutions"
+    __table_args__ = (
+        UniqueConstraint("version_id", "stable_id", name="uq_character_evolution_version_id"),
+        CheckConstraint("min_level >= 1", name="ck_character_evolution_min_level"),
+        CheckConstraint(
+            "max_level IS NULL OR max_level >= min_level",
+            name="ck_character_evolution_level_range",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    version_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("character_evolution_versions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    stable_id: Mapped[str] = mapped_column(String(80), nullable=False)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    min_level: Mapped[int] = mapped_column(Integer, nullable=False)
+    max_level: Mapped[int | None] = mapped_column(Integer)
+    theme_color: Mapped[str] = mapped_column(String(32), nullable=False)
+    visual_effect: Mapped[str | None] = mapped_column(String(160))
+    sprite_asset: Mapped[str] = mapped_column(String(240), nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+
+class CharacterAsset(Base):
+    __tablename__ = "character_assets"
+
+    asset_id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    source_path: Mapped[str] = mapped_column(String(240), nullable=False)
+    mime_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    width: Mapped[int] = mapped_column(Integer, nullable=False)
+    height: Mapped[int] = mapped_column(Integer, nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
+class CharacterOwnership(Base):
+    __tablename__ = "character_ownerships"
+    __table_args__ = (
+        UniqueConstraint("participant_id", "character_id", name="uq_character_ownership"),
+        Index("ix_character_ownership_participant", "participant_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    participant_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("participants.id", ondelete="RESTRICT"), nullable=False
+    )
+    character_id: Mapped[str] = mapped_column(String(80), nullable=False)
+    unlocked_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+
+class CharacterSetting(Base):
+    __tablename__ = "character_settings"
+
+    participant_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("participants.id", ondelete="RESTRICT"), primary_key=True
+    )
+    mode: Mapped[str] = mapped_column(String(16), default="AUTO", nullable=False)
+    equipped_character_id: Mapped[str | None] = mapped_column(String(80))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
+    )
+
+
+class CharacterAuditHistory(Base):
+    __tablename__ = "character_audit_history"
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    actor: Mapped[str] = mapped_column(String(120), nullable=False)
+    action: Mapped[str] = mapped_column(String(80), nullable=False)
+    config_version: Mapped[int | None] = mapped_column(Integer)
+    detail: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )

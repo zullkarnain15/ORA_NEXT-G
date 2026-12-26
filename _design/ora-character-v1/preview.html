@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orathia · Character V1</title><link rel="stylesheet" href="character-effects.css">
+<style>
+*{box-sizing:border-box} body{margin:0;background:#062b25;color:#ffe6a1;font:600 14px ui-monospace,monospace;text-align:center}main{max-width:620px;margin:auto;padding:16px}h1{font-size:20px}section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}article{border:2px solid var(--tone);border-radius:8px;padding:8px;background:#082f28}h2{font-size:14px;margin:7px 0}p{color:#f7ebc8;margin:8px 0}button{background:#123e36;color:#ffe6a1;border:1px solid #3fa98e;padding:10px 14px;border-radius:5px} .paused .ora-character img { animation-play-state:paused }
+</style>
+<main><h1>ORATHIA · CHARACTER EVOLUTION</h1><button id="pause" type="button">Pause animation</button><section>
+<article style="--tone:#279ced"><h2>NOVICE ADVENTURER</h2><div class="ora-character"><img class="ora-character__sprite" src="characters/novice-adventurer.png" alt="Novice Adventurer"></div><p>Lv 1–9</p></article>
+<article style="--tone:#34da6a"><h2>ADVENTURE RUNNER</h2><div class="ora-character"><img class="ora-character__sprite" src="characters/adventure-runner.png" alt="Adventure Runner"></div><p>Lv 10–24</p></article>
+<article style="--tone:#ff4b4b"><h2>CRIMSON GUARDIAN</h2><div class="ora-character"><img class="ora-character__foot" src="effects/red-foot-aura.png" alt=""><img class="ora-character__sprite" src="characters/crimson-guardian.png" alt="Crimson Guardian"></div><p>Lv 25–49</p></article>
+<article style="--tone:#ffcf32"><h2>ORATHIAN CHAMPION</h2><div class="ora-character"><img class="ora-character__body" src="effects/gold-body-aura.png" alt=""><img class="ora-character__sprite" src="characters/orathian-champion.png" alt="Orathian Champion"><img class="ora-character__star" src="effects/star-glow.png" alt=""></div><p>Lv 50+</p></article>
+</section><p>Preview lokal · efek kosmetik.</p></main>
+<script>const b=document.getElementById('pause');b.addEventListener('click',()=>{const p=document.body.classList.toggle('paused');b.textContent=p?'Resume animation':'Pause animation';});</script>
+</html>

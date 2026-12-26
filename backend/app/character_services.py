@@ -1,0 +1,394 @@
+"""Character evolution, ownership and wardrobe domain services.
+
+The active master is data-driven. These helpers intentionally do not change XP,
+level, quest or reward calculations; they only resolve cosmetic state from the
+participant's existing level and persistent wardrobe settings.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .models import (
+    CharacterAuditHistory,
+    CharacterEvolution,
+    CharacterEvolutionVersion,
+    CharacterOwnership,
+    CharacterSetting,
+    Participant,
+    XPBalance,
+)
+from .services import DomainError, level_payload, utc_now
+
+
+def _version_rows(
+    session: Session, status: str
+) -> tuple[CharacterEvolutionVersion | None, list[CharacterEvolution]]:
+    version = session.scalar(
+        select(CharacterEvolutionVersion)
+        .where(CharacterEvolutionVersion.status == status)
+        .order_by(CharacterEvolutionVersion.version.desc())
+    )
+    if not version:
+        return None, []
+    rows = list(
+        session.scalars(
+            select(CharacterEvolution)
+            .where(CharacterEvolution.version_id == version.id)
+            .order_by(
+                CharacterEvolution.min_level,
+                CharacterEvolution.sort_order,
+                CharacterEvolution.stable_id,
+            )
+        ).all()
+    )
+    return version, rows
+
+
+def _active_rows(session: Session) -> tuple[CharacterEvolutionVersion, list[CharacterEvolution]]:
+    version, rows = _version_rows(session, "ACTIVE")
+    if version is None or not rows:
+        raise DomainError("CHARACTER_CONFIG_EMPTY", "Character evolution is not configured.", 500)
+    return version, rows
+
+
+def evolution_row_payload(row: CharacterEvolution) -> dict[str, Any]:
+    return {
+        "id": row.stable_id,
+        "name": row.name,
+        "min_level": row.min_level,
+        "max_level": row.max_level,
+        "theme_color": row.theme_color,
+        "visual_effect": row.visual_effect,
+        "sprite_asset": row.sprite_asset,
+        "enabled": row.enabled,
+        "sort_order": row.sort_order,
+    }
+
+
+def select_character_for_level(
+    rows: Iterable[dict[str, Any] | CharacterEvolution], level: int
+) -> dict[str, Any] | CharacterEvolution | None:
+    matches = [
+        row
+        for row in rows
+        if int(row["min_level"] if isinstance(row, dict) else row.min_level) <= level
+        and (
+            (row["max_level"] if isinstance(row, dict) else row.max_level) is None
+            or int(row["max_level"] if isinstance(row, dict) else row.max_level) >= level
+        )
+    ]
+    return max(
+        matches,
+        key=lambda row: int(row["min_level"] if isinstance(row, dict) else row.min_level),
+        default=None,
+    )
+
+
+def validate_evolution_rows(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    normalized = [dict(row) for row in rows]
+    if not normalized:
+        raise DomainError(
+            "CHARACTER_CONFIG_INVALID", "At least one character evolution is required.", 400
+        )
+    if len({str(row.get("id", "")).strip() for row in normalized}) != len(normalized):
+        raise DomainError(
+            "CHARACTER_CONFIG_INVALID", "Character IDs must be unique and non-empty.", 400
+        )
+    if any(
+        not str(row.get("id", "")).strip() or not str(row.get("name", "")).strip()
+        for row in normalized
+    ):
+        raise DomainError("CHARACTER_CONFIG_INVALID", "Every character needs an ID and name.", 400)
+    normalized.sort(key=lambda row: (int(row["min_level"]), int(row.get("sort_order", 0))))
+    if int(normalized[0]["min_level"]) != 1:
+        raise DomainError(
+            "CHARACTER_CONFIG_INVALID", "Evolution ranges must start at level 1.", 400
+        )
+    for index, row in enumerate(normalized):
+        minimum = int(row["min_level"])
+        maximum = row.get("max_level")
+        if minimum < 1 or (maximum is not None and int(maximum) < minimum):
+            raise DomainError("CHARACTER_CONFIG_INVALID", "Evolution ranges are invalid.", 400)
+        if index < len(normalized) - 1:
+            if maximum is None:
+                raise DomainError(
+                    "CHARACTER_CONFIG_INVALID", "Only the final range may be unlimited.", 400
+                )
+            next_minimum = int(normalized[index + 1]["min_level"])
+            if int(maximum) + 1 != next_minimum:
+                raise DomainError(
+                    "CHARACTER_CONFIG_INVALID", "Evolution ranges cannot overlap or have gaps.", 400
+                )
+        elif maximum is not None:
+            raise DomainError(
+                "CHARACTER_CONFIG_INVALID", "The final evolution range must be unlimited.", 400
+            )
+    return normalized
+
+
+def _participant_level(session: Session, participant: Participant) -> int:
+    balance = session.get(XPBalance, participant.id)
+    return int(level_payload(session, int(balance.total_xp) if balance else 0)["current_level"])
+
+
+def _auto_character(rows: list[CharacterEvolution], level: int) -> CharacterEvolution:
+    eligible = [
+        row
+        for row in rows
+        if row.enabled
+        and row.min_level <= level
+        and (row.max_level is None or row.max_level >= level)
+    ]
+    if not eligible:
+        eligible = [row for row in rows if row.enabled]
+    if not eligible:
+        raise DomainError("CHARACTER_CONFIG_EMPTY", "No enabled character is available.", 500)
+    return max(eligible, key=lambda row: (row.min_level, row.sort_order))
+
+
+def character_state(
+    session: Session, participant: Participant, *, persist: bool = False
+) -> dict[str, Any]:
+    version, rows = _active_rows(session)
+    level = _participant_level(session, participant)
+    owned_rows = set(
+        session.scalars(
+            select(CharacterOwnership.character_id).where(
+                CharacterOwnership.participant_id == participant.id
+            )
+        ).all()
+    )
+    changed = False
+    for row in rows:
+        if (
+            row.enabled
+            and row.min_level <= level
+            and (row.max_level is None or row.max_level >= level)
+            and row.stable_id not in owned_rows
+        ):
+            session.add(
+                CharacterOwnership(participant_id=participant.id, character_id=row.stable_id)
+            )
+            owned_rows.add(row.stable_id)
+            changed = True
+    setting = session.get(CharacterSetting, participant.id)
+    if setting is None:
+        setting = CharacterSetting(participant_id=participant.id, mode="AUTO")
+        session.add(setting)
+        changed = True
+    if changed:
+        session.flush()
+        if persist:
+            session.commit()
+    auto = _auto_character(rows, level)
+    equipped = auto
+    if setting.mode == "CUSTOM" and setting.equipped_character_id:
+        custom = next(
+            (
+                row
+                for row in rows
+                if row.stable_id == setting.equipped_character_id
+                and row.enabled
+                and row.stable_id in owned_rows
+            ),
+            None,
+        )
+        if custom:
+            equipped = custom
+    collection = []
+    for row in rows:
+        unlocked = row.stable_id in owned_rows
+        collection.append(
+            {
+                **evolution_row_payload(row),
+                "unlocked": unlocked,
+                "eligible": row.min_level <= level
+                and (row.max_level is None or row.max_level >= level),
+                "equipped": row.stable_id == equipped.stable_id,
+                "locked_reason": None if unlocked else f"Unlocks at level {row.min_level}",
+            }
+        )
+    return {
+        "version": version.version,
+        "level": level,
+        "mode": setting.mode,
+        "current": {
+            **evolution_row_payload(equipped),
+            "fallback": equipped.stable_id
+            != (setting.equipped_character_id if setting.mode == "CUSTOM" else auto.stable_id),
+        },
+        "collection": collection,
+        "unlocked_count": len(owned_rows),
+    }
+
+
+def equip_character(
+    session: Session, participant: Participant, mode: str, character_id: str | None
+) -> dict[str, Any]:
+    normalized_mode = mode.strip().upper()
+    if normalized_mode not in {"AUTO", "CUSTOM"}:
+        raise DomainError("CHARACTER_MODE_INVALID", "Character mode must be AUTO or CUSTOM.", 400)
+    state = character_state(session, participant)
+    setting = session.get(CharacterSetting, participant.id)
+    if setting is None:
+        setting = CharacterSetting(participant_id=participant.id)
+        session.add(setting)
+    setting.mode = normalized_mode
+    if normalized_mode == "AUTO":
+        setting.equipped_character_id = None
+    else:
+        selected = next((row for row in state["collection"] if row["id"] == character_id), None)
+        if not selected or not selected["unlocked"] or not selected["enabled"]:
+            raise DomainError(
+                "CHARACTER_LOCKED", "This character is not unlocked or available.", 409
+            )
+        setting.equipped_character_id = str(character_id)
+    session.commit()
+    return character_state(session, participant)
+
+
+def admin_character_config(session: Session) -> dict[str, Any]:
+    active_version, active_rows = _version_rows(session, "ACTIVE")
+    draft_version, draft_rows = _version_rows(session, "DRAFT")
+    return {
+        "active_version": active_version.version if active_version else None,
+        "active": [evolution_row_payload(row) for row in active_rows],
+        "draft_version": draft_version.version if draft_version else None,
+        "draft": [evolution_row_payload(row) for row in draft_rows],
+    }
+
+
+def _draft(
+    session: Session, actor: str
+) -> tuple[CharacterEvolutionVersion, list[CharacterEvolution]]:
+    version, rows = _version_rows(session, "DRAFT")
+    if version:
+        return version, rows
+    active, active_rows = _active_rows(session)
+    version = CharacterEvolutionVersion(
+        version=active.version + 1, status="DRAFT", created_by=actor
+    )
+    session.add(version)
+    session.flush()
+    for row in active_rows:
+        session.add(
+            CharacterEvolution(
+                version_id=version.id,
+                stable_id=row.stable_id,
+                name=row.name,
+                min_level=row.min_level,
+                max_level=row.max_level,
+                theme_color=row.theme_color,
+                visual_effect=row.visual_effect,
+                sprite_asset=row.sprite_asset,
+                enabled=row.enabled,
+                sort_order=row.sort_order,
+            )
+        )
+    session.flush()
+    return version, list(
+        session.scalars(
+            select(CharacterEvolution).where(CharacterEvolution.version_id == version.id)
+        ).all()
+    )
+
+
+def save_character_draft(
+    session: Session, actor: str, rows: list[dict[str, Any]]
+) -> dict[str, Any]:
+    version, current = _draft(session, actor)
+    by_id = {row.stable_id: row for row in current}
+    for row in rows:
+        stable_id = str(row["id"]).strip()
+        existing = by_id.get(stable_id)
+        values = {
+            "name": str(row["name"]).strip(),
+            "min_level": int(row["min_level"]),
+            "max_level": row.get("max_level"),
+            "theme_color": str(row["theme_color"]).strip(),
+            "visual_effect": row.get("visual_effect") or None,
+            "sprite_asset": str(row["sprite_asset"]).strip(),
+            "enabled": bool(row.get("enabled", True)),
+            "sort_order": int(row.get("sort_order", 0)),
+        }
+        if existing:
+            for key, value in values.items():
+                setattr(existing, key, value)
+        else:
+            session.add(CharacterEvolution(version_id=version.id, stable_id=stable_id, **values))
+    session.commit()
+    return admin_character_config(session)
+
+
+def preview_character_draft(session: Session) -> dict[str, Any]:
+    version, rows = _version_rows(session, "DRAFT")
+    if not version:
+        raise DomainError("CHARACTER_DRAFT_MISSING", "Save a draft before previewing it.", 404)
+    validation_error = None
+    try:
+        validate_evolution_rows([evolution_row_payload(row) for row in rows])
+    except DomainError as exc:
+        validation_error = exc.message
+    return {
+        "version": version.version,
+        "valid": validation_error is None,
+        "error": validation_error,
+        "characters": [evolution_row_payload(row) for row in rows],
+    }
+
+
+def apply_character_draft(session: Session, actor: str, confirmed: bool) -> dict[str, Any]:
+    if not confirmed:
+        raise DomainError(
+            "CHARACTER_APPLY_CONFIRMATION_REQUIRED",
+            "Confirm the evolution before applying it.",
+            400,
+        )
+    version, rows = _version_rows(session, "DRAFT")
+    if not version:
+        raise DomainError("CHARACTER_DRAFT_MISSING", "Save a draft before applying it.", 404)
+    validate_evolution_rows([evolution_row_payload(row) for row in rows])
+    for active in session.scalars(
+        select(CharacterEvolutionVersion).where(CharacterEvolutionVersion.status == "ACTIVE")
+    ).all():
+        active.status = "ARCHIVED"
+    version.status = "ACTIVE"
+    version.applied_by = actor
+    version.applied_at = utc_now()
+    participants = session.scalars(select(Participant).where(Participant.status == "active")).all()
+    affected = 0
+    for participant in participants:
+        character_state(session, participant)
+        affected += 1
+    session.add(
+        CharacterAuditHistory(
+            actor=actor,
+            action="character.evolution.apply",
+            config_version=version.version,
+            detail={"affected_participants": affected},
+        )
+    )
+    session.commit()
+    return {"version": version.version, "affected_participants": affected, "status": "APPLIED"}
+
+
+def character_audit(session: Session) -> list[dict[str, Any]]:
+    rows = session.scalars(
+        select(CharacterAuditHistory).order_by(CharacterAuditHistory.created_at.desc()).limit(100)
+    ).all()
+    return [
+        {
+            "id": str(row.id),
+            "actor": row.actor,
+            "action": row.action,
+            "config_version": row.config_version,
+            "detail": row.detail,
+            "created_at": row.created_at.isoformat(),
+        }
+        for row in rows
+    ]

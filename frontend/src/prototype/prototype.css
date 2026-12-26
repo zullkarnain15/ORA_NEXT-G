@@ -920,6 +920,149 @@
   }
 }
 
+/* Character System V1 wardrobe: collection-first, portrait-safe and touchable. */
+.wardrobe-page {
+  display: grid;
+  gap: var(--orathia-space-3);
+  padding-bottom: calc(88px + env(safe-area-inset-bottom));
+  color: var(--orathia-text);
+}
+.wardrobe-header,
+.wardrobe-section-heading {
+  align-items: end;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+}
+.wardrobe-header h1,
+.wardrobe-section-heading h2,
+.wardrobe-mode h2,
+.wardrobe-preview h2 {
+  color: var(--orathia-achievement);
+  font-family: OraPixel, monospace;
+  font-size: clamp(18px, 5vw, 28px);
+  line-height: 1.25;
+  margin: 0;
+}
+.wardrobe-header p:not(.orathia-eyebrow) {
+  margin: 8px 0 0;
+  max-width: 34rem;
+}
+.wardrobe-header .pixel-button {
+  flex: 0 0 auto;
+}
+.wardrobe-preview,
+.wardrobe-mode {
+  align-items: center;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(110px, 0.8fr) minmax(0, 1.2fr);
+  min-width: 0;
+  padding: 14px;
+}
+.wardrobe-preview-character {
+  align-self: stretch;
+  min-width: 0;
+  width: min(100%, 150px);
+}
+.wardrobe-preview-copy,
+.wardrobe-card-copy {
+  min-width: 0;
+}
+.wardrobe-preview-copy p:not(.orathia-eyebrow) {
+  margin: 8px 0 0;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.wardrobe-preview-copy small {
+  display: block;
+  margin-top: 10px;
+  color: var(--orathia-cream-muted);
+  line-height: 1.4;
+}
+.wardrobe-mode {
+  align-items: start;
+  grid-template-columns: 1fr;
+}
+.wardrobe-mode-actions {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.wardrobe-mode-actions .pixel-button {
+  min-height: 48px;
+  width: 100%;
+}
+.wardrobe-counter {
+  border: 1px solid var(--orathia-accent);
+  color: var(--orathia-accent);
+  font-size: 12px;
+  font-weight: 800;
+  padding: 8px 10px;
+  white-space: nowrap;
+}
+.wardrobe-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.wardrobe-card {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+}
+.wardrobe-card.is-locked {
+  opacity: 0.62;
+}
+.wardrobe-card-art {
+  background: rgb(var(--orathia-background-rgb) / 0.42);
+  min-width: 0;
+  padding: 4px 12px 0;
+}
+.wardrobe-card-copy h3 {
+  color: var(--orathia-text);
+  font-size: clamp(13px, 3.6vw, 16px);
+  line-height: 1.25;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.wardrobe-card-copy p {
+  color: var(--orathia-cream-muted);
+  font-size: 11px;
+  font-weight: 800;
+  margin: 5px 0 0;
+}
+.wardrobe-card .pixel-button {
+  min-height: 44px;
+  padding-inline: 8px;
+  width: 100%;
+}
+.you-customize-button {
+  margin-top: 10px;
+  text-align: center;
+  width: 100%;
+}
+@media (max-width: 380px) {
+  .wardrobe-header {
+    align-items: start;
+    flex-direction: column;
+  }
+  .wardrobe-header .pixel-button {
+    width: 100%;
+  }
+  .wardrobe-preview {
+    grid-template-columns: 96px minmax(0, 1fr);
+    padding: 10px;
+  }
+  .wardrobe-mode-actions {
+    grid-template-columns: 1fr;
+  }
+  .wardrobe-card {
+    padding: 8px;
+  }
+}
+
 /* YOU Profile — shared reusable frame with live profile data above it. */
 .you-page {
   --you-surface: #1e4038;
@@ -997,6 +1140,14 @@
   height: 132px;
   right: 4%;
   width: 132px;
+}
+.you-page .you-profile-stage .you-profile-character {
+  position: absolute;
+  bottom: -2px;
+  right: 2%;
+  z-index: 2;
+  width: 132px;
+  height: 132px;
 }
 .you-page .you-identity-card form {
   display: grid;
@@ -1084,6 +1235,99 @@
   gap: 16px;
   flex-wrap: wrap;
   margin-bottom: 16px;
+}
+
+.admin-character-management {
+  display: grid;
+  gap: 16px;
+}
+.admin-character-management h2 {
+  margin: 0;
+}
+.admin-section-heading {
+  align-items: start;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+}
+.admin-section-heading > div:first-child {
+  min-width: 0;
+}
+.admin-section-heading p:not(.admin-kicker) {
+  margin: 8px 0 0;
+  max-width: 52rem;
+}
+.admin-character-versions {
+  display: grid;
+  flex: 0 0 auto;
+  gap: 6px;
+  text-align: right;
+}
+.admin-character-versions span {
+  color: var(--orathia-accent);
+  font-size: 12px;
+  font-weight: 800;
+}
+.admin-character-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.admin-character-list {
+  display: grid;
+  gap: 12px;
+}
+.admin-character-row {
+  background: rgb(9 21 15 / 0.22);
+  border: 1px solid var(--orathia-card-border);
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+}
+.admin-character-row-heading {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+.admin-character-row-heading strong {
+  color: var(--orathia-achievement);
+  overflow-wrap: anywhere;
+}
+.admin-character-row-heading label {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+  white-space: nowrap;
+}
+.admin-character-row label {
+  color: var(--orathia-cream-muted);
+  display: grid;
+  font-size: 11px;
+  font-weight: 800;
+  gap: 5px;
+  letter-spacing: 0.05em;
+}
+.admin-character-row input {
+  min-height: 44px;
+  min-width: 0;
+  width: 100%;
+}
+.admin-character-range {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 640px) {
+  .admin-section-heading {
+    flex-direction: column;
+  }
+  .admin-character-versions {
+    text-align: left;
+  }
+  .admin-character-actions > * {
+    flex: 1 1 calc(50% - 8px);
+  }
 }
 .admin-center .admin-toolbar .admin-field-hint {
   margin: 0;
@@ -1608,6 +1852,14 @@
   width: clamp(160px, 46vw, 186px);
   z-index: 2;
 }
+.orathia-promenade .ora-character {
+  bottom: 0;
+  right: 3%;
+  position: absolute;
+  z-index: 2;
+  width: clamp(160px, 46vw, 186px);
+  height: clamp(160px, 46vw, 186px);
+}
 .orathia-phaser canvas {
   display: block;
   height: 100% !important;
@@ -1622,6 +1874,9 @@
   height: 100%;
   image-rendering: pixelated;
   width: 100%;
+}
+.ora-character .orathia-runner-fallback {
+  display: none;
 }
 .orathia-level-card .orathia-card-artwork {
   background-image: linear-gradient(

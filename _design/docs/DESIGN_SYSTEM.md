@@ -46,6 +46,13 @@ Paths relative to frontend/src/assets/. All artwork in the pack is original conc
 |---|---|
 | characters/base/trail-runner.png | Latest manually polished 512×192 transparent sheet, 24 cells of 64×64; used by idle, walk and run |
 | characters/base/trail-runner.json | animation metadata |
+| characters/v1/novice-adventurer.png | Novice Adventurer, levels 1–9, 543×724 RGBA |
+| characters/v1/adventure-runner.png | Adventure Runner, levels 10–24, 543×724 RGBA |
+| characters/v1/crimson-guardian.png | Crimson Guardian, levels 25–49, 543×724 RGBA |
+| characters/v1/orathian-champion.png | Orathian Champion, level 50+, 543×724 RGBA |
+| characters/v1/effects/red-foot-aura.png | Red foot aura effect layer |
+| characters/v1/effects/gold-body-aura.png | Gold body aura effect layer |
+| characters/v1/effects/star-glow.png | Gold champion star-glow effect layer |
 | environments/home-city-promenade.png | Home city scene; no baked text or player |
 | environments/profile-stage.png | Compact YOU identity-card scenery with readability fade |
 | decor/decor-activities.png | jogging track |
@@ -147,3 +154,13 @@ Reference sources: reference/home-approved.png, ui-kit-approved.png, decor-maste
 - Preserve API, databases, participant auth, XP, attendance, activity imports, Strava Integration, feature flags and all existing behavior. Do not change backend for this cosmetic phase.
 - Local acceptance: Home visually matches approved composition, all values real/dynamic, full navigation works, no new horizontal scroll at 360px or 390px portrait, icons and status text readable, animations and reduced-motion fallback work, no console errors; confirm existing smoke checks and build. Show screenshots before requesting merge.
 - This file is the single source of truth. Update it and the registry whenever approved design standards change; do not invent a new palette/style per feature.
+
+## 11. Character System V1 — cosmetic evolution and Wardrobe
+
+Character System V1 is an additive participant cosmetic system. It supersedes the earlier profile note that prohibited customization UI, but does not change the approved page compositions, five legacy navigation icons, XP, level, quest, reward, attendance or activity behavior. Use React for data, controls and accessibility; use the lightweight transparent `CharacterRenderer` CSS layer, not Phaser, for the Wardrobe and current character preview.
+
+The active Evolution Master is the source of truth for stable IDs, names, inclusive level ranges, theme colors, sprite paths, effects and enabled state. Initial ranges are novice-adventurer 1–9, adventure-runner 10–24, crimson-guardian 25–49 with `red-foot-aura`, and orathian-champion 50+ with `gold-body-aura,star-glow`. Persistent ownership is idempotent. AUTO selects the active evolution for the participant level; CUSTOM requires persistent ownership and an available character. Disabled or unavailable selections fall back safely without deleting ownership.
+
+The supplied `_design/ora-character-v1` pack is copied to `frontend/src/assets/orathia/characters/v1/` without regenerating or overwriting source artwork. The four 543×724 transparent sprites use a shared feet baseline. Effects remain separate absolute layers above/below the sprite as appropriate, use pixel-crisp rendering, pause under `prefers-reduced-motion`, and never apply a full-card brightness or darkening filter. Wardrobe supports a full-body preview, Auto Evolution/Custom Costume mode, unlocked/locked collection, and 44px minimum controls.
+
+Admin Character Management uses a data-backed draft → Preview → Apply workflow. Apply validates that ranges start at level 1, have no overlaps or gaps, and end with one unlimited range; activation is atomic, refreshes assignments without rewriting participant progression, reports affected participants and writes character audit history. Drafts have no participant effect. Asset metadata and source paths remain versioned with the migration and registry.

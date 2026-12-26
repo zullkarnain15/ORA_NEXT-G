@@ -46,6 +46,15 @@ from .admin_services import (
     update_guild,
     update_participant,
 )
+from .character_services import (
+    admin_character_config,
+    apply_character_draft,
+    character_audit,
+    character_state,
+    equip_character,
+    preview_character_draft,
+    save_character_draft,
+)
 from .config import get_settings
 from .database import get_db_session
 from .integrations import authenticate_ingestion, ingest_activities
@@ -76,6 +85,8 @@ from .schemas import (
     AdminActivityCreateRequest,
     AdminActivityUpdateRequest,
     AdminAttendanceRewardRequest,
+    AdminCharacterApplyRequest,
+    AdminCharacterDraftRequest,
     AdminConfigurationRequest,
     AdminDivisionRequest,
     AdminDivisionUpdateRequest,
@@ -102,6 +113,7 @@ from .schemas import (
     AdminUserUpdateRequest,
     AdminXpAdjustmentRequest,
     AttendanceRequest,
+    CharacterEquipmentRequest,
     LoginRequest,
     NicknameRequest,
     StravaIngestionRequest,
@@ -258,6 +270,7 @@ def auth_login(
             "participant": participant_context(session, participant),
             "requires_nickname_activation": not bool(participant.nickname),
             "expires_in_seconds": settings.session_ttl_seconds,
+            "character": character_state(session, participant, persist=True),
         },
     )
 
@@ -280,6 +293,7 @@ def auth_me(
         {
             "participant": participant_context(session, participant),
             "stats": stats_payload(session, participant),
+            "character": character_state(session, participant, persist=True),
         },
     )
 
@@ -293,6 +307,36 @@ def auth_profile(
 ):
     participant = update_nickname(session, participant, payload.nickname)
     return success(request, {"participant": participant_context(session, participant)})
+
+
+@router.get("/character/current")
+def character_current(
+    request: Request,
+    participant: Participant = Depends(participant_dependency),
+    session: Session = Depends(get_db_session),
+):
+    return success(request, character_state(session, participant, persist=True))
+
+
+@router.get("/character/wardrobe")
+def character_wardrobe(
+    request: Request,
+    participant: Participant = Depends(participant_dependency),
+    session: Session = Depends(get_db_session),
+):
+    return success(request, character_state(session, participant, persist=True))
+
+
+@router.put("/character/equipment")
+def character_equipment(
+    request: Request,
+    payload: CharacterEquipmentRequest,
+    participant: Participant = Depends(participant_dependency),
+    session: Session = Depends(get_db_session),
+):
+    return success(
+        request, equip_character(session, participant, payload.mode, payload.character_id)
+    )
 
 
 @router.get("/activities")
@@ -368,9 +412,7 @@ def activity_import_capability(
     )
 
 
-def _activity_import_preview(
-    session: Session, participant: Participant, url: str
-) -> dict:
+def _activity_import_preview(session: Session, participant: Participant, url: str) -> dict:
     url = _validate_activity_import_url(url)
     try:
         raw = request_configured_control(
@@ -395,9 +437,7 @@ def _activity_import_preview(
         )
     )
     if not mapping:
-        raise DomainError(
-            "STRAVA_ATHLETE_UNMAPPED", "Strava Athlete ID is not mapped in ORA.", 409
-        )
+        raise DomainError("STRAVA_ATHLETE_UNMAPPED", "Strava Athlete ID is not mapped in ORA.", 409)
     if mapping.participant_id != participant.id:
         raise DomainError(
             "STRAVA_OWNERSHIP_MISMATCH",
@@ -439,8 +479,7 @@ def _validate_activity_import_url(value: str) -> str:
         if (
             parsed.scheme.lower() == "https"
             and parsed.hostname
-            and parsed.hostname.lower()
-            in {"strava.com", "www.strava.com", "strava.app.link"}
+            and parsed.hostname.lower() in {"strava.com", "www.strava.com", "strava.app.link"}
             and parsed.path
             and not parsed.username
             and not parsed.password
@@ -819,6 +858,45 @@ def admin_get_master_data(request: Request, session: Session = Depends(get_db_se
     )
 
 
+@router.get("/admin/characters")
+def admin_get_characters(request: Request, session: Session = Depends(get_db_session)):
+    require_permission(session, admin_token_from_request(request), "character.read")
+    return success(request, admin_character_config(session))
+
+
+@router.post("/admin/characters/draft")
+def admin_save_character_draft(
+    request: Request,
+    payload: AdminCharacterDraftRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "character.write")
+    rows = [row.model_dump() for row in payload.characters]
+    return success(request, save_character_draft(session, principal["actor"], rows))
+
+
+@router.post("/admin/characters/preview")
+def admin_preview_characters(request: Request, session: Session = Depends(get_db_session)):
+    require_permission(session, admin_token_from_request(request), "character.read")
+    return success(request, preview_character_draft(session))
+
+
+@router.post("/admin/characters/apply")
+def admin_apply_characters(
+    request: Request,
+    payload: AdminCharacterApplyRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "character.write")
+    return success(request, apply_character_draft(session, principal["actor"], payload.confirmed))
+
+
+@router.get("/admin/characters/audit")
+def admin_character_audit(request: Request, session: Session = Depends(get_db_session)):
+    require_permission(session, admin_token_from_request(request), "character.read")
+    return success(request, {"items": character_audit(session)})
+
+
 @router.post("/admin/levels")
 def admin_create_level(
     request: Request, payload: AdminLevelRequest, session: Session = Depends(get_db_session)
@@ -1116,9 +1194,7 @@ def admin_get_strava_activity_history(
     require_permission(session, admin_token_from_request(request), "mapping.read")
     return success(
         request,
-        list_strava_activity_history(
-            session, q, status, guild, from_date, to_date, limit, offset
-        ),
+        list_strava_activity_history(session, q, status, guild, from_date, to_date, limit, offset),
     )
 
 
@@ -1158,9 +1234,7 @@ def admin_strava_control_account_update(
             "At least one account setting is required.",
         )
     try:
-        result = request_configured_control(
-            settings, "PUT", "/account", values, timeout_seconds=10
-        )
+        result = request_configured_control(settings, "PUT", "/account", values, timeout_seconds=10)
         result = _strava_account_envelope(result)
     except StravaControlError as exc:
         raise DomainError("STRAVA_SYNC_UNAVAILABLE", str(exc), 503) from exc

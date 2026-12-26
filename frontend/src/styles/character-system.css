@@ -1,0 +1,117 @@
+/* Character System V1: transparent atlas layers share one stable feet baseline. */
+.ora-character {
+  --character-accent: var(--orathia-accent, #43c6b4);
+  isolation: isolate;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  min-width: 0;
+}
+
+.ora-character img {
+  position: absolute;
+  pointer-events: none;
+  object-fit: contain;
+  image-rendering: pixelated;
+  user-select: none;
+}
+
+/* Keeps the pre-existing runner host contract without loading Phaser. */
+.ora-character__compat-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ora-character__sprite {
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 93%;
+  animation: ora-character-idle 2.8s steps(2, end) infinite;
+}
+
+.ora-character__effect--red-foot-aura {
+  left: 16%;
+  top: 66%;
+  z-index: 1;
+  width: 68%;
+  height: 34%;
+  animation: ora-character-foot-aura 1.8s ease-in-out infinite;
+  filter: drop-shadow(0 0 5px #ff662b);
+}
+
+.ora-character__effect--gold-body-aura {
+  left: 1%;
+  top: 0;
+  z-index: 1;
+  width: 98%;
+  height: 97%;
+  animation: ora-character-body-aura 2.5s ease-in-out infinite;
+  filter: drop-shadow(0 0 6px #fbd63e);
+}
+
+.ora-character__effect--star-glow {
+  left: 68%;
+  top: 8%;
+  z-index: 3;
+  width: 20%;
+  height: 20%;
+  animation: ora-character-star-glow 1.6s ease-in-out infinite;
+  filter: drop-shadow(0 0 4px #ffe866);
+}
+
+@keyframes ora-character-idle {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-1.5%) scale(1.01);
+  }
+}
+
+@keyframes ora-character-foot-aura {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes ora-character-body-aura {
+  0%,
+  100% {
+    opacity: 0.48;
+  }
+  50% {
+    opacity: 0.82;
+  }
+}
+
+@keyframes ora-character-star-glow {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.9) rotate(-4deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08) rotate(4deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ora-character img {
+    animation: none;
+  }
+}

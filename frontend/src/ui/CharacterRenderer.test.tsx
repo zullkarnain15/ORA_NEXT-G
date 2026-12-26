@@ -1,0 +1,35 @@
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { CharacterRenderer } from './CharacterRenderer';
+
+describe('CharacterRenderer', () => {
+  it('renders the sprite and separate champion effect layers', () => {
+    render(
+      <CharacterRenderer
+        character={{
+          id: 'orathian-champion',
+          name: 'Orathian Champion',
+          min_level: 50,
+          max_level: null,
+          theme_color: '#F6C65B',
+          visual_effect: 'gold-body-aura,star-glow',
+          sprite_asset: 'characters/v1/orathian-champion.png',
+          enabled: true,
+          sort_order: 3,
+        }}
+      />,
+    );
+    expect(screen.getByRole('img', { name: 'Current ORA character' })).toHaveAttribute(
+      'data-character-id',
+      'orathian-champion',
+    );
+    expect(document.querySelectorAll('.ora-character__effect')).toHaveLength(2);
+    expect(document.querySelector('.ora-character__effect--gold-body-aura')).toBeInTheDocument();
+    expect(document.querySelector('.ora-character__effect--star-glow')).toBeInTheDocument();
+  });
+
+  it('keeps an empty visual slot when character data is not available', () => {
+    const { container } = render(<CharacterRenderer character={undefined} />);
+    expect(container.firstElementChild).toHaveAttribute('aria-hidden', 'true');
+  });
+});

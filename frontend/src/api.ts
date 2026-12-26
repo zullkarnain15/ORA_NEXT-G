@@ -1,10 +1,12 @@
 import type {
   ActivityData,
+  AdminCharacterConfig,
   AdminDashboardData,
   AdminMappingData,
   AdminParticipant,
   AdminSessionData,
   ApiResponse,
+  CharacterState,
   GuildData,
   HealthData,
   LeaderboardData,
@@ -116,9 +118,17 @@ export const api = {
   logout: () =>
     request<{ logged_out: boolean }>('/auth/logout', { method: 'POST' }),
   me: () =>
-    request<{ participant: ParticipantData; stats: ParticipantStats }>(
+    request<{ participant: ParticipantData; stats: ParticipantStats; character: CharacterState }>(
       '/auth/me',
     ),
+  characterCurrent: () => request<CharacterState>('/character/current'),
+  wardrobe: () => request<CharacterState>('/character/wardrobe'),
+  equipCharacter: (payload: { mode: 'AUTO' | 'CUSTOM'; character_id?: string | null }) =>
+    request<CharacterState>('/character/equipment', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
   updateProfile: (nickname: string) =>
     request<{ participant: ParticipantData }>('/auth/profile', {
       method: 'PATCH',
@@ -296,6 +306,51 @@ export const api = {
         xp_delta: number;
       }>;
     }>('/admin/master-data'),
+  adminCharacters: () =>
+    request<{
+      active_version: number | null;
+      active: AdminCharacterConfig[];
+      draft_version: number | null;
+      draft: AdminCharacterConfig[];
+    }>('/admin/characters'),
+  adminSaveCharacterDraft: (characters: AdminCharacterConfig[]) =>
+    request<{
+      active_version: number | null;
+      active: AdminCharacterConfig[];
+      draft_version: number | null;
+      draft: AdminCharacterConfig[];
+    }>('/admin/characters/draft', {
+      method: 'POST',
+      body: JSON.stringify({ characters }),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminPreviewCharacters: () =>
+    request<{
+      version: number;
+      valid: boolean;
+      error: string | null;
+      characters: AdminCharacterConfig[];
+    }>('/admin/characters/preview', { method: 'POST' }),
+  adminApplyCharacters: (confirmed: boolean) =>
+    request<{ version: number; affected_participants: number; status: string }>(
+      '/admin/characters/apply',
+      {
+        method: 'POST',
+        body: JSON.stringify({ confirmed }),
+        headers: { 'Content-Type': 'application/json' },
+      },
+    ),
+  adminCharacterAudit: () =>
+    request<{
+      items: Array<{
+        id: string;
+        actor: string;
+        action: string;
+        config_version: number | null;
+        detail: Record<string, unknown> | null;
+        created_at: string;
+      }>;
+    }>('/admin/characters/audit'),
   adminCreateLevel: (payload: {
     level: number;
     name: string;

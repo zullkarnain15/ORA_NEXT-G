@@ -31,10 +31,12 @@ import {
 } from './ui/Pixel';
 import homeCityPromenade from './assets/orathia/environments/home-city-promenade.webp';
 import { OrathiaCard, OrathiaCardHeading, OrathiaStat } from './ui/Orathia';
-import { PhaserRunner } from './ui/PhaserRunner';
 import { QuestMissionCard } from './ui/QuestMissionCard';
+import { CharacterRenderer } from './ui/CharacterRenderer';
+import { WardrobePage } from './WardrobePage';
 import type {
   ActivityData,
+  CharacterState,
   GuildData,
   LeaderboardData,
   ParticipantData,
@@ -45,8 +47,13 @@ import type {
 import './prototype/prototype.css';
 import './styles/orathia-tokens.css';
 import './styles/ora-pixel-frame.css';
+import './styles/character-system.css';
 
-type Session = { participant: ParticipantData; stats: ParticipantStats };
+type Session = {
+  participant: ParticipantData;
+  stats: ParticipantStats;
+  character?: CharacterState;
+};
 type RunFeatureState = {
   flags: RunFeatureFlags | null;
   loading: boolean;
@@ -532,7 +539,11 @@ function Home({
         </div>
         <div className="orathia-promenade" aria-hidden="true">
           <img src={homeCityPromenade} alt="" />
-          <PhaserRunner />
+          <CharacterRenderer
+            className="orathia-phaser"
+            character={session.character?.current}
+            label="Current ORA character"
+          />
         </div>
       </OrathiaCard>
       <OrathiaCard className="orathia-level-card">
@@ -1536,9 +1547,10 @@ function ProfilePage({
             <p>Division: {session.participant.division || '—'}</p>
             <p>Guild: {session.participant.guild || '—'}</p>
           </div>
-          <PhaserRunner
-            className="you-profile-runner"
-            label="Trail Runner character"
+          <CharacterRenderer
+            className="you-profile-character you-profile-runner"
+            character={session.character?.current}
+            label="Current ORA character"
           />
         </div>
         <form onSubmit={(event) => void save(event)}>
@@ -1558,6 +1570,9 @@ function ProfilePage({
         <PixelButton secondary onClick={onLogout}>
           LOG OUT
         </PixelButton>
+        <Link className="pixel-button secondary you-customize-button" to="/wardrobe">
+          CUSTOMIZE CHARACTER
+        </Link>
       </Panel>
       <Panel
         title="RPG STATS"
@@ -1611,6 +1626,9 @@ export default function Application() {
     Boolean(session),
     location.pathname === '/run',
   );
+  const updateCharacter = useCallback((character: CharacterState) => {
+    setSession((current) => (current ? { ...current, character } : current));
+  }, []);
   function logout() {
     void api.logout().finally(() => {
       setSession(null);
@@ -1695,6 +1713,21 @@ export default function Application() {
                   session={session}
                   onSession={setSession}
                   onLogout={logout}
+                />
+              </Screen>
+            ) : (
+              <Navigate to="/login" replace />
+            )
+          }
+        />
+        <Route
+          path="/wardrobe"
+          element={
+            session ? (
+              <Screen slug="profile">
+                <WardrobePage
+                  initialCharacter={session.character}
+                  onCharacterChange={updateCharacter}
                 />
               </Screen>
             ) : (

@@ -53,7 +53,7 @@ export default [
   },
   {
     files: ['e2e/**/*.{ts,tsx}'],
-    languageOptions: { globals: { document: 'readonly' } },
+    languageOptions: { globals: { document: 'readonly', URL: 'readonly' } },
   },
   {
     files: ['src/sw-template.js'],

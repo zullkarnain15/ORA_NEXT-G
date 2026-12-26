@@ -34,6 +34,11 @@ class NicknameRequest(BaseModel):
     nickname: str
 
 
+class CharacterEquipmentRequest(BaseModel):
+    mode: str
+    character_id: str | None = None
+
+
 class GPSPointRequest(BaseModel):
     sequence: int
     latitude: float
@@ -187,6 +192,26 @@ class AdminConfigurationRequest(BaseModel):
     data_type: str = "string"
     description: str | None = None
     active: bool = True
+
+
+class AdminCharacterEvolution(BaseModel):
+    id: str
+    name: str
+    min_level: int = Field(ge=1)
+    max_level: int | None = Field(default=None, ge=1)
+    theme_color: str
+    visual_effect: str | None = None
+    sprite_asset: str
+    enabled: bool = True
+    sort_order: int = 0
+
+
+class AdminCharacterDraftRequest(BaseModel):
+    characters: list[AdminCharacterEvolution] = Field(min_length=1, max_length=100)
+
+
+class AdminCharacterApplyRequest(BaseModel):
+    confirmed: bool = False
 
 
 class AdminAttendanceRewardRequest(BaseModel):

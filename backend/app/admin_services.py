@@ -54,6 +54,8 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
         "admin.users.write",
         "levels.write",
         "config.write",
+        "character.read",
+        "character.write",
         "attendance.write",
         "attendance.read",
         "xp.adjust",
@@ -74,6 +76,8 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
         "events.write",
         "attendance.write",
         "attendance.read",
+        "character.read",
+        "character.write",
         "audit.read",
     },
     "VIEWER": {
@@ -83,6 +87,7 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
         "strava.read",
         "activities.read",
         "attendance.read",
+        "character.read",
         "audit.read",
     },
 }
@@ -810,10 +815,14 @@ def reset_participant_pin(
                 created_at=now,
             )
         )
-    revoked = session.query(ParticipantSession).filter(
-        ParticipantSession.participant_id == participant.id,
-        ParticipantSession.revoked_at.is_(None),
-    ).update({ParticipantSession.revoked_at: now}, synchronize_session=False)
+    revoked = (
+        session.query(ParticipantSession)
+        .filter(
+            ParticipantSession.participant_id == participant.id,
+            ParticipantSession.revoked_at.is_(None),
+        )
+        .update({ParticipantSession.revoked_at: now}, synchronize_session=False)
+    )
     _audit(
         session,
         principal,
@@ -839,10 +848,14 @@ def archive_participant(session: Session, principal: dict, participant_id: str) 
         raise DomainError("PARTICIPANT_NOT_FOUND", "Participant not found.", 404)
     participant.status = "inactive"
     now = utc_now()
-    revoked = session.query(ParticipantSession).filter(
-        ParticipantSession.participant_id == participant.id,
-        ParticipantSession.revoked_at.is_(None),
-    ).update({ParticipantSession.revoked_at: now}, synchronize_session=False)
+    revoked = (
+        session.query(ParticipantSession)
+        .filter(
+            ParticipantSession.participant_id == participant.id,
+            ParticipantSession.revoked_at.is_(None),
+        )
+        .update({ParticipantSession.revoked_at: now}, synchronize_session=False)
+    )
     _audit(
         session,
         principal,
@@ -1288,7 +1301,7 @@ def list_strava_activity_history(
 ) -> dict:
     rows = session.scalars(
         select(Activity)
-            .where(Activity.source_system.in_(("strava_sync", "strava_import")))
+        .where(Activity.source_system.in_(("strava_sync", "strava_import")))
         .order_by(Activity.started_at.desc())
     ).all()
     items = []

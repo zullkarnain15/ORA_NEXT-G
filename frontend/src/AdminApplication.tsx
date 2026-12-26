@@ -26,6 +26,7 @@ import {
 } from './stravaProgress';
 import type {
   AdminDashboardData,
+  AdminCharacterConfig,
   AdminParticipant,
   AdminSessionData,
   ActivityData,
@@ -43,6 +44,7 @@ type Tab =
   | 'events'
   | 'reports'
   | 'master-data'
+  | 'characters'
   | 'admin-users'
   | 'audit';
 
@@ -550,6 +552,157 @@ function AdminDateTimeFields({
         Easy format: {localDateLabel(date)} · 24-hour time
       </small>
     </div>
+  );
+}
+
+function CharacterManagement({ canWrite }: { canWrite: boolean }) {
+  const [active, setActive] = useState<AdminCharacterConfig[]>([]);
+  const [draft, setDraft] = useState<AdminCharacterConfig[]>([]);
+  const [activeVersion, setActiveVersion] = useState<number | null>(null);
+  const [draftVersion, setDraftVersion] = useState<number | null>(null);
+  const [busy, setBusy] = useState('');
+  const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
+  const [preview, setPreview] = useState<{ valid: boolean; error: string | null; version: number } | null>(null);
+
+  const load = useCallback(async () => {
+    setBusy('load');
+    try {
+      const result = await api.adminCharacters();
+      setActive(result.data.active);
+      setDraft(result.data.draft.length ? result.data.draft : result.data.active);
+      setActiveVersion(result.data.active_version);
+      setDraftVersion(result.data.draft_version);
+      setFeedback(null);
+    } catch (reason) {
+      setFeedback({ kind: 'error', message: messageOf(reason) });
+    } finally {
+      setBusy('');
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  function update(index: number, field: keyof AdminCharacterConfig, value: string | number | boolean | null) {
+    setDraft((current) => current.map((row, rowIndex) => (rowIndex === index ? { ...row, [field]: value } : row)));
+    setPreview(null);
+  }
+
+  async function saveDraft() {
+    setBusy('save');
+    try {
+      const result = await api.adminSaveCharacterDraft(draft);
+      setActive(result.data.active);
+      setDraft(result.data.draft);
+      setActiveVersion(result.data.active_version);
+      setDraftVersion(result.data.draft_version);
+      setFeedback({ kind: 'success', message: 'Character evolution draft saved.' });
+    } catch (reason) {
+      setFeedback({ kind: 'error', message: messageOf(reason) });
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function previewDraft() {
+    setBusy('preview');
+    try {
+      const result = await api.adminPreviewCharacters();
+      setPreview({ valid: result.data.valid, error: result.data.error, version: result.data.version });
+      setFeedback({ kind: result.data.valid ? 'success' : 'error', message: result.data.valid ? 'Draft is ready to apply.' : result.data.error ?? 'Draft is invalid.' });
+    } catch (reason) {
+      setFeedback({ kind: 'error', message: messageOf(reason) });
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function applyDraft() {
+    if (!preview?.valid || !window.confirm('Apply this character evolution to participants?')) return;
+    setBusy('apply');
+    try {
+      const result = await api.adminApplyCharacters(true);
+      setFeedback({ kind: 'success', message: `Evolution v${result.data.version} applied to ${result.data.affected_participants} participant(s).` });
+      await load();
+    } catch (reason) {
+      setFeedback({ kind: 'error', message: messageOf(reason) });
+    } finally {
+      setBusy('');
+    }
+  }
+
+  function addCharacter() {
+    const index = draft.length;
+    setDraft((current) => [
+      ...current,
+      {
+        id: `character-${index + 1}`,
+        name: 'New Character',
+        min_level: 1,
+        max_level: null,
+        theme_color: '#43C6B4',
+        visual_effect: null,
+        sprite_asset: 'characters/v1/novice-adventurer.png',
+        enabled: false,
+        sort_order: index,
+      },
+    ]);
+    setPreview(null);
+  }
+
+  return (
+    <section className="admin-character-management" aria-labelledby="character-management-title">
+      <div className="admin-section-heading">
+        <div>
+          <p className="admin-kicker">CHARACTER SYSTEM V1</p>
+          <h2 id="character-management-title">CHARACTER EVOLUTION MASTER</h2>
+          <p>Draft cosmetic evolution ranges without changing XP, levels, rewards or participant records.</p>
+        </div>
+        <div className="admin-character-versions">
+          <span>ACTIVE v{activeVersion ?? '—'}</span>
+          <span>DRAFT v{draftVersion ?? '—'}</span>
+        </div>
+      </div>
+      {feedback && <Status kind={feedback.kind === 'error' ? 'error' : 'empty'}>{feedback.message}</Status>}
+      <div className="admin-character-actions">
+        <PixelButton secondary onClick={addCharacter} disabled={!canWrite || Boolean(busy)}>
+          ADD EVOLUTION
+        </PixelButton>
+        <PixelButton onClick={() => void saveDraft()} disabled={!canWrite || Boolean(busy)}>
+          {busy === 'save' ? 'SAVING...' : 'SAVE DRAFT'}
+        </PixelButton>
+        <PixelButton secondary onClick={() => void previewDraft()} disabled={Boolean(busy)}>
+          {busy === 'preview' ? 'CHECKING...' : 'PREVIEW'}
+        </PixelButton>
+        <PixelButton onClick={() => void applyDraft()} disabled={!canWrite || !preview?.valid || Boolean(busy)}>
+          {busy === 'apply' ? 'APPLYING...' : 'APPLY EVOLUTION'}
+        </PixelButton>
+      </div>
+      <div className="admin-character-list">
+        {draft.map((row, index) => (
+          <article className="admin-character-row" key={`${row.id}-${index}`}>
+            <div className="admin-character-row-heading">
+              <strong>{row.id}</strong>
+              <label>
+                <input type="checkbox" checked={row.enabled} disabled={!canWrite} onChange={(event) => update(index, 'enabled', event.target.checked)} />
+                ENABLED
+              </label>
+            </div>
+            <label>NAME<input value={row.name} disabled={!canWrite} onChange={(event) => update(index, 'name', event.target.value)} /></label>
+            <label>STABLE ID<input value={row.id} disabled aria-readonly="true" /></label>
+            <div className="admin-character-range">
+              <label>MIN LEVEL<input type="number" min="1" value={row.min_level} disabled={!canWrite} onChange={(event) => update(index, 'min_level', Number(event.target.value))} /></label>
+              <label>MAX LEVEL<input type="number" min="1" value={row.max_level ?? ''} placeholder="Unlimited" disabled={!canWrite} onChange={(event) => update(index, 'max_level', event.target.value ? Number(event.target.value) : null)} /></label>
+            </div>
+            <label>THEME COLOR<input value={row.theme_color} disabled={!canWrite} onChange={(event) => update(index, 'theme_color', event.target.value)} /></label>
+            <label>VISUAL EFFECT<input value={row.visual_effect ?? ''} placeholder="red-foot-aura" disabled={!canWrite} onChange={(event) => update(index, 'visual_effect', event.target.value || null)} /></label>
+            <label>SPRITE ASSET<input value={row.sprite_asset} disabled={!canWrite} onChange={(event) => update(index, 'sprite_asset', event.target.value)} /></label>
+          </article>
+        ))}
+      </div>
+      {active.length > 0 && <p className="admin-field-hint">Participants keep owned characters across configuration versions. Apply only after Preview reports valid ranges.</p>}
+    </section>
   );
 }
 
@@ -1860,6 +2013,7 @@ function AdminConsole({
     ['events', 'EVENTS / QR'],
     ['reports', 'REPORTS'],
     ['master-data', 'MASTER DATA'],
+    ['characters', 'CHARACTERS'],
     ['admin-users', 'ADMIN USERS'],
     ['audit', 'AUDIT'],
   ];
@@ -4764,6 +4918,11 @@ function AdminConsole({
                   ))}
                 </Panel>
               </>
+            )}
+            {tab === 'characters' && (
+              <CharacterManagement
+                canWrite={session.permissions.includes('character.write')}
+              />
             )}
             {tab === 'audit' && (
               <Panel title="AUDIT HISTORY" icon="trophy.png">

@@ -34,6 +34,32 @@ export interface ParticipantData {
   guild: string | null;
 }
 
+export interface CharacterEvolutionData {
+  id: string;
+  name: string;
+  min_level: number;
+  max_level: number | null;
+  theme_color: string;
+  visual_effect: string | null;
+  sprite_asset: string;
+  enabled: boolean;
+  sort_order: number;
+  unlocked?: boolean;
+  eligible?: boolean;
+  equipped?: boolean;
+  locked_reason?: string | null;
+  fallback?: boolean;
+}
+
+export interface CharacterState {
+  version: number;
+  level: number;
+  mode: 'AUTO' | 'CUSTOM';
+  current: CharacterEvolutionData & { fallback: boolean };
+  collection: CharacterEvolutionData[];
+  unlocked_count: number;
+}
+
 export interface ParticipantStats {
   total_xp: number;
   current_level: number;
@@ -155,6 +181,18 @@ export interface AdminSessionData {
   permissions: string[];
   expires_in_seconds?: number;
   must_change_password?: boolean;
+}
+
+export interface AdminCharacterConfig {
+  id: string;
+  name: string;
+  min_level: number;
+  max_level: number | null;
+  theme_color: string;
+  visual_effect: string | null;
+  sprite_asset: string;
+  enabled: boolean;
+  sort_order: number;
 }
 
 export interface AdminParticipant {
