@@ -123,15 +123,20 @@ test('Guild Hall keeps dynamic tabs and scenic portrait layout', async ({
   await expect(page.getByText('54.1 KM', { exact: true })).toBeVisible();
 
   const backgroundImage = await page
-    .locator('.guild-hero-panel')
-    .evaluate((node) => window.getComputedStyle(node, '::before').backgroundImage);
+    .locator('.guild-hero-artwork')
+    .evaluate((node) => window.getComputedStyle(node).backgroundImage);
   expect(backgroundImage).toContain('guild-hall.png');
   const heroBorder = await page.locator('.guild-hero-panel').evaluate((node) => {
     const style = window.getComputedStyle(node);
-    return { borderWidth: style.borderTopWidth, clipPath: style.clipPath };
+    return {
+      borderWidth: style.borderTopWidth,
+      clipPath: style.clipPath,
+      hasSharedFrame: node.classList.contains('ora-pixel-frame'),
+    };
   });
-  expect(heroBorder.borderWidth).toBe('2px');
-  expect(heroBorder.clipPath).toContain('polygon');
+  expect(heroBorder.borderWidth).toBe('0px');
+  expect(heroBorder.clipPath).toBe('none');
+  expect(heroBorder.hasSharedFrame).toBeTruthy();
 
   expect(
     await page.evaluate(

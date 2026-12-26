@@ -49,7 +49,7 @@ export function QuestMissionCard({
   } as CSSProperties;
 
   return (
-    <article className="quest-mission-card" style={style}>
+    <article className="quest-mission-card ora-pixel-frame" style={style}>
       <div className="quest-mission-scenic" aria-hidden="true" />
       <div className="quest-mission-body">
         <div className="quest-mission-heading">

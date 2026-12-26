@@ -86,7 +86,9 @@ export function Panel({
     </>
   );
   return (
-    <section className={`pixel-panel ${className}`.trim()}>
+    <section
+      className={`pixel-panel${frameContent ? ' pixel-frame-panel' : ''} ${className}`.trim()}
+    >
       {frameContent ? (
         <>
           <div

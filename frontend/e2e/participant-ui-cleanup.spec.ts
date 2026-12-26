@@ -587,10 +587,10 @@ test('RUN scenic cards preserve a compact portrait layout', async ({
     .evaluate((node) => window.getComputedStyle(node).backgroundImage);
   expect(headerBackground).not.toContain('run-header.png');
   const scenicBackgrounds = await page
-    .locator('.run-import-panel, .run-latest-panel')
+    .locator('.run-import-artwork, .run-latest-artwork')
     .evaluateAll((nodes) =>
       nodes.map((node) =>
-        window.getComputedStyle(node, '::before').backgroundImage,
+        window.getComputedStyle(node).backgroundImage,
       ),
     );
   expect(scenicBackgrounds.join(' ')).toContain('run-import.png');

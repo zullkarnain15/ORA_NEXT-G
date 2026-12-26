@@ -747,32 +747,30 @@
   gap: var(--orathia-space-3);
 }
 .quest-mission-card {
+  --ora-frame-surface: transparent;
   background: var(--orathia-surface);
-  border: 2px solid var(--orathia-card-border);
-  clip-path: polygon(
-    0 10px,
-    4px 10px,
-    4px 4px,
-    10px 4px,
-    10px 0,
-    calc(100% - 10px) 0,
-    calc(100% - 10px) 4px,
-    calc(100% - 4px) 4px,
-    calc(100% - 4px) 10px,
-    100% 10px,
-    100% calc(100% - 10px),
-    calc(100% - 4px) calc(100% - 10px),
-    calc(100% - 4px) calc(100% - 4px),
-    calc(100% - 10px) calc(100% - 4px),
-    calc(100% - 10px) 100%,
-    10px 100%,
-    10px calc(100% - 4px),
-    4px calc(100% - 4px),
-    4px calc(100% - 10px),
-    0 calc(100% - 10px)
-  );
+  border: 0;
+  clip-path: none;
   min-width: 0;
-  overflow: hidden;
+  overflow: visible;
+  padding: 16px;
+  position: relative;
+}
+.quest-mission-card::after {
+  z-index: 2;
+}
+.quest-mission-card .quest-mission-scenic,
+.quest-mission-card .quest-mission-body {
+  position: relative;
+}
+.quest-mission-card .quest-mission-scenic {
+  margin: -14px -14px 0;
+  z-index: 0;
+}
+.quest-mission-card .quest-mission-body {
+  background: var(--orathia-surface);
+  margin-inline: -14px;
+  z-index: 1;
 }
 .quest-mission-scenic {
   background-color: var(--orathia-surface);
@@ -1798,8 +1796,8 @@
   margin-top: 10px;
 }
 .orathia-support-panel {
-  background: var(--orathia-surface);
-  border-color: var(--orathia-raised);
+  background: transparent;
+  border: 0;
 }
 @media (min-width: 640px) {
   .orathia-stat-grid {
@@ -2552,44 +2550,10 @@
   letter-spacing: 0.08em;
 }
 .run-page .run-feature-panel {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  margin: 0 0 18px;
-  border: 1px solid var(--orathia-card-border);
-  border-radius: 4px;
-  background: linear-gradient(180deg, rgb(30 64 56 / 0.98), rgb(20 46 42 / 0.99));
   color: var(--run-text);
 }
-.run-page .run-feature-panel::before,
-.run-page .run-feature-panel::after {
-  position: absolute;
-  z-index: -1;
-  inset-inline: 0;
-  pointer-events: none;
-  content: '';
-}
-.run-page .run-feature-panel::before {
-  top: 0;
-  height: 112px;
-  background-position: center;
-  background-repeat: no-repeat;
-  background-size: cover;
-}
-.run-page .run-feature-panel::after {
-  top: 0;
-  height: 128px;
-  background: linear-gradient(
-    180deg,
-    rgb(20 46 42 / 0.08) 0%,
-    rgb(20 46 42 / 0.24) 38%,
-    rgb(30 64 56 / 0.98) 100%
-  );
-}
-.run-page .run-feature-panel h2,
-.run-page .run-feature-panel > * {
-  position: relative;
-  z-index: 1;
+.run-page .run-feature-panel .pixel-panel-frame-content {
+  background: transparent;
 }
 .run-page .run-feature-panel h2 {
   margin-bottom: 14px;
@@ -2598,30 +2562,56 @@
   line-height: 1.35;
 }
 .run-page .run-live-panel {
+  --ora-frame-surface: transparent;
+}
+.run-page .run-live-panel .pixel-panel-frame-artwork {
   background: linear-gradient(180deg, rgb(46 89 74 / 0.9), rgb(20 46 42 / 0.99));
 }
 .run-page .run-import-panel {
+  padding-top: 16px;
+}
+.run-page .run-import-panel .pixel-panel-frame-content {
   padding-top: 126px;
 }
-.run-page .run-import-panel::before {
+.run-page .run-import-artwork {
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
   background-image: url('../assets/orathia/environments/run-import.png');
 }
 .run-page .run-latest-panel {
+  padding-top: 16px;
+}
+.run-page .run-latest-panel .pixel-panel-frame-content {
   padding-top: 146px;
 }
-.run-page .run-latest-panel::before {
-  height: 144px;
+.run-page .run-latest-artwork {
   background-position: center right;
+  background-repeat: no-repeat;
+  background-size: cover;
   background-image: url('../assets/orathia/environments/run-finish.png');
 }
-.run-page .run-latest-panel::after {
-  height: 162px;
+.run-page .run-latest-artwork::after {
   background: linear-gradient(
     180deg,
     rgb(20 46 42 / 0.08) 0%,
     rgb(20 46 42 / 0.32) 42%,
     rgb(30 64 56 / 0.99) 100%
   );
+  content: '';
+  inset: 0;
+  position: absolute;
+}
+.run-page .run-import-artwork::after {
+  background: linear-gradient(
+    180deg,
+    rgb(20 46 42 / 0.08) 0%,
+    rgb(20 46 42 / 0.24) 38%,
+    rgb(30 64 56 / 0.99) 100%
+  );
+  content: '';
+  inset: 0;
+  position: absolute;
 }
 .run-page label {
   color: var(--run-text);
@@ -2638,15 +2628,15 @@
 .run-page .form-hint {
   color: rgb(255 243 219 / 0.82);
 }
-.run-page .run-import-panel > .pixel-button {
+.run-page .run-import-panel .pixel-button {
   width: 100%;
   border-color: var(--run-accent);
   background: var(--run-accent);
   color: var(--orathia-action-ink);
   font-size: clamp(13px, 3.8vw, 17px);
 }
-.run-page .run-import-panel > .pixel-button:hover:not(:disabled),
-.run-page .run-import-panel > .pixel-button:focus-visible {
+.run-page .run-import-panel .pixel-button:hover:not(:disabled),
+.run-page .run-import-panel .pixel-button:focus-visible {
   background: var(--run-progress);
   border-color: var(--run-progress);
 }
@@ -2681,13 +2671,13 @@
 .run-page .activity-import-result.failed {
   color: var(--run-danger);
 }
-.run-page .run-latest-panel > .pixel-button {
+.run-page .run-latest-panel .pixel-button {
   border-color: var(--run-accent);
   background: transparent;
   color: var(--run-accent);
 }
-.run-page .run-latest-panel > .pixel-button:hover,
-.run-page .run-latest-panel > .pixel-button:focus-visible {
+.run-page .run-latest-panel .pixel-button:hover,
+.run-page .run-latest-panel .pixel-button:focus-visible {
   background: var(--run-accent);
   color: var(--orathia-action-ink);
 }
@@ -2709,10 +2699,10 @@
   .run-page .run-feature-panel {
     padding-inline: 14px;
   }
-  .run-page .run-import-panel {
+  .run-page .run-import-panel .pixel-panel-frame-content {
     padding-top: 118px;
   }
-  .run-page .run-latest-panel {
+  .run-page .run-latest-panel .pixel-panel-frame-content {
     padding-top: 136px;
   }
 }
@@ -2771,40 +2761,10 @@
   color: var(--orathia-action-ink);
 }
 .guild-page .guild-panel {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  margin: 0 0 18px;
-  border: 2px solid var(--orathia-card-border);
-  border-radius: 0;
-  clip-path: polygon(
-    0 10px,
-    4px 10px,
-    4px 4px,
-    10px 4px,
-    10px 0,
-    calc(100% - 10px) 0,
-    calc(100% - 10px) 4px,
-    calc(100% - 4px) 4px,
-    calc(100% - 4px) 10px,
-    100% 10px,
-    100% calc(100% - 10px),
-    calc(100% - 4px) calc(100% - 10px),
-    calc(100% - 4px) calc(100% - 4px),
-    calc(100% - 10px) calc(100% - 4px),
-    calc(100% - 10px) 100%,
-    10px 100%,
-    10px calc(100% - 4px),
-    4px calc(100% - 4px),
-    4px calc(100% - 10px),
-    0 calc(100% - 10px)
-  );
-  background: linear-gradient(180deg, rgb(30 64 56 / 0.98), rgb(20 46 42 / 0.99));
+  color: var(--guild-text);
 }
-.guild-page .guild-panel h2,
-.guild-page .guild-panel > * {
-  position: relative;
-  z-index: 1;
+.guild-page .guild-panel .pixel-panel-frame-content {
+  background: transparent;
 }
 .guild-page .guild-panel h2 {
   margin-bottom: 16px;
@@ -2814,30 +2774,23 @@
 }
 .guild-page .guild-hero-panel {
   min-height: 350px;
-  padding-top: 20px;
+  padding-top: 16px;
 }
-.guild-page .guild-hero-panel::before,
-.guild-page .guild-hero-panel::after {
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  pointer-events: none;
-  content: '';
-}
-.guild-page .guild-hero-panel::before {
-  height: 270px;
+.guild-page .guild-hero-artwork {
   background-image: url('../assets/orathia/environments/guild-hall.png');
   background-position: center right;
   background-repeat: no-repeat;
   background-size: cover;
 }
-.guild-page .guild-hero-panel::after {
-  height: 285px;
+.guild-page .guild-hero-artwork::after {
   background:
     linear-gradient(90deg, rgb(20 46 42 / 0.96) 0%, rgb(20 46 42 / 0.68) 32%, rgb(20 46 42 / 0.12) 72%),
     linear-gradient(180deg, rgb(20 46 42 / 0.04) 42%, rgb(30 64 56 / 0.99) 100%);
+  content: '';
+  inset: 0;
+  position: absolute;
 }
-.guild-page .guild-hero-panel > .pixel-asset {
+.guild-page .guild-hero-panel .pixel-panel-frame-content > .pixel-asset {
   display: block;
   width: 72px;
   height: 72px;
@@ -2873,7 +2826,7 @@
 }
 .guild-page .guild-ranking-panel,
 .guild-page .guild-members-panel {
-  background: linear-gradient(180deg, rgb(30 64 56 / 0.98), rgb(20 46 42 / 0.99));
+  background: transparent;
 }
 .guild-page .ranking-table {
   overflow-x: auto;
@@ -2915,7 +2868,7 @@
   .guild-page .guild-hero-panel {
     min-height: 334px;
   }
-  .guild-page .guild-hero-panel > .pixel-asset {
+  .guild-page .guild-hero-panel .pixel-panel-frame-content > .pixel-asset {
     margin-bottom: 58px;
   }
   .guild-page .guild-hero-panel .stat {

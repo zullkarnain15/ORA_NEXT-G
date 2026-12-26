@@ -585,7 +585,8 @@ function Home({
       <Panel
         title="LATEST ADVENTURE"
         icon="adventure.png"
-        className="orathia-support-panel"
+        className="orathia-support-panel ora-pixel-frame"
+        frameContent
       >
         {latest ? (
           <div className="activity-row">
@@ -599,7 +600,8 @@ function Home({
       <Panel
         title="QUEST BOARD"
         icon="quest.png"
-        className="orathia-support-panel"
+        className="orathia-support-panel ora-pixel-frame"
+        frameContent
       >
         <p>
           {quests.length} active mission{quests.length === 1 ? '' : 's'}.
@@ -991,7 +993,8 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
             <Panel
               title="LIVE RUN"
               icon="run.png"
-              className="run-feature-panel run-live-panel"
+              className="run-feature-panel run-live-panel ora-pixel-frame"
+              frameContent
             >
               <div className="live-run-metric">
                 {String(Math.floor(runSeconds / 60)).padStart(2, '0')}:
@@ -1035,7 +1038,9 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
             <Panel
               title="STRAVA ACTIVITY IMPORT"
               icon="adventure.png"
-              className="run-feature-panel run-import-panel"
+              className="run-feature-panel run-import-panel ora-pixel-frame"
+              frameContent
+              frameArtworkClassName="run-import-artwork"
             >
               <label htmlFor="strava-activity-link">STRAVA ACTIVITY LINK</label>
               <input
@@ -1083,7 +1088,9 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
             <Panel
               title="LATEST SUBMISSION"
               icon="adventure.png"
-              className="run-feature-panel run-latest-panel"
+              className="run-feature-panel run-latest-panel ora-pixel-frame"
+              frameContent
+              frameArtworkClassName="run-latest-artwork"
             >
               {activityImportHistory.length === 0 ? (
                 <Status kind="empty">NO IMPORT SUBMISSIONS</Status>
@@ -1187,7 +1194,9 @@ function GuildPage({ session }: { session: Session }) {
         <Panel
           title={guild.guild.name}
           icon="guild.png"
-          className="guild-panel guild-hero-panel"
+          className="guild-panel guild-hero-panel ora-pixel-frame"
+          frameContent
+          frameArtworkClassName="guild-hero-artwork"
         >
           <Asset name="guild.png" alt="Original guild emblem" size={56} />
           <div className="stat-grid">
@@ -1204,7 +1213,8 @@ function GuildPage({ session }: { session: Session }) {
         <Panel
           title="GLOBAL RANKING"
           icon="trophy.png"
-          className="guild-panel guild-ranking-panel"
+          className="guild-panel guild-ranking-panel ora-pixel-frame"
+          frameContent
         >
           <div
             className="ranking-table"
@@ -1263,7 +1273,8 @@ function GuildPage({ session }: { session: Session }) {
         <Panel
           title="GUILD MEMBERS"
           icon="guild.png"
-          className="guild-panel guild-members-panel"
+          className="guild-panel guild-members-panel ora-pixel-frame"
+          frameContent
         >
           <div
             className="ranking-table"
@@ -1312,7 +1323,8 @@ function GuildPage({ session }: { session: Session }) {
         <Panel
           title="GUILD RANKING"
           icon="guild.png"
-          className="guild-panel guild-ranking-panel"
+          className="guild-panel guild-ranking-panel ora-pixel-frame"
+          frameContent
         >
           <div
             className="ranking-table"

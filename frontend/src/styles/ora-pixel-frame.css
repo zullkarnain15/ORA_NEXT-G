@@ -62,6 +62,42 @@
 .ora-pixel-frame:focus-within {
   --ora-frame-line: #43C6B4;
 }
+
+/* Panel adapter: one shared frame with separate artwork and live-content layers. */
+.pixel-panel.pixel-frame-panel {
+  isolation: isolate;
+  position: relative;
+  overflow: visible;
+  margin: 0 0 18px;
+  padding: 16px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.pixel-panel.pixel-frame-panel::after {
+  --ora-frame-surface: transparent;
+  z-index: 2;
+}
+.pixel-panel.pixel-frame-panel .pixel-panel-frame-artwork {
+  background-color: var(--orathia-surface);
+  inset: 2px;
+  pointer-events: none;
+  position: absolute;
+  z-index: 0;
+}
+.pixel-panel.pixel-frame-panel .pixel-panel-frame-content {
+  background: transparent;
+  min-height: inherit;
+  overflow: hidden;
+  padding: 18px;
+  position: relative;
+  z-index: 1;
+}
+.pixel-panel.pixel-frame-panel .pixel-panel-frame-content > * {
+  position: relative;
+  z-index: 1;
+}
 @supports not (clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%)) {
   .ora-pixel-frame { border: 2px solid var(--ora-frame-line); background: var(--ora-frame-surface); }
   .ora-pixel-frame::before, .ora-pixel-frame::after { display: none; }

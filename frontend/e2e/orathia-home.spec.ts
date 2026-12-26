@@ -136,7 +136,7 @@ for (const width of [360, 390, 430]) {
     await expect(
       page.getByRole('heading', { name: 'EVENT ATTENDANCE' }),
     ).toBeVisible();
-    await expect(page.locator('.orathia-home .ora-pixel-frame')).toHaveCount(6);
+    await expect(page.locator('.orathia-home .ora-pixel-frame')).toHaveCount(8);
     await expect(
       page.locator('.orathia-home .ora-pixel-frame .ora-pixel-frame'),
     ).toHaveCount(0);

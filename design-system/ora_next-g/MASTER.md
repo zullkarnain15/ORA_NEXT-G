@@ -165,9 +165,10 @@ Preserve the existing `api.guild()` and `api.leaderboard()` behavior, My Guild /
 
 ## Shared participant pixel frame
 
-Use `frontend/src/styles/ora-pixel-frame.css` and the `ora-pixel-frame` class for the outer participant card hierarchy. YOU RPG Stats and the Home Adventurer Card, Level Progress, statistic cards and Event Attendance share this frame for identical stepped corners, emerald double-line border, corner glints, surface tone and border weight. Keep artwork and live content in a nested surface layer with no nested pixel frame or duplicate border.
+Use `frontend/src/styles/ora-pixel-frame.css` and the `ora-pixel-frame` class for the outer participant card hierarchy across HOME, QUEST, RUN, GUILD and YOU. Home Adventurer Card, Level Progress, statistic cards, Event Attendance, Quest mission cards, Run feature/submission cards, Guild cards and YOU RPG Stats share this frame for identical stepped corners, emerald double-line border, corner glints, surface tone and border weight. Keep artwork and live content in a nested surface layer with no nested pixel frame or duplicate border.
 
 Home scenic cards use a separate absolute artwork layer at `inset: 2px`, above the frame surface and below live content. Text and controls use `z-index: 1`, while frame glints remain above the artwork. Keep readability gradients on the left text zone and preserve clear scenery on the right. Avoid artwork backgrounds on padded content surfaces, which create gaps before the inner frame.
+Panel-based cards should use `frameContent` and, only for scenic cards, `frameArtworkClassName`; this keeps the shared frame, artwork layer and live content consistent. Empty and conditional main cards follow the same rule. Inputs, buttons, progress bars, tabs, table rows and stat tiles are nested content and must not receive another frame.
 
 ## Visual Sprint 05 — YOU Profile Pixel Frame and Trail Runner
 
