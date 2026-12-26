@@ -65,6 +65,22 @@ The five Home card illustrations use the full-bleed background assets below. The
 
 Use `background-position: right center`, no-repeat, and a surface-colored left-to-right fade so the artwork blends into `#1E4038` and the left text safe zone remains readable. Use `cover` for compact stat cards; use a right-aligned `auto 100%` layer for wide level and event cards. Do not add white halos, sticker outlines, stacked borders, or extra decorative layers. Crop or suppress artwork at narrow widths when required to preserve 4.5:1 normal text contrast and keep values/actions fully readable. The previous `decor-*` files remain in the registry for rollback only and must not render on the Home cards.
 
+## 7. Quest Board — Scenic Mission Cards v1.0
+
+The Quest Board extends Orathia Emerald with a scenic banner and reusable mission cards. Use the real structured `quest_type` value to select one of the individual panorama backgrounds below; do not infer artwork from the title or render the approved mockup as a screenshot.
+
+| Quest type | Background asset |
+|---|---|
+| `DISTANCE` | `quests/quest-distance.png` |
+| `RUN_COUNT` | `quests/quest-run-count.png` |
+| `DURATION` | `quests/quest-duration.png` |
+| `RUN_DAYS` | `quests/quest-run-days.png` |
+| `STREAK` | `quests/quest-streak.png` |
+| `XP` | `quests/quest-xp.png` |
+| `GUILD_DISTANCE` | `quests/quest-guild.png` |
+
+Use `quests/quest-header.png` as the Quest Board header background with a dark left text zone. Quest cards keep a scenic upper section that fades into the flat surface information area. Progress, percentage, status, reward XP, title, period and claim controls remain live React UI. Preserve All/Daily/Weekly/Monthly filters, claim eligibility, loading/error/empty states and actual units. Unknown types use the plain surface fallback. Keep four filters readable at 360px, wrap long names without clipping, use one stepped border, and avoid stickers, white halos, stacked frames and Phaser on Quest.
+
 Reference sources: reference/home-approved.png, ui-kit-approved.png, decor-master.png, icon-master.png, character-source/. The UI mockup is never to be displayed as a flat screenshot. Preserve its composition and use live data. The UI kit includes incidental mock branding/tab labels; those are not adopted.
 
 ## 5. Phaser and future extensions

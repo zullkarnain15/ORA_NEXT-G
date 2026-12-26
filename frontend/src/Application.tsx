@@ -27,13 +27,13 @@ import {
   Logo,
   Panel,
   PixelButton,
-  Progress,
   Stat,
   Status,
 } from './ui/Pixel';
 import homeCityPromenade from './assets/orathia/environments/home-city-promenade.png';
 import { OrathiaCard, OrathiaCardHeading, OrathiaStat } from './ui/Orathia';
 import { PhaserRunner } from './ui/PhaserRunner';
+import { QuestMissionCard } from './ui/QuestMissionCard';
 import type {
   ActivityData,
   GuildData,
@@ -640,18 +640,22 @@ function QuestPage({ onSession }: { onSession: (session: Session) => void }) {
     }
   }
   return (
-    <>
-      <header>
+    <div className="quest-page">
+      <header className="quest-board-banner">
         <h1>QUEST BOARD</h1>
-        <p>LEGACY ORA MISSIONS</p>
       </header>
       {error && <Status kind="error">{error}</Status>}
       {message && <Status kind="empty">{message}</Status>}
-      <div className="tab-row" role="tablist" aria-label="Quest periods">
+      <div
+        className="tab-row quest-period-filters"
+        role="tablist"
+        aria-label="Quest periods"
+      >
         {['ALL', 'DAILY', 'WEEKLY', 'MONTHLY'].map((value) => (
           <button
             key={value}
             type="button"
+            role="tab"
             className={period === value ? 'active' : ''}
             aria-selected={period === value}
             onClick={() => setPeriod(value)}
@@ -663,39 +667,29 @@ function QuestPage({ onSession }: { onSession: (session: Session) => void }) {
       {quests.length === 0 && !error && (
         <Status kind="loading">Loading quests...</Status>
       )}
-      {quests
-        .filter(
-          (quest) =>
-            period === 'ALL' || quest.period_type.toUpperCase() === period,
-        )
-        .map((quest) => (
-          <Panel key={quest.id} title={quest.name} icon="quest.png">
-            <p>
-              {quest.progress} / {quest.target_value} {quest.unit} · reward{' '}
-              {quest.reward_xp} XP
-            </p>
-            <Progress
-              value={quest.progress_percent}
-              label={`${quest.name} progress`}
+      <div className="quest-mission-list">
+        {quests
+          .filter(
+            (quest) =>
+              period === 'ALL' || quest.period_type?.toUpperCase() === period,
+          )
+          .map((quest) => (
+            <QuestMissionCard
+              key={quest.id}
+              quest={quest}
+              busy={busy === quest.id}
+              onClaim={() => void claim(quest.id)}
             />
-            {quest.claimed ? (
-              <Status kind="empty">Claimed for this period.</Status>
-            ) : quest.claimable ? (
-              <PixelButton
-                onClick={() => void claim(quest.id)}
-                disabled={busy === quest.id}
-              >
-                CLAIM REWARD
-              </PixelButton>
-            ) : (
-              <Status kind="empty">
-                {quest.claim_blocked_reason ||
-                  (quest.completed ? 'Completed.' : 'In progress.')}
-              </Status>
-            )}
-          </Panel>
-        ))}
-    </>
+          ))}
+      </div>
+      {quests.length > 0 &&
+        quests.filter(
+          (quest) =>
+            period === 'ALL' || quest.period_type?.toUpperCase() === period,
+        ).length === 0 && (
+          <Status kind="empty">No quests in this period.</Status>
+        )}
+    </div>
   );
 }
 

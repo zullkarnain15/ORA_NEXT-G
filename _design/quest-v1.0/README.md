@@ -1,0 +1,2 @@
+# ORA Quest Visual Pack V1.0
+Extract into D:\ORA_NEXT-G\_design\quest-v1.0. Review docs/QUEST_DESIGN_ADDENDUM.md and the approved V2 reference. Integrate the eight asset files into the existing frontend path as appropriate, update repo DESIGN_SYSTEM.md or canonical MASTER.md, and implement only Quest cosmetics on feature/orathia-visual. Maintain actual mission data, filters, rewards, claim eligibility and behavior. Test locally and review before any merge or deployment.

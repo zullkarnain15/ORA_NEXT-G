@@ -667,6 +667,250 @@
   }
 }
 
+/* Visual Sprint 02: Scenic Mission Cards. */
+.quest-page {
+  display: grid;
+  gap: var(--orathia-space-4);
+  color: var(--orathia-text);
+}
+.quest-board-banner {
+  background-color: var(--orathia-surface);
+  background-image: linear-gradient(
+      90deg,
+      var(--orathia-background) 0%,
+      rgb(var(--orathia-surface-rgb) / 0.96) 36%,
+      rgb(var(--orathia-surface-rgb) / 0.42) 65%,
+      rgb(var(--orathia-surface-rgb) / 0.08) 100%
+    ),
+    url('../assets/orathia/quests/quest-header.png');
+  background-position:
+    center,
+    right center;
+  background-repeat: no-repeat, no-repeat;
+  background-size:
+    100% 100%,
+    cover;
+  border: 2px solid var(--orathia-card-border);
+  clip-path: polygon(
+    0 10px,
+    4px 10px,
+    4px 4px,
+    10px 4px,
+    10px 0,
+    calc(100% - 10px) 0,
+    calc(100% - 10px) 4px,
+    calc(100% - 4px) 4px,
+    calc(100% - 4px) 10px,
+    100% 10px,
+    100% calc(100% - 10px),
+    calc(100% - 4px) calc(100% - 10px),
+    calc(100% - 4px) calc(100% - 4px),
+    calc(100% - 10px) calc(100% - 4px),
+    calc(100% - 10px) 100%,
+    10px 100%,
+    10px calc(100% - 4px),
+    4px calc(100% - 4px),
+    4px calc(100% - 10px),
+    0 calc(100% - 10px)
+  );
+  min-height: 112px;
+  padding: 30px 20px;
+}
+.quest-board-banner h1 {
+  color: var(--orathia-achievement);
+  font-family: OraPixel, monospace;
+  font-size: clamp(24px, 8vw, 38px);
+  line-height: 1.2;
+  margin: 0;
+}
+.quest-period-filters {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+}
+.quest-period-filters button {
+  background: transparent;
+  border: 2px solid var(--orathia-raised);
+  color: var(--orathia-text);
+  min-height: 48px;
+  min-width: 0;
+  padding: 8px 4px;
+}
+.quest-period-filters button.active {
+  background: var(--orathia-accent);
+  border-color: var(--orathia-accent);
+  color: var(--orathia-action-ink);
+}
+.quest-mission-list {
+  display: grid;
+  gap: var(--orathia-space-4);
+}
+.quest-mission-card {
+  background: var(--orathia-surface);
+  border: 2px solid var(--orathia-card-border);
+  clip-path: polygon(
+    0 10px,
+    4px 10px,
+    4px 4px,
+    10px 4px,
+    10px 0,
+    calc(100% - 10px) 0,
+    calc(100% - 10px) 4px,
+    calc(100% - 4px) 4px,
+    calc(100% - 4px) 10px,
+    100% 10px,
+    100% calc(100% - 10px),
+    calc(100% - 4px) calc(100% - 10px),
+    calc(100% - 4px) calc(100% - 4px),
+    calc(100% - 10px) calc(100% - 4px),
+    calc(100% - 10px) 100%,
+    10px 100%,
+    10px calc(100% - 4px),
+    4px calc(100% - 4px),
+    4px calc(100% - 10px),
+    0 calc(100% - 10px)
+  );
+  min-width: 0;
+  overflow: hidden;
+}
+.quest-mission-scenic {
+  background-color: var(--orathia-surface);
+  background-image: linear-gradient(
+      180deg,
+      rgb(var(--orathia-surface-rgb) / 0.02) 28%,
+      rgb(var(--orathia-surface-rgb) / 0.24) 58%,
+      var(--orathia-surface) 100%
+    ),
+    var(--quest-art);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+  min-height: 138px;
+}
+.quest-mission-body {
+  background: var(--orathia-surface);
+  padding: var(--orathia-space-4);
+}
+.quest-mission-heading {
+  display: grid;
+  gap: 10px;
+}
+.quest-period-badge {
+  align-items: center;
+  border: 2px solid var(--orathia-accent);
+  color: var(--orathia-text);
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 900;
+  justify-self: start;
+  min-height: 36px;
+  padding: 6px 12px;
+}
+.quest-mission-heading h2 {
+  color: var(--orathia-achievement);
+  font-family: OraPixel, monospace;
+  font-size: clamp(18px, 5vw, 28px);
+  line-height: 1.35;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.quest-progress-summary {
+  align-items: baseline;
+  display: flex;
+  font-size: clamp(16px, 4.5vw, 22px);
+  font-variant-numeric: tabular-nums;
+  gap: 12px;
+  justify-content: space-between;
+  margin-top: 18px;
+}
+.quest-progress-summary span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.quest-progress-summary strong {
+  color: var(--orathia-text);
+  flex: 0 0 auto;
+}
+.quest-progress-track {
+  background: var(--orathia-background);
+  border: 2px solid var(--orathia-accent);
+  min-height: 26px;
+  padding: 3px;
+  margin-top: 10px;
+}
+.quest-progress-track span {
+  background: var(--orathia-progress);
+  display: block;
+  height: 14px;
+  max-width: 100%;
+  min-width: 0;
+}
+.quest-mission-footer {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+  margin-top: 16px;
+}
+.quest-mission-footer .status-message {
+  align-items: center;
+  border: 0;
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  min-height: 44px;
+  padding: 0;
+}
+.quest-status-dot {
+  background: var(--orathia-progress);
+  display: block;
+  flex: 0 0 14px;
+  height: 14px;
+  width: 14px;
+}
+.quest-reward {
+  align-items: center;
+  border: 2px solid var(--orathia-achievement);
+  color: var(--orathia-achievement);
+  display: inline-flex;
+  font-size: 16px;
+  font-weight: 900;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 12px;
+}
+.quest-reward span {
+  color: var(--orathia-text);
+  font-family: OraPixel, monospace;
+  font-size: 11px;
+}
+.quest-mission-body > .pixel-button {
+  margin-top: 12px;
+  min-height: 44px;
+}
+@media (max-width: 380px) {
+  .quest-board-banner {
+    min-height: 104px;
+    padding: 26px 16px;
+  }
+  .quest-period-filters {
+    gap: 5px;
+  }
+  .quest-period-filters button {
+    font-size: 11px;
+    letter-spacing: 0.02em;
+    padding-inline: 2px;
+  }
+  .quest-mission-scenic {
+    min-height: 124px;
+  }
+  .quest-mission-body {
+    padding: 14px;
+  }
+}
+
 /* Admin activity workflow: compact, aligned, and mobile-safe. */
 .admin-center .admin-toolbar {
   display: flex;
@@ -2067,5 +2311,36 @@
   .admin-table-head,
   .admin-data-row {
     min-width: 700px;
+  }
+}
+
+/* Quest filter overrides stay after shared prototype tab rules. */
+.quest-page .quest-period-filters {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+}
+.quest-page .quest-period-filters button {
+  background: transparent;
+  border: 2px solid var(--orathia-raised);
+  color: var(--orathia-text);
+  min-height: 48px;
+  min-width: 0;
+  padding: 8px 4px;
+}
+.quest-page .quest-period-filters button.active {
+  background: var(--orathia-accent);
+  border-color: var(--orathia-accent);
+  color: var(--orathia-action-ink);
+}
+@media (max-width: 380px) {
+  .quest-page .quest-period-filters {
+    gap: 5px;
+  }
+  .quest-page .quest-period-filters button {
+    font-size: 11px;
+    letter-spacing: 0.02em;
+    padding-inline: 2px;
   }
 }
