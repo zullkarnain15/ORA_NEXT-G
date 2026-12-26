@@ -244,31 +244,36 @@ function activityImportUserMessage(
   status: string,
   serverMessage?: string | null,
 ) {
-  if (serverMessage) return serverMessage;
   const normalized = status.trim().toUpperCase();
   if (['QUEUED', 'PENDING_REVIEW', 'PROCESSING'].includes(normalized)) {
-    return 'Your activity is being processed.';
+    return 'Your activity has been submitted for verification. You may safely leave this page.';
   }
-  if (['APPROVED', 'DELIVERED'].includes(normalized)) {
+  if (['APPROVED', 'DELIVERED', 'SUCCESS'].includes(normalized)) {
     return 'Activity successfully imported.';
   }
   if (normalized === 'ALREADY_SYNCED') {
     return 'This activity is already recorded.';
   }
+  if (['FAILED', 'REJECTED'].includes(normalized)) {
+    return 'Unable to import activity. Please try again later.';
+  }
+  if (serverMessage) return serverMessage;
   return 'Unable to import activity. Please try again later.';
 }
 
 function ActivityImportStatusBadge({
   status,
+  showSpinner = false,
 }: {
   status: ActivityImportUiStatus;
+  showSpinner?: boolean;
 }) {
   return (
     <span
       className={`activity-import-result ${status.toLowerCase()}`}
       aria-label={`Import status: ${status}`}
     >
-      {status === 'PROCESSING' && (
+      {showSpinner && status === 'PROCESSING' && (
         <span className="activity-import-spinner" aria-hidden="true" />
       )}
       {status}
@@ -802,17 +807,16 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
     Awaited<ReturnType<typeof api.activityImportHistory>>['data']['items']
   >([]);
   const featureFlags = featureState.flags;
+  const activityImportEnabled = featureFlags?.ACTIVITY_IMPORT_ENABLED === true;
   const applyActivityImportHistory = useCallback(
     (items: ActivityImportHistoryItem[]) => {
       setActivityImportHistory(items);
       const latest = items[0];
       if (!latest) {
-        setActivityImportSubmitting(false);
         setActivityImportResult(null);
         return;
       }
       const processing = activityImportIsProcessing(latest.status);
-      setActivityImportSubmitting(processing);
       setActivityImportResult((current) => {
         if (current === null && !processing) return current;
         return activityImportUiStatus(latest.status);
@@ -820,37 +824,55 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
     },
     [],
   );
-  useEffect(() => {
-    if (!featureFlags) return;
-    if (featureFlags.ACTIVITY_IMPORT_ENABLED) {
-      void api
-        .activityImportHistory()
-        .then((result) => applyActivityImportHistory(result.data.items))
-        .catch(() => undefined);
-    } else {
+  const refreshActivityImportHistory = useCallback(async () => {
+    if (!activityImportEnabled) {
       setActivityImportHistory([]);
+      return;
     }
+    try {
+      const result = await api.activityImportHistory();
+      applyActivityImportHistory(result.data.items);
+    } catch {
+      // Keep the last known submission state when a background refresh fails.
+    }
+  }, [activityImportEnabled, applyActivityImportHistory]);
+  useEffect(() => {
+    if (!featureFlags) return undefined;
+    void refreshActivityImportHistory();
     void syncQueued()
       .then((result) => setQueued(result.remaining))
       .catch(() => undefined);
-  }, [applyActivityImportHistory, featureFlags]);
+    if (!activityImportEnabled) return undefined;
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshActivityImportHistory();
+      }
+    };
+    window.addEventListener('pageshow', refreshWhenVisible);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      window.removeEventListener('pageshow', refreshWhenVisible);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
+  }, [activityImportEnabled, featureFlags, refreshActivityImportHistory]);
   useEffect(() => {
-    if (!featureFlags?.ACTIVITY_IMPORT_ENABLED) return undefined;
+    if (!activityImportEnabled) return undefined;
     if (
       !activityImportHistory.some((item) =>
-        ['QUEUED', 'PROCESSING', 'PENDING_REVIEW'].includes(item.status),
+        activityImportIsProcessing(item.status),
       )
     ) {
       return undefined;
     }
     const timer = window.setInterval(() => {
-      void api
-        .activityImportHistory()
-        .then((history) => applyActivityImportHistory(history.data.items))
-        .catch(() => undefined);
+      void refreshActivityImportHistory();
     }, 5000);
     return () => window.clearInterval(timer);
-  }, [activityImportHistory, applyActivityImportHistory, featureFlags]);
+  }, [
+    activityImportEnabled,
+    activityImportHistory,
+    refreshActivityImportHistory,
+  ]);
   useEffect(() => {
     if (runState !== 'running') return undefined;
     const timer = window.setInterval(
@@ -866,18 +888,21 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
     setActivityImportResult(null);
     try {
       if (!activityImportUrl.trim()) {
+        setActivityImportSubmitting(false);
         setActivityImportResult('FAILED');
         setActivityImportMessage('Please enter a valid Strava activity link.');
         return;
       }
       const result = await api.activityImportSubmit(activityImportUrl.trim());
+      setActivityImportSubmitting(false);
       setActivityImportResult(activityImportUiStatus(result.data.status));
-      setActivityImportSubmitting(
-        activityImportIsProcessing(result.data.status),
-      );
       setActivityImportUrl('');
-      const history = await api.activityImportHistory();
-      applyActivityImportHistory(history.data.items);
+      try {
+        const history = await api.activityImportHistory();
+        applyActivityImportHistory(history.data.items);
+      } catch {
+        // The accepted submission remains visible until the next refresh.
+      }
     } catch (reason) {
       setActivityImportResult('FAILED');
       setActivityImportSubmitting(false);
@@ -895,6 +920,10 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
   const activeCardCount = featureFlags
     ? Number(liveRunActive) + Number(featureFlags.ACTIVITY_IMPORT_ENABLED)
     : 0;
+  const latestSubmission = activityImportHistory[0];
+  const latestSubmissionStatus = latestSubmission
+    ? activityImportUiStatus(latestSubmission.status)
+    : null;
   return (
     <>
       <header>
@@ -978,11 +1007,20 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
                 onClick={() => void submitActivityImport()}
                 disabled={activityImportSubmitting}
               >
+                {activityImportSubmitting && (
+                  <span
+                    className="activity-import-spinner"
+                    aria-hidden="true"
+                  />
+                )}
                 {activityImportSubmitting ? 'SUBMITTING...' : 'SUBMIT ACTIVITY'}
               </PixelButton>
               {activityImportResult && (
                 <p role="status">
-                  <ActivityImportStatusBadge status={activityImportResult} />
+                  <ActivityImportStatusBadge
+                    status={activityImportResult}
+                    showSpinner={activityImportSubmitting}
+                  />
                   <span className="activity-import-user-message">
                     {activityImportUserMessage(activityImportResult)}
                   </span>
@@ -1001,21 +1039,21 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
                 <div className="activity-import-latest">
                   <div className="activity-import-latest-header">
                     <strong>
-                      {String(
-                        activityImportHistory[0].activity.activity_title ||
-                          activityImportHistory[0].source_url,
-                      )}
+                      {latestSubmissionStatus === 'PROCESSING'
+                        ? 'Awaiting Verification'
+                        : String(
+                            latestSubmission?.activity.activity_title ||
+                              latestSubmission?.source_url,
+                          )}
                     </strong>
                     <ActivityImportStatusBadge
-                      status={activityImportUiStatus(
-                        activityImportHistory[0].status,
-                      )}
+                      status={latestSubmissionStatus || 'PROCESSING'}
                     />
                   </div>
                   <p className="activity-import-user-message">
                     {activityImportUserMessage(
-                      activityImportHistory[0].status,
-                      activityImportHistory[0].user_message,
+                      latestSubmission?.status || 'PROCESSING',
+                      latestSubmission?.user_message,
                     )}
                   </p>
                 </div>

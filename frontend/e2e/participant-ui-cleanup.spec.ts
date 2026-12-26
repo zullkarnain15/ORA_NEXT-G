@@ -70,6 +70,7 @@ type MockImportSubmission = {
   failure_reason: string | null;
   created_at: string;
   activity: { activity_title: string };
+  user_message?: string | null;
 };
 
 type TerminalImportStatus = 'APPROVED' | 'FAILED' | 'ALREADY_SYNCED';
@@ -81,12 +82,14 @@ async function installParticipantApi(page: Page) {
     attendanceCalls: number;
     importHistory: MockImportSubmission[];
     terminalImportStatus: TerminalImportStatus | null;
+    submitDelayMs: number;
   } = {
     flags: { ...allFlags },
     attendanceStatus: 'SUCCESS',
     attendanceCalls: 0,
     importHistory: [],
     terminalImportStatus: null,
+    submitDelayMs: 0,
   };
   await page.route('**/api/v1/**', async (route: Route) => {
     const path = new globalThis.URL(route.request().url()).pathname;
@@ -134,6 +137,11 @@ async function installParticipantApi(page: Page) {
       });
     }
     if (path.endsWith('/activity-import/submit') && method === 'POST') {
+      if (state.submitDelayMs > 0) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, state.submitDelayMs),
+        );
+      }
       state.importHistory = [
         {
           id: 'submission-current',
@@ -257,7 +265,7 @@ test('Run keeps activity navigation inside Latest Submission', async ({
     page.getByRole('heading', { name: 'LATEST SUBMISSION' }),
   ).toBeVisible();
   await expect(
-    page.getByText('Latest Submission', { exact: true }),
+    page.getByText('Awaiting Verification', { exact: true }),
   ).toBeVisible();
   await expect(page.getByRole('link', { name: 'VIEW ACTIVITY' })).toBeVisible();
   await page.screenshot({
@@ -332,22 +340,75 @@ test('Latest Submission maps success and failure to participant-safe statuses', 
       ...state.importHistory[0],
       status: 'FAILED',
       failure_reason: 'The activity link could not be processed.',
+      user_message: 'Internal backend exception',
     },
   ];
   await page.reload();
   await expect(page.getByText('FAILED', { exact: true })).toBeVisible();
   await expect(
     page.getByText('Unable to import activity. Please try again later.'),
-  ).toBeVisible();
-  await expect(
-    page.getByText(/The activity link could not be processed/),
-  ).toHaveCount(0);
+  ).toHaveCount(1);
+  await expect(page.getByText('Internal backend exception')).toHaveCount(0);
   await expect(page.getByText(/^Reason:/)).toHaveCount(0);
 
-  state.importHistory = [{ ...state.importHistory[0], status: 'APPROVED' }];
+  state.importHistory = [
+    {
+      ...state.importHistory[0],
+      status: 'APPROVED',
+      user_message: 'Unable to import activity. Please try again later.',
+    },
+  ];
   await page.reload();
   await expect(page.getByText('SUCCESS', { exact: true })).toBeVisible();
   await expect(page.getByText('FAILED', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Activity successfully imported.')).toHaveCount(
+    1,
+  );
+  await expect(
+    page.getByText('Unable to import activity. Please try again later.'),
+  ).toHaveCount(0);
+});
+
+test('Request loading ends after queue acceptance and refreshes terminal status', async ({
+  page,
+}) => {
+  const state = await installParticipantApi(page);
+  state.submitDelayMs = 500;
+  await page.goto('/run');
+  await page
+    .getByLabel('STRAVA ACTIVITY LINK')
+    .fill('https://strava.app.link/current');
+  await page.getByRole('button', { name: 'SUBMIT ACTIVITY' }).click();
+  await expect(
+    page.getByRole('button', { name: 'SUBMITTING...' }),
+  ).toBeDisabled();
+  await expect(page.locator('.activity-import-spinner')).toHaveCount(1);
+
+  await expect(
+    page.getByRole('button', { name: 'SUBMIT ACTIVITY' }),
+  ).toBeEnabled({ timeout: 3000 });
+  await expect(page.getByText('PROCESSING', { exact: true })).toHaveCount(2);
+  await expect(
+    page.getByText('Awaiting Verification', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      'Your activity has been submitted for verification. You may safely leave this page.',
+      { exact: true },
+    ),
+  ).toHaveCount(2);
+  await expect(page.locator('.activity-import-spinner')).toHaveCount(0);
+
+  state.terminalImportStatus = 'APPROVED';
+  await page.evaluate(() => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(page.getByText('SUCCESS', { exact: true })).toHaveCount(2, {
+    timeout: 3000,
+  });
+  await expect(
+    page.getByText('Activity successfully imported.', { exact: true }),
+  ).toHaveCount(2);
 });
 
 for (const terminalStatus of [
@@ -363,12 +424,10 @@ for (const terminalStatus of [
       .fill('https://strava.app.link/current');
     await page.getByRole('button', { name: 'SUBMIT ACTIVITY' }).click();
     await expect(page.getByText('PROCESSING', { exact: true })).toHaveCount(2);
+    await expect(page.locator('.activity-import-spinner')).toHaveCount(0);
     await expect(
-      page.locator('.activity-import-spinner').first(),
-    ).toBeVisible();
-    await expect(
-      page.getByRole('button', { name: 'SUBMITTING...' }),
-    ).toBeDisabled();
+      page.getByRole('button', { name: 'SUBMIT ACTIVITY' }),
+    ).toBeEnabled();
 
     state.terminalImportStatus = terminalStatus;
     await expect(
