@@ -1123,6 +1123,38 @@
   pointer-events: none;
   position: absolute;
 }
+.orathia-home .orathia-card,
+.orathia-home .orathia-stat,
+.orathia-home .pixel-panel {
+  border: 2px solid var(--orathia-card-border);
+  border-radius: 0;
+  box-shadow: none;
+  clip-path: polygon(
+    0 10px,
+    4px 10px,
+    4px 4px,
+    10px 4px,
+    10px 0,
+    calc(100% - 10px) 0,
+    calc(100% - 10px) 4px,
+    calc(100% - 4px) 4px,
+    calc(100% - 4px) 10px,
+    100% 10px,
+    100% calc(100% - 10px),
+    calc(100% - 4px) calc(100% - 10px),
+    calc(100% - 4px) calc(100% - 4px),
+    calc(100% - 10px) calc(100% - 4px),
+    calc(100% - 10px) 100%,
+    10px 100%,
+    10px calc(100% - 4px),
+    4px calc(100% - 4px),
+    4px calc(100% - 10px),
+    0 calc(100% - 10px)
+  );
+}
+.orathia-home .orathia-card::after {
+  display: none;
+}
 .orathia-background-card {
   border: 1px solid var(--orathia-raised);
   box-shadow: none;

@@ -21,7 +21,7 @@ Version 1.0 | Approved design direction, prototype asset delivery | 2026-12-26
 | text | #FFF3DB | readable text |
 | danger | #FF8379 | error, or event accent when non-semantic |
 
-Use dark ink on filled bright buttons/badges. Do not rely on color alone for status; include existing text or icon. Contrast check text at 4.5:1 for normal text, 3:1 for large text and essential non-text boundaries; use appropriate contrast overlays for background imagery. CSS variable values are defined in the included prototype tokens file. Avoid scattered hardcoded colors.
+Use dark ink on filled bright buttons/badges. Do not rely on color alone for status; include existing text or icon. Contrast check text at 4.5:1 for normal text, 3:1 for large text and essential non-text boundaries; use appropriate contrast overlays for background imagery. CSS variable values are defined in the included prototype tokens file. Avoid scattered hardcoded colors. Home card borders use the `--orathia-card-border` mint token and stepped pixel corners; do not add neon outer outlines or rounded corners to the participant card family.
 
 ## 3. Typography and layout
 - Preserve existing licensed pixel font for short titles and display headings; regular existing sans-serif for body, actions, and numbers. Do not add a new font without checking its license.
