@@ -1,8 +1,11 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { CharacterRenderer } from './CharacterRenderer';
+import { CharacterRenderer, idleFrame } from './CharacterRenderer';
 
 describe('CharacterRenderer', () => {
+  it('holds the grounded pose between short blinks', () => {
+    expect([0, 2649, 2650, 2799, 2800].map(idleFrame)).toEqual([0, 0, 2, 2, 0]);
+  });
   it('renders the sprite and separate champion effect layers', () => {
     render(
       <CharacterRenderer

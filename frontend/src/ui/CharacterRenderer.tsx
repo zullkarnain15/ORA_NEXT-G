@@ -51,6 +51,10 @@ const frameRates: Record<CharacterAnimationState, number> = {
 const sequenceDurationMs = { IDLE: 3000, WALK: 3000, RUN: 4000 } as const;
 const travelPercent = 12;
 
+export function idleFrame(elapsedMs: number) {
+  return elapsedMs % 2800 >= 2650 ? 2 : 0;
+}
+
 function CompatibilityCanvas({ className }: { className: string }) {
   if (!className.includes('you-profile-runner')) return null;
   return (
@@ -164,10 +168,12 @@ export function CharacterRenderer({
       }
       if (autoSequence) {
         const sequence = getSequencePosition(time - startedAt);
-        const frameIndex = Math.floor(((time - startedAt) / 1000) * frameRates[sequence.state]) % frameCounts[sequence.state];
+        const elapsed = Math.max(0, time - startedAt);
+        const frameIndex = sequence.state === 'IDLE' ? idleFrame(elapsed % 10000) : Math.floor((elapsed / 1000) * frameRates[sequence.state]) % frameCounts[sequence.state];
         render(sequence.state, frameIndex, sequence.offset, sequence.facing);
       } else {
-        const frameIndex = Math.floor((time / 1000) * frameRates[animation] * Math.max(0.1, animationSpeed)) % frameCounts[animation];
+        const elapsed = Math.max(0, time - startedAt) * Math.max(0.1, animationSpeed);
+        const frameIndex = animation === 'IDLE' ? idleFrame(elapsed) : Math.floor((elapsed / 1000) * frameRates[animation]) % frameCounts[animation];
         render(animation, frameIndex, 0, facing);
       }
       requestId = window.requestAnimationFrame(tick);
