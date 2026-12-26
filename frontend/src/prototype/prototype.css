@@ -2561,3 +2561,187 @@
     padding-top: 136px;
   }
 }
+
+/* Guild Hall — integrated clubhouse background, live data remains React UI. */
+.guild-page {
+  --guild-surface: #1e4038;
+  --guild-raised: #2e594a;
+  --guild-accent: #43c6b4;
+  --guild-gold: #f6c65b;
+  --guild-text: #fff3db;
+  color: var(--guild-text);
+}
+.guild-page-header {
+  min-height: 142px;
+  margin: -20px -16px 18px;
+  padding: 30px 18px 22px;
+  border-bottom: 1px solid var(--orathia-card-border);
+  background: linear-gradient(180deg, rgb(20 46 42 / 0.98), rgb(9 21 15 / 0.98));
+}
+.guild-page-header h1 {
+  margin: 0;
+  color: var(--guild-gold);
+  font-size: clamp(25px, 8vw, 44px);
+  line-height: 1.2;
+  text-shadow: 2px 2px 0 rgb(9 21 15 / 0.75);
+}
+.guild-page-header p {
+  margin: 8px 0 0;
+  color: var(--guild-text);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+.guild-page .guild-view-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 18px;
+}
+.guild-page .guild-view-tabs button {
+  min-width: 0;
+  min-height: 52px;
+  padding: 8px 4px;
+  border: 2px solid var(--guild-raised);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--guild-text);
+  font-size: clamp(10px, 2.8vw, 13px);
+  line-height: 1.2;
+  white-space: normal;
+}
+.guild-page .guild-view-tabs button.active {
+  border-color: var(--guild-accent);
+  background: var(--guild-accent);
+  color: var(--orathia-action-ink);
+}
+.guild-page .guild-panel {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin: 0 0 18px;
+  border: 1px solid var(--orathia-card-border);
+  border-radius: 0;
+  background: linear-gradient(180deg, rgb(30 64 56 / 0.98), rgb(20 46 42 / 0.99));
+}
+.guild-page .guild-panel h2,
+.guild-page .guild-panel > * {
+  position: relative;
+  z-index: 1;
+}
+.guild-page .guild-panel h2 {
+  margin-bottom: 16px;
+  color: var(--guild-gold);
+  font-size: clamp(15px, 4.8vw, 23px);
+  line-height: 1.35;
+}
+.guild-page .guild-hero-panel {
+  min-height: 350px;
+  padding-top: 20px;
+}
+.guild-page .guild-hero-panel::before,
+.guild-page .guild-hero-panel::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  content: '';
+}
+.guild-page .guild-hero-panel::before {
+  height: 270px;
+  background-image: url('../assets/orathia/environments/guild-hall.png');
+  background-position: center right;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+.guild-page .guild-hero-panel::after {
+  height: 285px;
+  background:
+    linear-gradient(90deg, rgb(20 46 42 / 0.96) 0%, rgb(20 46 42 / 0.68) 32%, rgb(20 46 42 / 0.12) 72%),
+    linear-gradient(180deg, rgb(20 46 42 / 0.04) 42%, rgb(30 64 56 / 0.99) 100%);
+}
+.guild-page .guild-hero-panel > .pixel-asset {
+  display: block;
+  width: 72px;
+  height: 72px;
+  margin: 10px 0 72px;
+  image-rendering: pixelated;
+}
+.guild-page .guild-hero-panel .stat-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 0;
+}
+.guild-page .guild-hero-panel .stat {
+  min-width: 0;
+  padding: 12px 10px;
+  border: 1px solid rgb(67 198 180 / 0.68);
+  border-radius: 4px;
+  background: rgb(9 21 15 / 0.66);
+}
+.guild-page .guild-hero-panel .stat span {
+  display: block;
+  color: var(--guild-text);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+}
+.guild-page .guild-hero-panel .stat strong {
+  display: block;
+  margin-top: 4px;
+  color: var(--guild-gold);
+  font-size: clamp(17px, 4.8vw, 26px);
+  overflow-wrap: anywhere;
+}
+.guild-page .guild-ranking-panel,
+.guild-page .guild-members-panel {
+  background: linear-gradient(180deg, rgb(30 64 56 / 0.98), rgb(20 46 42 / 0.99));
+}
+.guild-page .ranking-table {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.guild-page .ranking-row {
+  border-bottom-color: rgb(120 199 150 / 0.62);
+}
+.guild-page .ranking-heading {
+  color: rgb(255 243 219 / 0.78);
+}
+.guild-page .ranking-row--current {
+  border-left-color: var(--guild-accent);
+  background: rgb(67 198 180 / 0.12);
+}
+.guild-page .ranking-name strong {
+  color: var(--guild-text);
+  overflow-wrap: anywhere;
+}
+.guild-page .ranking-name small {
+  color: rgb(255 243 219 / 0.72);
+}
+.guild-page .ranking-guild-name .pixel-asset {
+  width: 28px;
+  height: 28px;
+}
+@media (max-width: 380px) {
+  .guild-page .guild-view-tabs {
+    gap: 5px;
+  }
+  .guild-page .guild-view-tabs button {
+    min-height: 48px;
+    padding-inline: 2px;
+    font-size: 10px;
+  }
+  .guild-page .guild-panel {
+    padding-inline: 14px;
+  }
+  .guild-page .guild-hero-panel {
+    min-height: 334px;
+  }
+  .guild-page .guild-hero-panel > .pixel-asset {
+    margin-bottom: 58px;
+  }
+  .guild-page .guild-hero-panel .stat {
+    padding-inline: 7px;
+  }
+}

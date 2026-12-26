@@ -95,6 +95,12 @@ Use `#142E2A` / `#1E4038` surfaces, `#43C6B4` filled primary actions, `#8DDA78` 
 
 At 360px, 390px and 430px portrait widths, keep the title, URL field, submit action, latest status/message and View Activity action readable with no horizontal overflow. Use 44px minimum controls and retain the existing status text and terminal-state behavior.
 
+## 9. Guild Hall — Dynamic Ranking Cards v1.0
+
+The participant Guild Hall uses `environments/guild-hall.png` as one integrated CSS background for the My Guild hero card. The scenic clubhouse is right-weighted with a dark emerald readability fade; guild name, emblem, Members, Guild XP and Distance remain live React content. Do not render the panorama as a sticker or use the approved reference screenshot as a UI background.
+
+Keep the existing My Guild, Global Ranking and Guild Ranking tabs, real emblem, member rows, rank values, columns, current-user highlight, loading/error/no-guild semantics and API behavior. Use solid Orathia surfaces for ranking cards, teal active tabs, gold display values and cream body text. Preserve one visible border, no white halos or stacked frames, 44px tab targets, readable long names/large values and no horizontal overflow at 360px, 390px or desktop widths. No backend, Admin Center, membership, XP, activity, reward or navigation changes.
+
 Reference sources: reference/home-approved.png, ui-kit-approved.png, decor-master.png, icon-master.png, character-source/. The UI mockup is never to be displayed as a flat screenshot. Preserve its composition and use live data. The UI kit includes incidental mock branding/tab labels; those are not adopted.
 
 ## 5. Phaser and future extensions

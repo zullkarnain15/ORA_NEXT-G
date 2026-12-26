@@ -1148,13 +1148,17 @@ function GuildPage({ session }: { session: Session }) {
       .catch((reason) => setError(messageOf(reason)));
   }, []);
   return (
-    <>
-      <header>
+    <div className="guild-page">
+      <header className="guild-page-header">
         <h1>GUILD HALL</h1>
         <p>YOUR ADVENTURE COMMUNITY</p>
       </header>
       {error && <Status kind="error">{error}</Status>}
-      <div className="tab-row" role="tablist" aria-label="Guild views">
+      <div
+        className="tab-row guild-view-tabs"
+        role="tablist"
+        aria-label="Guild views"
+      >
         {(
           [
             ['MY_GUILD', 'MY GUILD'],
@@ -1175,7 +1179,11 @@ function GuildPage({ session }: { session: Session }) {
         ))}
       </div>
       {view === 'MY_GUILD' && guild?.guild && (
-        <Panel title={guild.guild.name} icon="guild.png">
+        <Panel
+          title={guild.guild.name}
+          icon="guild.png"
+          className="guild-panel guild-hero-panel"
+        >
           <Asset name="guild.png" alt="Original guild emblem" size={56} />
           <div className="stat-grid">
             <Stat label="MEMBERS" value={String(guild.guild.member_count)} />
@@ -1188,7 +1196,11 @@ function GuildPage({ session }: { session: Session }) {
         </Panel>
       )}
       {view === 'GLOBAL' && (
-        <Panel title="GLOBAL RANKING" icon="trophy.png">
+        <Panel
+          title="GLOBAL RANKING"
+          icon="trophy.png"
+          className="guild-panel guild-ranking-panel"
+        >
           <div
             className="ranking-table"
             role="table"
@@ -1243,7 +1255,11 @@ function GuildPage({ session }: { session: Session }) {
         </Panel>
       )}
       {view === 'MY_GUILD' && guild?.members.length ? (
-        <Panel title="GUILD MEMBERS" icon="guild.png">
+        <Panel
+          title="GUILD MEMBERS"
+          icon="guild.png"
+          className="guild-panel guild-members-panel"
+        >
           <div
             className="ranking-table"
             role="table"
@@ -1288,7 +1304,11 @@ function GuildPage({ session }: { session: Session }) {
         </Panel>
       ) : null}
       {view === 'GUILDS' && (
-        <Panel title="GUILD RANKING" icon="guild.png">
+        <Panel
+          title="GUILD RANKING"
+          icon="guild.png"
+          className="guild-panel guild-ranking-panel"
+        >
           <div
             className="ranking-table"
             role="table"
@@ -1339,7 +1359,7 @@ function GuildPage({ session }: { session: Session }) {
           </div>
         </Panel>
       )}
-    </>
+    </div>
   );
 }
 
