@@ -75,12 +75,29 @@ for (const width of [360, 390, 430]) {
     await installParticipantApi(page);
     await page.goto('/home');
     await expect(page.locator('[data-character-id="adventure-runner"]')).toBeVisible();
+    await expect(page.locator('[data-character-id="adventure-runner"]')).toHaveAttribute('data-animation-state', /IDLE|WALK|RUN/);
     await expect(page.locator('body')).toHaveCSS('overflow-x', 'visible');
     await page.goto('/profile');
     await page.getByRole('link', { name: 'CUSTOMIZE CHARACTER' }).click();
     await expect(page.getByRole('heading', { name: 'WARDROBE' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'LOCKED' })).toHaveCount(2);
+    await page.getByRole('button', { name: 'RUN', exact: true }).click();
+    await expect(page.locator('.wardrobe-preview .ora-character')).toHaveAttribute('data-animation-state', 'RUN');
     await page.getByRole('button', { name: 'CUSTOM COSTUME' }).click();
     await expect(page.getByRole('button', { name: 'CUSTOM COSTUME' })).toBeVisible();
   });
 }
+
+test('Home cycles through the actual idle, walk, and run animation states', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installParticipantApi(page);
+  await page.goto('/home');
+  const runner = page.locator('[data-character-id="adventure-runner"]');
+  await expect(runner).toHaveAttribute('data-animation-state', 'IDLE');
+  await page.waitForTimeout(3600);
+  await expect(runner).toHaveAttribute('data-animation-state', 'WALK');
+  await page.waitForTimeout(3200);
+  await expect(runner).toHaveAttribute('data-animation-state', 'RUN');
+  await page.waitForTimeout(4200);
+  await expect(runner).toHaveAttribute('data-animation-state', 'IDLE');
+});

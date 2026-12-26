@@ -53,6 +53,10 @@ Paths relative to frontend/src/assets/. All artwork in the pack is original conc
 | characters/v1/effects/red-foot-aura.png | Red foot aura effect layer |
 | characters/v1/effects/gold-body-aura.png | Gold body aura effect layer |
 | characters/v1/effects/star-glow.png | Gold champion star-glow effect layer |
+| characters/v2/atlases/novice-adventurer.webp | 6×3 runtime atlas, IDLE/WALK/RUN frames |
+| characters/v2/atlases/adventure-runner.webp | 6×3 runtime atlas, IDLE/WALK/RUN frames |
+| characters/v2/atlases/crimson-guardian.webp | 6×3 runtime atlas, IDLE/WALK/RUN frames |
+| characters/v2/atlases/orathian-champion.webp | 6×3 runtime atlas, IDLE/WALK/RUN frames |
 | environments/home-city-promenade.png | Home city scene; no baked text or player |
 | environments/profile-stage.png | Compact YOU identity-card scenery with readability fade |
 | decor/decor-activities.png | jogging track |
@@ -162,5 +166,13 @@ Character System V1 is an additive participant cosmetic system. It supersedes th
 The active Evolution Master is the source of truth for stable IDs, names, inclusive level ranges, theme colors, sprite paths, effects and enabled state. Initial ranges are novice-adventurer 1–9, adventure-runner 10–24, crimson-guardian 25–49 with `red-foot-aura`, and orathian-champion 50+ with `gold-body-aura,star-glow`. Persistent ownership is idempotent. AUTO selects the active evolution for the participant level; CUSTOM requires persistent ownership and an available character. Disabled or unavailable selections fall back safely without deleting ownership.
 
 The supplied `_design/ora-character-v1` pack is copied to `frontend/src/assets/orathia/characters/v1/` without regenerating or overwriting source artwork. The four 543×724 transparent sprites use a shared feet baseline. Effects remain separate absolute layers above/below the sprite as appropriate, use pixel-crisp rendering, pause under `prefers-reduced-motion`, and never apply a full-card brightness or darkening filter. Wardrobe supports a full-body preview, Auto Evolution/Custom Costume mode, unlocked/locked collection, and 44px minimum controls.
+
+## 12. Character Animation V2
+
+CharacterRenderer uses the supplied `_design/ora-animation-v2` atlases for frame animation. Each atlas is a 6×3 grid of 256×342 cells with four IDLE frames, six WALK frames and six RUN frames. Runtime imports use transparent WebP atlases under `frontend/src/assets/orathia/characters/v2/atlases/`; the PNG frames and atlases remain source assets under `_design`.
+
+IDLE, WALK and RUN use 4, 8 and 11 frames per second. Home runs a 3-second IDLE, 3-second WALK and 4-second RUN loop with bounded path movement and direction changes. Wardrobe exposes the three preview states. YOU uses IDLE. The renderer mirrors the complete visual layer for LEFT facing, so character effects remain attached during movement and direction changes.
+
+Animation frames update through one requestAnimationFrame controller per visible renderer without React state updates per frame. IntersectionObserver, document visibility and `prefers-reduced-motion` stop motion and return the selected or idle pose. Characters without a V2 atlas use the V1 static sprite fallback. Preserve the latest user-redesigned `gold-body-aura.png`, `red-foot-aura.png` and `star-glow.png` assets without regeneration.
 
 Admin Character Management uses a data-backed draft → Preview → Apply workflow. Apply validates that ranges start at level 1, have no overlaps or gaps, and end with one unlimited range; activation is atomic, refreshes assignments without rewriting participant progression, reports affected participants and writes character audit history. Drafts have no participant effect. Asset metadata and source paths remain versioned with the migration and registry.

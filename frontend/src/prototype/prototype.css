@@ -980,6 +980,16 @@
   color: var(--orathia-cream-muted);
   line-height: 1.4;
 }
+.wardrobe-animation-selector {
+  display: grid;
+  gap: 8px;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.wardrobe-animation-selector .pixel-button {
+  min-height: 44px;
+  width: 100%;
+}
 .wardrobe-mode {
   align-items: start;
   grid-template-columns: 1fr;

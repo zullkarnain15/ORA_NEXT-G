@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from './api';
 import type { CharacterState } from './types';
-import { CharacterRenderer } from './ui/CharacterRenderer';
+import { CharacterRenderer, type CharacterAnimationState } from './ui/CharacterRenderer';
 import { PixelButton, Status } from './ui/Pixel';
 
 export function WardrobePage({
@@ -17,6 +17,7 @@ export function WardrobePage({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [previewAnimation, setPreviewAnimation] = useState<CharacterAnimationState>('IDLE');
 
   useEffect(() => {
     let active = true;
@@ -75,13 +76,28 @@ export function WardrobePage({
 
       <section className="wardrobe-preview ora-pixel-frame" aria-labelledby="wardrobe-preview-title">
         <div className="wardrobe-preview-character">
-          <CharacterRenderer character={character.current} label={`${character.current.name} character preview`} />
+          <CharacterRenderer
+            character={character.current}
+            label={`${character.current.name} character preview`}
+            animation={previewAnimation}
+          />
         </div>
         <div className="wardrobe-preview-copy">
           <p className="orathia-eyebrow">CURRENT LOOK</p>
           <h2 id="wardrobe-preview-title">{character.current.name}</h2>
           <p>LEVEL {character.level} · {character.mode === 'AUTO' ? 'AUTO EVOLUTION' : 'CUSTOM COSTUME'}</p>
           {character.current.fallback && <small>Current costume is unavailable. Showing your latest available evolution.</small>}
+        </div>
+        <div className="wardrobe-animation-selector" role="group" aria-label="Animation preview">
+          {(['IDLE', 'WALK', 'RUN'] as const).map((state) => (
+            <PixelButton
+              key={state}
+              secondary={previewAnimation !== state}
+              onClick={() => setPreviewAnimation(state)}
+            >
+              {state}
+            </PixelButton>
+          ))}
         </div>
       </section>
 

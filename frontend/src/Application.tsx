@@ -543,6 +543,7 @@ function Home({
             className="orathia-phaser"
             character={session.character?.current}
             label="Current ORA character"
+            autoSequence
           />
         </div>
       </OrathiaCard>
@@ -1551,6 +1552,7 @@ function ProfilePage({
             className="you-profile-character you-profile-runner"
             character={session.character?.current}
             label="Current ORA character"
+            animation="IDLE"
           />
         </div>
         <form onSubmit={(event) => void save(event)}>

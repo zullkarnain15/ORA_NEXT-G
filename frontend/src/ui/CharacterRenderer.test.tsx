@@ -6,6 +6,8 @@ describe('CharacterRenderer', () => {
   it('renders the sprite and separate champion effect layers', () => {
     render(
       <CharacterRenderer
+        animation="RUN"
+        facing="LEFT"
         character={{
           id: 'orathian-champion',
           name: 'Orathian Champion',
@@ -26,6 +28,9 @@ describe('CharacterRenderer', () => {
     expect(document.querySelectorAll('.ora-character__effect')).toHaveLength(2);
     expect(document.querySelector('.ora-character__effect--gold-body-aura')).toBeInTheDocument();
     expect(document.querySelector('.ora-character__effect--star-glow')).toBeInTheDocument();
+    expect(document.querySelector('.ora-character')).toHaveAttribute('data-animation-state', 'RUN');
+    expect(document.querySelector('.ora-character')).toHaveAttribute('data-facing', 'LEFT');
+    expect(document.querySelector('.ora-character__sprite')).toBeInTheDocument();
   });
 
   it('keeps an empty visual slot when character data is not available', () => {
