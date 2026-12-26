@@ -1,5 +1,6 @@
 const CACHE = 'ora-shell-__VERSION__';
 const SHELL = __ASSETS__;
+const STATIC_ASSET = /\.(?:js|css|webp|png|jpg|jpeg|svg|woff2?|json)$/i;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)));
@@ -44,8 +45,19 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
-  if (SHELL.includes(url.pathname))
+  if (SHELL.includes(url.pathname) || STATIC_ASSET.test(url.pathname))
     event.respondWith(
-      caches.match(url.pathname).then((hit) => hit || fetch(request)),
+      caches.match(request).then((hit) => {
+        if (hit) return hit;
+        return fetch(request).then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            event.waitUntil(
+              caches.open(CACHE).then((cache) => cache.put(request, copy)),
+            );
+          }
+          return response;
+        });
+      }),
     );
 });

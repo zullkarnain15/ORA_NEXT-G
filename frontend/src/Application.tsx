@@ -17,7 +17,6 @@ import {
   useNavigate,
 } from 'react-router-dom';
 import { api } from './api';
-import { applyUpdate } from './pwa';
 import { syncQueued } from './offlineQueue';
 import { ApiError } from './types';
 import {
@@ -30,7 +29,7 @@ import {
   Stat,
   Status,
 } from './ui/Pixel';
-import homeCityPromenade from './assets/orathia/environments/home-city-promenade.png';
+import homeCityPromenade from './assets/orathia/environments/home-city-promenade.webp';
 import { OrathiaCard, OrathiaCardHeading, OrathiaStat } from './ui/Orathia';
 import { PhaserRunner } from './ui/PhaserRunner';
 import { QuestMissionCard } from './ui/QuestMissionCard';
@@ -1507,7 +1506,6 @@ export default function Application() {
   const location = useLocation();
   const navigate = useNavigate();
   const [session, setSession] = useState<Session | null | undefined>(undefined);
-  const [update, setUpdate] = useState(false);
   useEffect(() => {
     api
       .me()
@@ -1518,11 +1516,6 @@ export default function Application() {
     Boolean(session),
     location.pathname === '/run',
   );
-  useEffect(() => {
-    const notify = () => setUpdate(true);
-    window.addEventListener('ora-update-available', notify);
-    return () => window.removeEventListener('ora-update-available', notify);
-  }, []);
   function logout() {
     void api.logout().finally(() => {
       setSession(null);
@@ -1539,14 +1532,6 @@ export default function Application() {
     );
   return (
     <>
-      {update && (
-        <div className="pwa-update" role="status">
-          A new ORA version is ready.{' '}
-          <PixelButton onClick={() => void applyUpdate()}>
-            UPDATE NOW
-          </PixelButton>
-        </div>
-      )}
       <Routes>
         <Route
           path="/login"

@@ -593,8 +593,8 @@ test('RUN scenic cards preserve a compact portrait layout', async ({
         window.getComputedStyle(node).backgroundImage,
       ),
     );
-  expect(scenicBackgrounds.join(' ')).toContain('run-import.png');
-  expect(scenicBackgrounds.join(' ')).toContain('run-finish.png');
+  expect(scenicBackgrounds.join(' ')).toContain('run-import.webp');
+  expect(scenicBackgrounds.join(' ')).toContain('run-finish.webp');
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,

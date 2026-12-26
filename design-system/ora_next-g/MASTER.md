@@ -165,6 +165,14 @@ Preserve the existing `api.guild()` and `api.leaderboard()` behavior, My Guild /
 
 ## Shared participant pixel frame
 
+### Asset performance and PWA loading
+
+Use WebP for scenic environments and quest/card panoramas after visual review, preserving source dimensions, aspect ratio, crop and transparency. Keep original masters in `_design`; do not ship duplicate PNG and WebP files when only the optimized reference is needed. Practical targets are 80–150 KB for panoramas and 20–60 KB for card backgrounds. Keep the manually polished Trail Runner spritesheet and the five legacy navigation icons as lossless PNG with exact frame dimensions, pixel colors and transparency.
+
+Use route-level React code splitting for participant and Admin Center pages when safe. Keep critical above-the-fold Home artwork eager. Dynamically import Phaser only in `PhaserRunner`, produce one shared Phaser runtime chunk, and preserve idle/walk/run, reduced motion, visibility pause, cleanup and static fallback. Never mask a large-chunk warning only by increasing its threshold.
+
+Budgets are initial Home frontend transfer <=1 MB compressed where feasible, LCP <=2.5 s on the defined profile where feasible, and total shipped visual assets <=3 MB. Report measured exceptions. The versioned service worker uses network-first navigation with cached-shell fallback and cache-first behavior for requested hashed static assets. Exclude `/api/`, credentials, private/local assets, non-GET and cross-origin requests from caching.
+
 Use `frontend/src/styles/ora-pixel-frame.css` and the `ora-pixel-frame` class for the outer participant card hierarchy across HOME, QUEST, RUN, GUILD and YOU. Home Adventurer Card, Level Progress, statistic cards, Event Attendance, Quest mission cards, Run feature/submission cards, Guild cards and YOU RPG Stats share this frame for identical stepped corners, emerald double-line border, corner glints, surface tone and border weight. Keep artwork and live content in a nested surface layer with no nested pixel frame or duplicate border.
 
 Home scenic cards use a separate absolute artwork layer at `inset: 2px`, above the frame surface and below live content. Text and controls use `z-index: 1`, while frame glints remain above the artwork. Keep readability gradients on the left text zone and preserve clear scenery on the right. Avoid artwork backgrounds on padded content surfaces, which create gaps before the inner frame.

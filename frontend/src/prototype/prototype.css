@@ -682,7 +682,7 @@
       rgb(var(--orathia-surface-rgb) / 0.42) 65%,
       rgb(var(--orathia-surface-rgb) / 0.08) 100%
     ),
-    url('../assets/orathia/quests/quest-header.png');
+    url('../assets/orathia/quests/quest-header.webp');
   background-position:
     center,
     right center;
@@ -961,7 +961,7 @@
   height: 168px;
   margin: -2px -2px 14px;
   overflow: hidden;
-  background: url('../assets/orathia/environments/profile-stage.png') center right / cover no-repeat;
+  background: url('../assets/orathia/environments/profile-stage.webp') center right / cover no-repeat;
 }
 .you-page .you-profile-copy {
   display: grid;
@@ -1629,7 +1629,7 @@
       rgb(var(--orathia-surface-rgb) / 0.78) 60%,
       rgb(var(--orathia-surface-rgb) / 0.16) 100%
     ),
-    url('../assets/orathia/backgrounds/cards/card-bg-level.png');
+    url('../assets/orathia/backgrounds/cards/card-bg-level.webp');
   background-position:
     center,
     right center;
@@ -1725,7 +1725,7 @@
       rgb(var(--orathia-surface-rgb) / 0.72) 65%,
       rgb(var(--orathia-surface-rgb) / 0.12) 100%
     ),
-    url('../assets/orathia/backgrounds/cards/card-bg-activities.png');
+    url('../assets/orathia/backgrounds/cards/card-bg-activities.webp');
 }
 .orathia-stat--distance .orathia-stat-artwork {
   background-image: linear-gradient(
@@ -1735,7 +1735,7 @@
       rgb(var(--orathia-surface-rgb) / 0.72) 65%,
       rgb(var(--orathia-surface-rgb) / 0.12) 100%
     ),
-    url('../assets/orathia/backgrounds/cards/card-bg-distance.png');
+    url('../assets/orathia/backgrounds/cards/card-bg-distance.webp');
 }
 .orathia-stat--time .orathia-stat-artwork {
   background-image: linear-gradient(
@@ -1745,7 +1745,7 @@
       rgb(var(--orathia-surface-rgb) / 0.72) 65%,
       rgb(var(--orathia-surface-rgb) / 0.12) 100%
     ),
-    url('../assets/orathia/backgrounds/cards/card-bg-time.png');
+    url('../assets/orathia/backgrounds/cards/card-bg-time.webp');
 }
 .orathia-attendance-card {
   background: transparent;
@@ -1772,7 +1772,7 @@
       rgb(var(--orathia-surface-rgb) / 0.78) 58%,
       rgb(var(--orathia-surface-rgb) / 0.12) 100%
     ),
-    url('../assets/orathia/backgrounds/cards/card-bg-event.png');
+    url('../assets/orathia/backgrounds/cards/card-bg-event.webp');
   background-position:
     center,
     right center;
@@ -2577,7 +2577,7 @@
   background-position: center;
   background-repeat: no-repeat;
   background-size: cover;
-  background-image: url('../assets/orathia/environments/run-import.png');
+  background-image: url('../assets/orathia/environments/run-import.webp');
 }
 .run-page .run-latest-panel {
   padding-top: 16px;
@@ -2589,7 +2589,7 @@
   background-position: center right;
   background-repeat: no-repeat;
   background-size: cover;
-  background-image: url('../assets/orathia/environments/run-finish.png');
+  background-image: url('../assets/orathia/environments/run-finish.webp');
 }
 .run-page .run-latest-artwork::after {
   background: linear-gradient(
@@ -2777,7 +2777,7 @@
   padding-top: 16px;
 }
 .guild-page .guild-hero-artwork {
-  background-image: url('../assets/orathia/environments/guild-hall.png');
+  background-image: url('../assets/orathia/environments/guild-hall.webp');
   background-position: center right;
   background-repeat: no-repeat;
   background-size: cover;

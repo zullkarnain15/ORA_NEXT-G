@@ -15,13 +15,15 @@ import {
 } from 'lucide-react';
 
 import { api } from './api';
-import Application from './Application';
-import AdminApplication from './AdminApplication';
+import { applyUpdate } from './pwa';
 import type { HealthData, ReadinessData, VersionData } from './types';
+import { PixelButton } from './ui/Pixel';
 
 const Prototype = import.meta.env.DEV
   ? lazy(() => import('./prototype/Prototype'))
   : null;
+const ParticipantApplication = lazy(() => import('./Application'));
+const AdminApplication = lazy(() => import('./AdminApplication'));
 
 type ConnectionState = 'loading' | 'connected' | 'degraded' | 'unavailable';
 
@@ -33,17 +35,45 @@ interface FoundationState {
 }
 
 function App() {
-  if (Prototype && window.location.pathname.startsWith('/prototype'))
-    return (
+  const [update, setUpdate] = useState(false);
+  useEffect(() => {
+    const notify = () => setUpdate(true);
+    window.addEventListener('ora-update-available', notify);
+    return () => window.removeEventListener('ora-update-available', notify);
+  }, []);
+  const pathname = window.location.pathname;
+  let content: ReactNode;
+  if (Prototype && pathname.startsWith('/prototype'))
+    content = (
       <Suspense fallback={<main>Loading design preview...</main>}>
         <Prototype />
       </Suspense>
     );
-  if (import.meta.env.DEV && window.location.pathname === '/dev/status')
-    return <FoundationApp />;
-  if (window.location.pathname.startsWith('/admin'))
-    return <AdminApplication />;
-  return <Application />;
+  else if (import.meta.env.DEV && pathname === '/dev/status')
+    content = <FoundationApp />;
+  else if (pathname.startsWith('/admin'))
+    content = (
+      <Suspense fallback={<main>Loading Admin Center...</main>}>
+        <AdminApplication />
+      </Suspense>
+    );
+  else
+    content = (
+      <Suspense fallback={<main>Loading ORA...</main>}>
+        <ParticipantApplication />
+      </Suspense>
+    );
+  return (
+    <>
+      {update && (
+        <div className="pwa-update" role="status">
+          A new ORA version is ready.{' '}
+          <PixelButton onClick={() => void applyUpdate()}>UPDATE NOW</PixelButton>
+        </div>
+      )}
+      {content}
+    </>
+  );
 }
 
 function FoundationApp() {

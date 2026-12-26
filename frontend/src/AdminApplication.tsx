@@ -2,6 +2,7 @@ import {
   Component,
   useCallback,
   useEffect,
+  useRef,
   useState,
   type FormEvent,
   type ReactNode,
@@ -4691,12 +4692,26 @@ export default function AdminApplication() {
   const [session, setSession] = useState<AdminSessionData | null | undefined>(
     undefined,
   );
-  useEffect(() => {
-    api
+  const sessionReadId = useRef(0);
+  const loadSession = useCallback(() => {
+    const readId = ++sessionReadId.current;
+    void api
       .adminMe()
-      .then((result) => setSession(normalizeAdminSession(result.data)))
-      .catch(() => setSession(null));
+      .then((result) => {
+        if (readId === sessionReadId.current)
+          setSession(normalizeAdminSession(result.data));
+      })
+      .catch(() => {
+        if (readId === sessionReadId.current) setSession(null);
+      });
   }, []);
+  useEffect(() => {
+    loadSession();
+  }, [loadSession]);
+  function handleLogin(nextSession: AdminSessionData) {
+    sessionReadId.current += 1;
+    setSession(nextSession);
+  }
   function logout() {
     void api.adminLogout().finally(() => setSession(null));
   }
@@ -4711,11 +4726,7 @@ export default function AdminApplication() {
       <AdminErrorBoundary>
         <AdminPasswordChange
           session={session}
-          onChanged={() => {
-            void api
-              .adminMe()
-              .then((result) => setSession(normalizeAdminSession(result.data)));
-          }}
+          onChanged={loadSession}
         />
       </AdminErrorBoundary>
     );
@@ -4724,7 +4735,7 @@ export default function AdminApplication() {
       {session ? (
         <AdminConsole session={session} onLogout={logout} />
       ) : (
-        <AdminLogin onLogin={setSession} />
+        <AdminLogin onLogin={handleLogin} />
       )}
     </AdminErrorBoundary>
   );

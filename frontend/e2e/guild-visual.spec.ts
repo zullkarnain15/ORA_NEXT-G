@@ -125,7 +125,7 @@ test('Guild Hall keeps dynamic tabs and scenic portrait layout', async ({
   const backgroundImage = await page
     .locator('.guild-hero-artwork')
     .evaluate((node) => window.getComputedStyle(node).backgroundImage);
-  expect(backgroundImage).toContain('guild-hall.png');
+  expect(backgroundImage).toContain('guild-hall.webp');
   const heroBorder = await page.locator('.guild-hero-panel').evaluate((node) => {
     const style = window.getComputedStyle(node);
     return {

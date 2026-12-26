@@ -101,7 +101,7 @@ test('YOU keeps profile actions, idle runner, frames, and legacy navigation', as
   const profileBackground = await page
     .locator('.you-profile-stage')
     .evaluate((node) => window.getComputedStyle(node).backgroundImage);
-  expect(profileBackground).toContain('profile-stage.png');
+  expect(profileBackground).toContain('profile-stage.webp');
   expect(profileBackground).not.toContain('linear-gradient');
   await expect(page.locator('.you-profile-stage')).toHaveCSS('filter', 'none');
   await expect(page.locator('.you-profile-stage')).toHaveCSS(

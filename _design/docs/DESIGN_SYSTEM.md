@@ -121,6 +121,14 @@ Mount the existing `PhaserRunner` adapter with the latest manually polished `tra
 
 The profile scenic image includes its own natural brightness and left text-safe fade. CSS and Phaser must leave the image at full opacity with no brightness filter, duplicated gradient or opaque overlay across the right-hand scenery. Phaser remains transparent and the sprite remains untinted. Position the runner's feet on the visible stone path with breathing room at each supported viewport.
 
+### Asset performance and PWA loading
+
+Scenic environments and quest/card panoramas should use WebP when visual review confirms no unacceptable degradation. Preserve source dimensions, aspect ratio, crop and transparency requirements; keep design masters in `_design` and do not ship both source PNG and optimized WebP when only one is referenced. Targets are 80–150 KB for panoramas and 20–60 KB for card backgrounds where practical. The manually polished Trail Runner spritesheet and the five legacy navigation icons remain lossless PNG assets with exact frame dimensions, colors and transparency.
+
+Use route-level code splitting for page and Admin Center code when safe. Do not lazy-load critical above-the-fold Home artwork. Phaser is dynamically imported only by `PhaserRunner`, must remain one shared runtime chunk, and must preserve idle/walk/run, reduced-motion fallback, visibility pause and destroy-on-unmount behavior. Do not hide a large-chunk warning by only raising a warning limit.
+
+Performance budgets are: initial Home frontend transfer <=1 MB compressed where feasible, LCP <=2.5 s on the defined test profile where feasible, and production visual assets <=3 MB. Every exception must be measured and reported rather than inferred. The versioned service-worker cache may cache hashed static assets requested by the app, while HTML stays network-first with the cached shell as fallback. API, credential, private/local asset and cross-origin requests remain excluded.
+
 Reference sources: reference/home-approved.png, ui-kit-approved.png, decor-master.png, icon-master.png, character-source/. The UI mockup is never to be displayed as a flat screenshot. Preserve its composition and use live data. The UI kit includes incidental mock branding/tab labels; those are not adopted.
 
 ## 5. Phaser and future extensions

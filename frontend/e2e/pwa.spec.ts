@@ -84,6 +84,24 @@ test('manifest, registration, offline shell, and responsive layout', async ({
     undefined,
     { timeout: 10000 },
   );
+  await page.reload();
+  await expect(
+    page.getByRole('heading', { name: 'ADVENTURER CARD' }).first(),
+  ).toBeVisible();
+  const cachedStaticPaths = await page.evaluate(async () => {
+    const cacheName = (await caches.keys()).find((key) =>
+      key.startsWith('ora-shell-'),
+    );
+    if (!cacheName) return [];
+    const cache = await caches.open(cacheName);
+    return (await cache.keys()).map(
+      (request) => new globalThis.URL(request.url).pathname,
+    );
+  });
+  expect(
+    cachedStaticPaths.some((path) => /\/assets\/home-city-promenade-.*\.webp$/.test(path)),
+  ).toBe(true);
+  expect(cachedStaticPaths.some((path) => path.startsWith('/api/'))).toBe(false);
   await context.setOffline(true);
   await page.reload();
   await expect(

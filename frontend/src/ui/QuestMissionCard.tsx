@@ -1,12 +1,12 @@
 import type { CSSProperties } from 'react';
 import type { QuestData } from '../types';
-import questDistance from '../assets/orathia/quests/quest-distance.png';
-import questDuration from '../assets/orathia/quests/quest-duration.png';
-import questGuild from '../assets/orathia/quests/quest-guild.png';
-import questRunCount from '../assets/orathia/quests/quest-run-count.png';
-import questRunDays from '../assets/orathia/quests/quest-run-days.png';
-import questStreak from '../assets/orathia/quests/quest-streak.png';
-import questXp from '../assets/orathia/quests/quest-xp.png';
+import questDistance from '../assets/orathia/quests/quest-distance.webp';
+import questDuration from '../assets/orathia/quests/quest-duration.webp';
+import questGuild from '../assets/orathia/quests/quest-guild.webp';
+import questRunCount from '../assets/orathia/quests/quest-run-count.webp';
+import questRunDays from '../assets/orathia/quests/quest-run-days.webp';
+import questStreak from '../assets/orathia/quests/quest-streak.webp';
+import questXp from '../assets/orathia/quests/quest-xp.webp';
 import { PixelButton, Status } from './Pixel';
 
 const questArtwork: Record<string, string> = {
