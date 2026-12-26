@@ -1,24 +1,32 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import navGuild from '../assets/orathia/icons/nav-guild.png';
+import navHome from '../assets/orathia/icons/nav-home.png';
+import navQuest from '../assets/orathia/icons/nav-quest.png';
+import navRun from '../assets/orathia/icons/nav-run.png';
+import navYou from '../assets/orathia/icons/nav-you.png';
 
 export const pages = [
-  ['home', 'HOME', 'home.png'],
-  ['quest', 'QUEST', 'quest.png'],
-  ['run', 'RUN', 'run.png'],
-  ['guild', 'GUILD', 'guild.png'],
-  ['profile', 'YOU', 'you.png'],
+  ['home', 'HOME', navHome],
+  ['quest', 'QUEST', navQuest],
+  ['run', 'RUN', navRun],
+  ['guild', 'GUILD', navGuild],
+  ['profile', 'YOU', navYou],
 ] as const;
 
 export function Asset({
   name,
+  src,
   alt,
   size = 32,
 }: {
-  name: string;
+  name?: string;
+  src?: string;
   alt: string;
   size?: number;
 }) {
   const [failed, setFailed] = useState(false);
+  const resolvedSrc = src || (name ? `/local-ora-assets/${name}` : undefined);
   return failed ? (
     <span
       className="asset-fallback"
@@ -29,7 +37,7 @@ export function Asset({
   ) : (
     <img
       className="pixel-asset"
-      src={`/local-ora-assets/${name}`}
+      src={resolvedSrc}
       alt={alt}
       width={size}
       height={size}
@@ -261,7 +269,7 @@ export function AppShell({
               to={`${prefix}/${path}`}
               aria-current={slug === path ? 'page' : undefined}
             >
-              <Asset name={icon} alt="" size={24} />
+              <Asset src={icon} alt="" size={24} />
               <span>{label}</span>
             </Link>
           ))}

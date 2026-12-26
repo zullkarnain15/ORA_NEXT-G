@@ -5,6 +5,8 @@ Approved: 2026-12-22; legacy palette reaffirmed by owner in Sprint 10 on 2026-12
 
 This file is the source of truth for all future ORA_NEXT-G frontend work. Page-specific design files may refine layout or interaction, but may not replace this identity without explicit owner approval.
 
+The approved Visual Sprint 01 Orathia Emerald extension below is integrated from `_design/docs/DESIGN_SYSTEM.md`. It applies to participant visual work while preserving the original ORA identity, existing functionality, and the separate Admin Center palette.
+
 ## Brand DNA
 
 - Art style: SNES 16-bit pixel art.
@@ -114,3 +116,20 @@ Sprint 3A implementation uses centralized CSS tokens in `frontend/src/prototype/
 ## Owner-approved Sprint 3A revision
 
 The owner accepted the revised prototype on 2026-12-22. The original OTO Runners Adventure logo is centered on Login, with matching pixel typography. The header pairs the original ORA app icon with the adventure title. `#0E2118` is the dominant brand green; `#163828` is the raised selected navigation state. Gold XP/reward accents, dark panels, and the five raised navigation controls are locked. See `docs/design/APPROVED_VISUAL_BASELINE.md`.
+
+## Visual Sprint 01 — Orathia Emerald
+
+Use this participant-facing extension for the Home visual foundation. It is an additive visual direction, not a gameplay or brand replacement.
+
+| Token | Hex | Role |
+|---|---|---|
+| `--orathia-background` | `#142E2A` | page background |
+| `--orathia-surface` | `#1E4038` | main card |
+| `--orathia-raised` | `#2E594A` | raised surface and muted border |
+| `--orathia-accent` | `#43C6B4` | primary action and active navigation |
+| `--orathia-progress` | `#8DDA78` | XP progress and success |
+| `--orathia-achievement` | `#F6C65B` | level, award, and pending emphasis |
+| `--orathia-text` | `#FFF3DB` | readable text |
+| `--orathia-danger` | `#FF8379` | error and danger |
+
+Orathia pages use the existing licensed pixel font for short headings and the existing readable sans-serif for body copy and values. Preserve five navigation items in this order: Home, Quest, Run, Guild, You. Use the supplied Trail Runner sheet at 64×64 frames, define Idle/Walk/Run animations, run Idle on Home, pause when hidden, honor reduced motion, destroy Phaser on unmount, and provide a static fallback. Reference screenshots are visual references only and must never become flat dashboard backgrounds.

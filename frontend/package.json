@@ -18,6 +18,7 @@
   "dependencies": {
     "@tailwindcss/vite": "4.3.5",
     "lucide-react": "0.468.0",
+    "phaser": "^3.90.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-router-dom": "7.18.8",
@@ -28,9 +29,9 @@
     "@testing-library/jest-dom": "6.6.3",
     "@testing-library/react": "16.1.0",
     "@testing-library/user-event": "14.5.2",
+    "@types/node": "22.13.4",
     "@types/react": "19.0.8",
     "@types/react-dom": "19.0.3",
-    "@types/node": "22.13.4",
     "@typescript-eslint/eslint-plugin": "8.77.0",
     "@typescript-eslint/parser": "8.77.0",
     "@vitejs/plugin-react": "6.3.1",

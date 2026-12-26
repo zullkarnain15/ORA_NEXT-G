@@ -1,0 +1,17 @@
+/* Prototype tokens: scope to participant ORA UI; Admin Center remains unchanged. */
+.ora-theme {
+  --ora-background: #142E2A;
+  --ora-surface: #1E4038;
+  --ora-raised: #2E594A;
+  --ora-accent: #43C6B4;
+  --ora-progress: #8DDA78;
+  --ora-achievement: #F6C65B;
+  --ora-text: #FFF3DB;
+  --ora-danger: #FF8379;
+  --ora-action-ink: #142E2A;
+  --ora-space-1: 4px;
+  --ora-space-2: 8px;
+  --ora-space-3: 12px;
+  --ora-space-4: 16px;
+  --ora-space-6: 24px;
+}

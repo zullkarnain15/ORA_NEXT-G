@@ -31,6 +31,14 @@ import {
   Stat,
   Status,
 } from './ui/Pixel';
+import decorActivities from './assets/orathia/decor/decor-activities.png';
+import decorDistance from './assets/orathia/decor/decor-distance.png';
+import decorEvent from './assets/orathia/decor/decor-event.png';
+import decorLevel from './assets/orathia/decor/decor-level.png';
+import decorTime from './assets/orathia/decor/decor-time.png';
+import homeCityPromenade from './assets/orathia/environments/home-city-promenade.png';
+import { OrathiaCard, OrathiaCardHeading, OrathiaStat } from './ui/Orathia';
+import { PhaserRunner } from './ui/PhaserRunner';
 import type {
   ActivityData,
   GuildData,
@@ -41,6 +49,7 @@ import type {
   RunFeatureFlags,
 } from './types';
 import './prototype/prototype.css';
+import './styles/orathia-tokens.css';
 
 type Session = { participant: ParticipantData; stats: ParticipantStats };
 type RunFeatureState = {
@@ -455,9 +464,17 @@ function AttendanceCard() {
     <Panel
       title="EVENT ATTENDANCE"
       icon="location.png"
-      className="feature-card attendance-card"
+      className="feature-card attendance-card orathia-attendance-card"
     >
-      <p>SCAN EVENT QR - CLAIM YOUR XP</p>
+      <div className="orathia-attendance-content">
+        <div>
+          <p>SCAN EVENT QR - CLAIM YOUR XP</p>
+          <p className="form-hint">
+            Check in at an ORA event to claim your reward.
+          </p>
+        </div>
+        <img src={decorEvent} alt="" aria-hidden="true" />
+      </div>
       {feedback && (
         <Status kind={feedback.kind === 'error' ? 'error' : 'empty'}>
           {feedback.message}
@@ -507,44 +524,78 @@ function Home({
     ? Math.min(100, (stats.total_xp / stats.next_level_xp) * 100)
     : 100;
   return (
-    <>
-      <header>
+    <div className="orathia-home">
+      <header className="orathia-home-header">
+        <p className="orathia-eyebrow">ADVENTURER CARD</p>
         <h1>ADVENTURER CARD</h1>
         <p>YOUR ORA JOURNEY</p>
       </header>
-      <div className="greeting">
-        <div>
-          <p className="eyebrow">WELCOME BACK</p>
-          <h1>{participant.nickname || participant.nik}</h1>
-          <p>{participant.guild || 'Guild pending'}</p>
+      <OrathiaCard className="orathia-hero-card">
+        <div className="orathia-hero-copy">
+          <OrathiaCardHeading eyebrow="WELCOME BACK">
+            {participant.nickname || participant.nik}
+          </OrathiaCardHeading>
+          <p className="orathia-division">
+            {participant.division || 'Division pending'}
+          </p>
+          <span className="orathia-hero-rule" aria-hidden="true" />
         </div>
-        <Asset name="awan.png" alt="Original Awan mascot" size={82} />
-      </div>
-      <Panel title="LEVEL PROGRESS" icon="level.png">
+        <div className="orathia-promenade" aria-hidden="true">
+          <img src={homeCityPromenade} alt="" />
+          <PhaserRunner />
+        </div>
+      </OrathiaCard>
+      <OrathiaCard className="orathia-level-card">
+        <OrathiaCardHeading>LEVEL PROGRESS</OrathiaCardHeading>
+        <img
+          className="orathia-level-decor"
+          src={decorLevel}
+          alt=""
+          aria-hidden="true"
+        />
         <LevelBadge>
           LEVEL {stats.current_level} · {stats.current_level_name}
         </LevelBadge>
-        <Progress value={progress} label="Progress to next level" />
-        <p>
+        <div
+          className="orathia-xp-track"
+          role="progressbar"
+          aria-label="Progress to next level"
+          aria-valuenow={progress}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
+          <span style={{ width: `${progress}%` }} />
+        </div>
+        <p className="orathia-xp-value">
           {stats.total_xp} XP
           {stats.next_level_xp
             ? ` / ${stats.next_level_xp} XP`
             : ' · MAX LEVEL'}
         </p>
-      </Panel>
-      <div className="stat-grid">
-        <Stat label="ACTIVITIES" value={String(stats.total_activities)} />
-        <Stat
+      </OrathiaCard>
+      <div className="orathia-stat-grid">
+        <OrathiaStat
+          label="ACTIVITIES"
+          value={String(stats.total_activities)}
+          image={decorActivities}
+        />
+        <OrathiaStat
           label="DISTANCE"
           value={`${stats.total_distance_km.toFixed(1)} KM`}
+          image={decorDistance}
         />
-        <Stat
+        <OrathiaStat
           label="TIME"
           value={`${Math.round(stats.total_duration_seconds / 60)} MIN`}
+          image={decorTime}
         />
       </div>
       {featureState.flags?.ATTENDANCE_ENABLED === true && <AttendanceCard />}
-      <Panel title="LATEST ADVENTURE" icon="adventure.png">
+      <Panel
+        title="LATEST ADVENTURE"
+        icon="adventure.png"
+        className="orathia-support-panel"
+      >
         {latest ? (
           <div className="activity-row">
             <strong>{latest.distance_km.toFixed(2)} KM</strong>
@@ -554,7 +605,11 @@ function Home({
           <Status kind="empty">NO ADVENTURE YET</Status>
         )}
       </Panel>
-      <Panel title="QUEST BOARD" icon="quest.png">
+      <Panel
+        title="QUEST BOARD"
+        icon="quest.png"
+        className="orathia-support-panel"
+      >
         <p>
           {quests.length} active mission{quests.length === 1 ? '' : 's'}.
         </p>
@@ -563,7 +618,7 @@ function Home({
         </Link>
       </Panel>
       <OfflineNotice />
-    </>
+    </div>
   );
 }
 

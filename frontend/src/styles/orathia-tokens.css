@@ -1,0 +1,16 @@
+:root {
+  --orathia-background: #142e2a;
+  --orathia-surface: #1e4038;
+  --orathia-raised: #2e594a;
+  --orathia-accent: #43c6b4;
+  --orathia-progress: #8dda78;
+  --orathia-achievement: #f6c65b;
+  --orathia-text: #fff3db;
+  --orathia-danger: #ff8379;
+  --orathia-action-ink: #142e2a;
+  --orathia-space-1: 4px;
+  --orathia-space-2: 8px;
+  --orathia-space-3: 12px;
+  --orathia-space-4: 16px;
+  --orathia-space-6: 24px;
+}

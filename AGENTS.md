@@ -75,3 +75,13 @@ When `.codegraph/` exists, use CodeGraph before text search to understand or loc
 ## Sprint 3A owner-approved visual baseline
 
 The owner approved the revised six-screen Sprint 3A prototype in the Sprint 3B instruction on 2026-12-22. Sprint 3A is PASS for visual review. Preserve `docs/design/APPROVED_VISUAL_BASELINE.md` as the visual reference: original OTO Runners Adventure logo placement, Awan, original ORA icons, forest `#0E2118` primary and `#163828` selected navigation, gold accents, pixel typography, raised buttons, and approved Login, Home, Quest, Run, Guild, and Profile layouts. Red is for danger and errors. No change to this baseline without owner approval.
+
+## Visual Sprint 01 — Orathia Emerald participant foundation
+
+The approved Orathia Emerald handoff in `design-system/ora_next-g/MASTER.md` is the visual source of truth for this sprint and future participant visual work. It preserves the original ORA/OTO Runners Adventure identity, routes, labels, permissions, data, and five-item navigation. It does not change the Admin Center palette.
+
+- Use the centralized Orathia tokens for participant UI: background `#142E2A`, surface `#1E4038`, raised `#2E594A`, accent `#43C6B4`, progress `#8DDA78`, achievement `#F6C65B`, text `#FFF3DB`, and danger `#FF8379`.
+- Keep pixel display typography for headings and readable sans-serif typography for body copy and values. Use pixel-inspired borders, portrait-first layout, safe areas, 4/8/12/16/24px spacing, and 44px minimum touch targets.
+- Keep the Orathia visuals additive: React owns navigation, text, cards, API data, permissions, and controls; Phaser is an optional visual layer only. Provide a static fallback, pause when hidden, respect reduced motion, and destroy the game on unmount.
+- Use the supplied original assets from the handoff registry, never the reference screenshots as runtime backgrounds. Do not add urban-only taglines, equipment, inventory, battle systems, maps, or new business rules.
+- Work locally on `feature/orathia-visual`. Do not merge to `main` or deploy to VPS without explicit owner approval.

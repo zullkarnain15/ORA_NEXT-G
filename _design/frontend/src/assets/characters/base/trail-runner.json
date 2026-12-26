@@ -1,0 +1,14 @@
+{
+  "id": "ora.trail_runner",
+  "version": "0.1.0",
+  "status": "prototype",
+  "texture": "trail-runner.png",
+  "sheet": {"width": 512, "height": 192, "frameWidth": 64, "frameHeight": 64, "columns": 8, "rows": 3, "margin": 0, "spacing": 0},
+  "view": "three-quarter-front-right",
+  "origin": {"x": 0.5, "y": 0.95},
+  "animations": {
+    "idle": {"start": 0, "end": 7, "frameRate": 6, "repeat": -1},
+    "walk": {"start": 8, "end": 15, "frameRate": 8, "repeat": -1},
+    "run": {"start": 16, "end": 23, "frameRate": 11, "repeat": -1}
+  }
+}

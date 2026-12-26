@@ -1,0 +1,71 @@
+# ORA NEXT-G — Design System
+Version 1.0 | Approved design direction, prototype asset delivery | 2026-12-26
+
+## 1. Identity and scope
+- Public name and logo: retain existing ORA / OTO Runners Adventure branding.
+- Visual theme: Orathia Emerald; original 16-bit pixel art, fantasy adventure, mobile portrait.
+- Urban environments are one part of Orathia, not the product identity or a running category restriction. Also accommodate road, nature, trail, parks and fantasy landscapes. Do not display labels/taglines like "Urban Fantasy Running Club", "Urban Fantasy Edition", or other invented marketing copy. Do not replace the existing logo using a reference image.
+- Base character: approved Trail Runner concept B; appearance only, not a restriction on the kind of running participants do.
+- Reference files illustrate styling only. Keep real participant data, existing translations, navigation and permissions.
+- Admin Center retains its separate blue visual identity. This work focuses on participant UI.
+
+## 2. Orathia Emerald tokens
+| Token | HEX | Role |
+|---|---|---|
+| background | #142E2A | page background |
+| surface | #1E4038 | main card |
+| raised | #2E594A | raised panel and muted borders |
+| accent | #43C6B4 | primary action, active navigation, stats |
+| progress | #8DDA78 | XP and success |
+| achievement | #F6C65B | level, award, pending |
+| text | #FFF3DB | readable text |
+| danger | #FF8379 | error, or event accent when non-semantic |
+
+Use dark ink on filled bright buttons/badges. Do not rely on color alone for status; include existing text or icon. Contrast check text at 4.5:1 for normal text, 3:1 for large text and essential non-text boundaries; use appropriate contrast overlays for background imagery. CSS variable values are defined in the included prototype tokens file. Avoid scattered hardcoded colors.
+
+## 3. Typography and layout
+- Preserve existing licensed pixel font for short titles and display headings; regular existing sans-serif for body, actions, and numbers. Do not add a new font without checking its license.
+- Portrait first, use safe areas, responsive spacing (suggested 4/8/12/16/24px), minimum 44px touch targets and no horizontal overflow.
+- Card: dark forest surface, restrained stepped pixel corners, readable cream text. One optional decorative illustration positioned behind or alongside data with no overlap.
+- Primary action: teal fill with dark text; secondary: teal outline, dark background and cream text; destructive: coral outline + label; disabled: muted but readable.
+- XP: green progress fill with gold accent. Keep XP number outside the fill or high-contrast against either segment.
+- Status: preserve actual state values and wording from existing behavior; green success, gold pending, coral error. Never imply a different backend status.
+- Keep five navigation items Home, Quest, Run, Guild, You in that order, with existing routes and permissions. Teal active state, legible inactive states. Do not change feature labels based on illustrative UI kit.
+
+## 4. Asset registry
+Paths relative to frontend/src/assets/. All artwork in the pack is original concept/prototype artwork.
+
+| Path | Function |
+|---|---|
+| characters/base/trail-runner.png | 512×192 transparent, 24 cells of 64×64 |
+| characters/base/trail-runner.json | animation metadata |
+| environments/home-city-promenade.png | Home city scene; no baked text or player |
+| decor/decor-activities.png | jogging track |
+| decor/decor-distance.png | bridge |
+| decor/decor-time.png | clock tower |
+| decor/decor-level.png | planter |
+| decor/decor-event.png | finish gate |
+| icons/nav-home.png | cottage |
+| icons/nav-quest.png | parchment |
+| icons/nav-run.png | running shoe |
+| icons/nav-guild.png | shield |
+| icons/nav-you.png | cropped from approved base sprite, no goggles |
+
+Reference sources: reference/home-approved.png, ui-kit-approved.png, decor-master.png, icon-master.png, character-source/. The UI mockup is never to be displayed as a flat screenshot. Preserve its composition and use live data. The UI kit includes incidental mock branding/tab labels; those are not adopted.
+
+## 5. Phaser and future extensions
+- Integrate Phaser as optional visual layer on Home within the React + TypeScript PWA, not a rewrite. React owns navigation, labels, cards, data, and functional controls.
+- Background right-hand composition includes a path for the character, left is text safe zone. Responsive crop may need an additional dark overlay.
+- Sheet: 64×64, row-major, 8 columns, 3 rows; idle 0–7 at 6 FPS, walk 8–15 at 8 FPS, run 16–23 at 11 FPS, loop. Preserve pixel crispness (nearest filtering). Provisional origin: (0.5, 0.95).
+- One base character, no new inventory/weapon/customization systems. Establish frame-level attachment points for head, hands and back when adding modular equipment. Current sprite includes base clothes; a naked/layered equipment-ready sprite has not been created. Keep asset IDs stable and prepare separate folders later for costumes, weapons, accessories, companions, effects. No need to implement future functionality now.
+- Pause animation when hidden; respect reduced motion. Destroy scene/game on unmount. Static fallback if renderer fails. Load Phaser only where required.
+- Existing companion/mascot may remain if already supported; do not create new companion/equipment from the mockup.
+
+## 6. Prototype QA and rollout
+- Working crops include alpha threshold normalization; decorative art has some light edge halos requiring local visual QA/cleanup. Original source sheets retained. Test icons at actual 24–32px screen size and decor at small card size; adjust visual weight and cropping without changing approved designs.
+- Source art is not a production tileset. Do not claim map functionality; no world map in this phase.
+- Local development in branch feature/orathia-visual from up-to-date main. Do not merge main or deploy VPS without explicit approval. Commit/push branch permitted.
+- Review repo structure and existing styles before copying; merge additively, never blindly overwrite existing files or AGENTS.md.
+- Preserve API, databases, participant auth, XP, attendance, activity imports, Strava Integration, feature flags and all existing behavior. Do not change backend for this cosmetic phase.
+- Local acceptance: Home visually matches approved composition, all values real/dynamic, full navigation works, no new horizontal scroll at 360px or 390px portrait, icons and status text readable, animations and reduced-motion fallback work, no console errors; confirm existing smoke checks and build. Show screenshots before requesting merge.
+- This file is the single source of truth. Update it and the registry whenever approved design standards change; do not invent a new palette/style per feature.
