@@ -744,7 +744,7 @@
 }
 .quest-mission-list {
   display: grid;
-  gap: var(--orathia-space-4);
+  gap: var(--orathia-space-3);
 }
 .quest-mission-card {
   background: var(--orathia-surface);
@@ -786,15 +786,15 @@
   background-position: center;
   background-repeat: no-repeat;
   background-size: cover;
-  min-height: 138px;
+  min-height: 112px;
 }
 .quest-mission-body {
   background: var(--orathia-surface);
-  padding: var(--orathia-space-4);
+  padding: var(--orathia-space-3);
 }
 .quest-mission-heading {
   display: grid;
-  gap: 10px;
+  gap: 6px;
 }
 .quest-period-badge {
   align-items: center;
@@ -810,8 +810,8 @@
 .quest-mission-heading h2 {
   color: var(--orathia-achievement);
   font-family: OraPixel, monospace;
-  font-size: clamp(18px, 5vw, 28px);
-  line-height: 1.35;
+  font-size: clamp(16px, 4.4vw, 24px);
+  line-height: 1.25;
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -822,7 +822,7 @@
   font-variant-numeric: tabular-nums;
   gap: 12px;
   justify-content: space-between;
-  margin-top: 18px;
+  margin-top: 12px;
 }
 .quest-progress-summary span {
   min-width: 0;
@@ -852,7 +852,7 @@
   flex-wrap: wrap;
   gap: 12px;
   justify-content: space-between;
-  margin-top: 16px;
+  margin-top: 10px;
 }
 .quest-mission-footer .status-message {
   align-items: center;
@@ -860,7 +860,7 @@
   display: flex;
   gap: 10px;
   margin: 0;
-  min-height: 44px;
+  min-height: 36px;
   padding: 0;
 }
 .quest-status-dot {
@@ -878,8 +878,8 @@
   font-size: 16px;
   font-weight: 900;
   gap: 6px;
-  min-height: 44px;
-  padding: 6px 12px;
+  min-height: 36px;
+  padding: 4px 10px;
 }
 .quest-reward span {
   color: var(--orathia-text);
@@ -904,10 +904,10 @@
     padding-inline: 2px;
   }
   .quest-mission-scenic {
-    min-height: 124px;
+    min-height: 104px;
   }
   .quest-mission-body {
-    padding: 14px;
+    padding: 12px;
   }
 }
 
