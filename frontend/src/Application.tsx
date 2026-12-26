@@ -1422,12 +1422,17 @@ function ProfilePage({
       >
         {error && <Status kind="error">{error}</Status>}
         {message && <Status kind="empty">{message}</Status>}
-        <div className="you-profile-stage" aria-hidden="true">
-          <PhaserRunner className="you-profile-runner" label="" />
+        <div className="you-profile-stage">
+          <div className="you-profile-copy">
+            <p>NIK: {session.participant.nik}</p>
+            <p>Division: {session.participant.division || '—'}</p>
+            <p>Guild: {session.participant.guild || '—'}</p>
+          </div>
+          <PhaserRunner
+            className="you-profile-runner"
+            label="Trail Runner character"
+          />
         </div>
-        <p>NIK: {session.participant.nik}</p>
-        <p>Division: {session.participant.division || '—'}</p>
-        <p>Guild: {session.participant.guild || '—'}</p>
         <form onSubmit={(event) => void save(event)}>
           <label htmlFor="nickname">NICKNAME</label>
           <input

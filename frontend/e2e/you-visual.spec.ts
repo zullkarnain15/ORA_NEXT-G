@@ -102,6 +102,12 @@ test('YOU keeps profile actions, idle runner, frames, and legacy navigation', as
     .locator('.you-profile-stage')
     .evaluate((node) => window.getComputedStyle(node).backgroundImage);
   expect(profileBackground).toContain('profile-stage.png');
+  expect(profileBackground).not.toContain('linear-gradient');
+  await expect(page.locator('.you-profile-stage')).toHaveCSS('filter', 'none');
+  await expect(page.locator('.you-profile-stage')).toHaveCSS(
+    'border-top-width',
+    '0px',
+  );
 
   const navSources = await page
     .locator('.bottom-nav a img')
@@ -121,10 +127,25 @@ test('YOU keeps profile actions, idle runner, frames, and legacy navigation', as
   await expect(page.locator('.you-profile-runner canvas')).toBeVisible({
     timeout: 10_000,
   });
-  await page.screenshot({
-    path: testInfo.outputPath('you-visual-390.png'),
-    fullPage: true,
-  });
+  for (const viewport of [
+    { width: 360, height: 800 },
+    { width: 390, height: 844 },
+    { width: 1366, height: 900 },
+  ]) {
+    await page.setViewportSize(viewport);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBeTruthy();
+    await expect(page.locator('.you-profile-runner canvas')).toBeVisible({
+      timeout: 10_000,
+    });
+    await page.screenshot({
+      path: testInfo.outputPath(`you-visual-${viewport.width}.png`),
+      fullPage: true,
+    });
+  }
 
   await page.getByLabel('NICKNAME').fill('UPDATED');
   await page.getByRole('button', { name: 'SAVE PROFILE' }).click();

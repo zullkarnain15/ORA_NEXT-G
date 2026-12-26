@@ -37,7 +37,7 @@ Paths relative to frontend/src/assets/. All artwork in the pack is original conc
 
 | Path | Function |
 |---|---|
-| characters/base/trail-runner.png | 512×192 transparent, 24 cells of 64×64 |
+| characters/base/trail-runner.png | Latest manually polished 512×192 transparent sheet, 24 cells of 64×64; used by idle, walk and run |
 | characters/base/trail-runner.json | animation metadata |
 | environments/home-city-promenade.png | Home city scene; no baked text or player |
 | environments/profile-stage.png | Compact YOU identity-card scenery with readability fade |
@@ -108,9 +108,11 @@ Keep the existing My Guild, Global Ranking and Guild Ranking tabs, real emblem, 
 
 ## 10. YOU Profile — Pixel Frame and Trail Runner v1.0
 
-The participant YOU page keeps the existing profile, nickname save, logout and Adventure Log behavior. Use `frontend/src/assets/orathia/environments/profile-stage.png` as the compact Identity-card scenery with an emerald readability fade; keep fields, values, inputs and actions as live UI on solid surfaces. Use the reusable `ora-pixel-frame.css` stepped frame for the Identity, RPG Stats and Adventure Log outer cards. Nested stat tiles and activity rows use simple borders/dividers only—no stacked frames.
+The participant YOU page keeps the existing profile, nickname save, logout and Adventure Log behavior. Use the brighter `frontend/src/assets/orathia/environments/profile-stage.png` from `ORA-You-Brightness-Fix-v1.1` as one integrated Identity-card scene. Its baked text-safe fade belongs on the left, with live NIK, Division and Guild copy there and the animated Trail Runner on the right over the stone path. Do not add an inner border, opacity, brightness filter or full-width dark scrim over this scene. Use the reusable `ora-pixel-frame.css` stepped frame for the Identity, RPG Stats and Adventure Log outer cards. Nested stat tiles and activity rows use simple borders/dividers only—no stacked frames.
 
-Mount the existing `PhaserRunner` adapter with the approved `trail-runner` spritesheet and metadata for the Identity card idle character. Preserve lazy loading, idle animation, reduced-motion behavior, visibility pause, destroy-on-unmount and static fallback. Do not add equipment/customization UI or a second renderer per card. Preserve all five legacy participant navigation images defined above. Keep RPG Stats 2x2 on portrait, Adventure Log filters/statuses/rows/order and all real values unchanged. Validate 360px, 390px and desktop with no horizontal overflow and minimum 44px controls.
+Mount the existing `PhaserRunner` adapter with the latest manually polished `trail-runner` spritesheet and metadata for the Identity card idle character. The same asset must serve idle, walk and run animations without regeneration or overwrite. Preserve lazy loading, idle animation, reduced-motion behavior, visibility pause, destroy-on-unmount and static fallback. Do not add equipment/customization UI or a second renderer per card. Preserve all five legacy participant navigation images defined above. Keep RPG Stats 2x2 on portrait, Adventure Log filters/statuses/rows/order and all real values unchanged. Validate 360px, 390px and desktop with no horizontal overflow and minimum 44px controls.
+
+The profile scenic image includes its own natural brightness and left text-safe fade. CSS and Phaser must leave the image at full opacity with no brightness filter, duplicated gradient or opaque overlay across the right-hand scenery. Phaser remains transparent and the sprite remains untinted. Position the runner's feet on the visible stone path with breathing room at each supported viewport.
 
 Reference sources: reference/home-approved.png, ui-kit-approved.png, decor-master.png, icon-master.png, character-source/. The UI mockup is never to be displayed as a flat screenshot. Preserve its composition and use live data. The UI kit includes incidental mock branding/tab labels; those are not adopted.
 
