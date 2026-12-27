@@ -55,7 +55,7 @@ const headEffectCatalog = [
   display_scale: type === 'crown' ? 0.42 : 0.45,
   opacity: 1,
   offset_x: 0,
-  offset_y: type === 'crown' ? -58 : -60,
+  offset_y: type === 'crown' ? -66 : -80,
   render_layer: 'above-character',
 }));
 

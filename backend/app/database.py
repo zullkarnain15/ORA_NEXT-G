@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from .config import get_settings
 
-EXPECTED_MIGRATION_REVISION = "0010_head_effect_cosmetics_v1"
+EXPECTED_MIGRATION_REVISION = "0012_head_crown_v2"
 
 
 def _validate_database_url(database_url: str) -> str:

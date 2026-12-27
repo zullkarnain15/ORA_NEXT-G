@@ -8,9 +8,9 @@ entries and are rendered by the same character animation loop.
 
 | ID | Display name | Asset | Default scale | Default offset Y |
 | --- | --- | --- | ---: | ---: |
-| `halo-blue` | Celestial Blue Halo | `head-effects/halo-blue.png` | 0.45 | -60px |
-| `halo-gold` | Divine Gold Halo | `head-effects/halo-gold.png` | 0.45 | -60px |
-| `crown-inferno` | Inferno Crown | `head-effects/crown-inferno.png` | 0.42 | -58px |
+| `halo-blue` | Celestial Blue Halo | `head-effects/halo-blue.png` | 0.45 | -80px |
+| `halo-gold` | Divine Gold Halo | `head-effects/halo-gold.png` | 0.45 | -80px |
+| `crown-inferno` | Inferno Crown | `head-effects/crown-inferno.png` | 0.42 | -66px |
 
 The supplied 6x4, 24-frame atlases loop at 12 FPS. The defaults were checked
 against the character sprite bounds in a 390px portrait render; Admin Center
@@ -19,8 +19,10 @@ constant.
 
 ## Architecture
 
-- Migration `0010_head_effect_cosmetics_v1` adds the catalog slot/order fields,
-  participant head-effect equipment fields, and the three catalog rows.
+- Migrations `0010_head_effect_cosmetics_v1` and
+  `0011_head_effect_float_alignment_v2` and `0012_head_crown_v2` add the catalog slot/order fields,
+  participant head-effect equipment fields, the three catalog rows, and their
+  floating head anchor defaults.
 - `CharacterRenderer` renders a square head-effect frame above the character
   and keeps it inside the animated actor so Idle, Walk, Run, and auto-sequence
   movement stay aligned.

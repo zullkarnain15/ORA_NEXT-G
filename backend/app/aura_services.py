@@ -137,7 +137,7 @@ def _defaults_for(row: AuraCatalog) -> dict[str, Any]:
             "display_scale": Decimal("0.42" if is_crown else "0.45"),
             "opacity": Decimal("1.000"),
             "offset_x": Decimal("0.00"),
-            "offset_y": Decimal("-58.00" if is_crown else "-60.00"),
+            "offset_y": Decimal("-66.00" if is_crown else "-80.00"),
             "render_layer": "above-character",
         }
     return {
