@@ -760,6 +760,70 @@ class CharacterAsset(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
 
+class AuraCatalog(Base):
+    """Central catalog for every participant-facing aura cosmetic."""
+
+    __tablename__ = "aura_catalog"
+
+    aura_id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    aura_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    aura_color: Mapped[str] = mapped_column(String(24), nullable=False)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    category: Mapped[str] = mapped_column(String(48), nullable=False)
+    rarity: Mapped[str] = mapped_column(String(32), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    auto_equip_priority: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    unlock_condition: Mapped[str] = mapped_column(
+        String(32), default="MINIMUM_LEVEL", nullable=False
+    )
+    required_level: Mapped[int | None] = mapped_column(Integer)
+    animation_fps: Mapped[int] = mapped_column(Integer, default=12, nullable=False)
+    animation_loop: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    display_scale: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2), default=Decimal("1.00"), nullable=False
+    )
+    opacity: Mapped[Decimal] = mapped_column(
+        Numeric(4, 3), default=Decimal("1.000"), nullable=False
+    )
+    offset_x: Mapped[Decimal] = mapped_column(
+        Numeric(8, 2), default=Decimal("0.00"), nullable=False
+    )
+    offset_y: Mapped[Decimal] = mapped_column(
+        Numeric(8, 2), default=Decimal("0.00"), nullable=False
+    )
+    render_layer: Mapped[str] = mapped_column(
+        String(32), default="behind-character", nullable=False
+    )
+    asset_ref: Mapped[str | None] = mapped_column(String(240))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
+    )
+
+
+class AuraOwnership(Base):
+    __tablename__ = "aura_ownerships"
+    __table_args__ = (
+        UniqueConstraint("participant_id", "aura_id", name="uq_aura_ownership"),
+        Index("ix_aura_ownership_participant", "participant_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    participant_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("participants.id", ondelete="RESTRICT"), nullable=False
+    )
+    aura_id: Mapped[str] = mapped_column(
+        String(120), ForeignKey("aura_catalog.aura_id", ondelete="RESTRICT"), nullable=False
+    )
+    unlocked_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    source: Mapped[str] = mapped_column(String(32), default="LEVEL", nullable=False)
+
+
 class CharacterOwnership(Base):
     __tablename__ = "character_ownerships"
     __table_args__ = (

@@ -63,11 +63,29 @@ export type AuraColor = (typeof AURA_COLORS)[number];
 export interface AuraSelection {
   type: AuraType;
   color: AuraColor;
+  aura_id?: string;
+  name?: string;
+  animation_fps?: number;
+  animation_loop?: boolean;
+  display_scale?: number;
+  opacity?: number;
+  offset_x?: number;
+  offset_y?: number;
+  render_layer?: 'behind-character' | 'above-character';
 }
 
 export interface AuraOption extends AuraSelection {
   id: string;
   label: string;
+  name?: string;
+  category?: string;
+  rarity?: string;
+  description?: string | null;
+  active?: boolean;
+  required_level?: number | null;
+  unlock_condition?: string;
+  auto_equip_priority?: number;
+  asset_ref?: string | null;
   unlocked: boolean;
   equipped: boolean;
   locked_reason?: string | null;
@@ -83,6 +101,7 @@ export interface CharacterState {
   equipped_aura: AuraSelection | null;
   secondary_aura: AuraSelection | null;
   aura_catalog: AuraOption[];
+  aura_unlocked_count?: number;
 }
 
 export interface ParticipantStats {
@@ -222,6 +241,33 @@ export interface AdminCharacterConfig {
   default_aura_color?: AuraColor | null;
   secondary_aura_type?: AuraType | null;
   secondary_aura_color?: AuraColor | null;
+}
+
+export interface AdminAura {
+  id: string;
+  aura_id: string;
+  type: AuraType;
+  color: AuraColor;
+  label: string;
+  name: string;
+  category: string;
+  rarity: string;
+  description: string | null;
+  active: boolean;
+  auto_equip_priority: number;
+  unlock_condition: 'MINIMUM_LEVEL';
+  required_level: number | null;
+  animation_fps: number;
+  animation_loop: boolean;
+  display_scale: number;
+  opacity: number;
+  offset_x: number;
+  offset_y: number;
+  render_layer: 'behind-character' | 'above-character';
+  asset_ref: string | null;
+  unlocked?: boolean;
+  equipped?: boolean;
+  locked_reason?: string | null;
 }
 
 export interface AdminParticipant {

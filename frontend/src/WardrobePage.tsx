@@ -68,6 +68,7 @@ function auraId(aura: AuraSelection | null | undefined) {
 
 function auraName(aura: AuraSelection | null | undefined) {
   if (!aura) return 'NO AURA';
+  if (aura.name) return aura.name.toUpperCase();
   return aura.type === 'shield'
     ? circleShieldNames[aura.color]
     : `${aura.color} ${aura.type}`.toUpperCase();
@@ -132,19 +133,23 @@ function AuraOptionTile({
           ? 'EQUIPPED'
           : option.unlocked
             ? 'UNLOCKED'
-            : 'LOCKED';
+            : option.active === false
+              ? 'INACTIVE'
+              : option.required_level
+                ? `LOCKED · LV ${option.required_level}`
+                : 'LOCKED';
 
   return (
     <button
       type="button"
       className={`wardrobe-aura-option${selected ? ' is-selected' : ''}${equipped ? ' is-equipped' : ''}${!option.unlocked ? ' is-locked' : ''}`}
-      disabled={disabled || !option.unlocked}
+      disabled={disabled || !option.unlocked || option.active === false}
       onClick={onSelect}
       aria-label={`${option.label}, ${stateLabel}`}
       aria-pressed={selected}
     >
       <AuraThumbnail
-        aura={{ type: option.type, color: option.color }}
+        aura={option}
         label={`${option.label} thumbnail`}
       />
       <span className="wardrobe-aura-option-name">{option.label}</span>
@@ -280,7 +285,12 @@ export function WardrobePage({
         mode,
         character_id: characterId,
         ...(mode === 'CUSTOM' && options.persistAuras
-          ? { aura: primary, secondary_aura: secondary }
+          ? {
+              aura: primary ? { type: primary.type, color: primary.color } : null,
+              secondary_aura: secondary
+                ? { type: secondary.type, color: secondary.color }
+                : null,
+            }
           : {}),
       });
       setCharacter(result.data);
@@ -610,7 +620,7 @@ export function WardrobePage({
                     equipped={auraId(equippedSheetAura) === option.id}
                     disabled={busy}
                     onSelect={() =>
-                      selectAura({ type: option.type, color: option.color })
+                      selectAura(option)
                     }
                   />
                 ))}

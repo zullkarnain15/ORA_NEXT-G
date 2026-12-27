@@ -14,6 +14,7 @@ import {
 } from './api';
 import { Panel, PixelButton, PixelDialog, Status } from './ui/Pixel';
 import { CharacterRenderer } from './ui/CharacterRenderer';
+import { AuraManagement } from './AuraManagement';
 import { AURA_COLORS, AURA_TYPES } from './types';
 import {
   STRAVA_ACTIVE_JOB_STORAGE_KEY,
@@ -48,6 +49,7 @@ type Tab =
   | 'reports'
   | 'master-data'
   | 'characters'
+  | 'aura-management'
   | 'admin-users'
   | 'audit';
 
@@ -2093,6 +2095,7 @@ function AdminConsole({
     ['reports', 'REPORTS'],
     ['master-data', 'MASTER DATA'],
     ['characters', 'CHARACTERS'],
+    ['aura-management', 'AURA MANAGEMENT'],
     ['admin-users', 'ADMIN USERS'],
     ['audit', 'AUDIT'],
   ];
@@ -5001,6 +5004,11 @@ function AdminConsole({
             {tab === 'characters' && (
               <CharacterManagement
                 canWrite={session.permissions.includes('character.write')}
+              />
+            )}
+            {tab === 'aura-management' && (
+              <AuraManagement
+                canWrite={session.permissions.includes('aura.write')}
               />
             )}
             {tab === 'audit' && (

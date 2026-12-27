@@ -1,5 +1,6 @@
 import type {
   ActivityData,
+  AdminAura,
   AuraSelection,
   AdminCharacterConfig,
   AdminDashboardData,
@@ -357,6 +358,37 @@ export const api = {
         created_at: string;
       }>;
     }>('/admin/characters/audit'),
+  adminAuras: (filters: { q?: string; category?: string; rarity?: string; active?: string } = {}) => {
+    const params = new globalThis.URLSearchParams();
+    Object.entries(filters).forEach(([key, value]) => {
+      if (value) params.set(key, value);
+    });
+    return request<{
+      items: AdminAura[];
+      total: number;
+      limit: number;
+      offset: number;
+    }>(`/admin/auras?${params.toString()}`);
+  },
+  adminAuraUpdate: (
+    auraId: string,
+    payload: Partial<AdminAura> & { reset_visual_settings?: boolean },
+  ) =>
+    request<{ aura: AdminAura }>(`/admin/auras/${encodeURIComponent(auraId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminAuraPreview: (auraId: string, characterId?: string) =>
+    request<{
+      aura: AdminAura;
+      characters: AdminCharacterConfig[];
+      selected_character: AdminCharacterConfig | null;
+    }>(
+      `/admin/auras/${encodeURIComponent(auraId)}/preview${
+        characterId ? `?character_id=${encodeURIComponent(characterId)}` : ''
+      }`,
+    ),
   adminCreateLevel: (payload: {
     level: number;
     name: string;

@@ -56,6 +56,8 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
         "config.write",
         "character.read",
         "character.write",
+        "aura.read",
+        "aura.write",
         "attendance.write",
         "attendance.read",
         "xp.adjust",
@@ -78,6 +80,8 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
         "attendance.read",
         "character.read",
         "character.write",
+        "aura.read",
+        "aura.write",
         "audit.read",
     },
     "VIEWER": {
@@ -88,6 +92,7 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
         "activities.read",
         "attendance.read",
         "character.read",
+        "aura.read",
         "audit.read",
     },
 }

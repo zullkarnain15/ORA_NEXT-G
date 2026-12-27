@@ -3,6 +3,202 @@
   src: url('/local-ora-assets/press-start-2p.ttf');
   font-display: swap;
 }
+
+/* Global Aura Management V1 */
+.admin-aura-management {
+  display: grid;
+  gap: 18px;
+}
+.admin-aura-total {
+  color: var(--admin-gold, #e8b84f);
+  align-self: start;
+  white-space: nowrap;
+}
+.admin-aura-toolbar {
+  display: grid;
+  grid-template-columns: minmax(180px, 2fr) repeat(3, minmax(120px, 1fr));
+  gap: 10px;
+  padding: 14px;
+  background: #14263d;
+  border: 1px solid #355575;
+}
+.admin-aura-toolbar label,
+.admin-aura-editor label,
+.admin-aura-character-select {
+  display: grid;
+  gap: 5px;
+  color: #f5e9cd;
+  font-size: 11px;
+  letter-spacing: .06em;
+}
+.admin-aura-toolbar input,
+.admin-aura-toolbar select,
+.admin-aura-editor input,
+.admin-aura-editor select,
+.admin-aura-editor textarea,
+.admin-aura-character-select select {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  color: #f5e9cd;
+  background: #101f32;
+  border: 1px solid #355575;
+  font: inherit;
+}
+.admin-aura-editor textarea {
+  min-height: 74px;
+  resize: vertical;
+}
+.admin-aura-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(300px, .85fr);
+  gap: 18px;
+  align-items: start;
+}
+.admin-aura-list {
+  display: grid;
+  gap: 8px;
+}
+.admin-aura-row {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: center;
+  min-height: 68px;
+  padding: 8px;
+  border: 1px solid #355575;
+  background: #14263d;
+}
+.admin-aura-row.is-selected {
+  border-color: #e8b84f;
+  box-shadow: 0 0 0 1px #e8b84f inset;
+}
+.admin-aura-row.is-inactive {
+  opacity: .7;
+}
+.admin-aura-thumb {
+  display: block;
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+  background-repeat: no-repeat;
+}
+.admin-aura-row-copy,
+.admin-aura-editor-heading {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.admin-aura-row-copy strong,
+.admin-aura-row-copy span,
+.admin-aura-row-copy small,
+.admin-aura-editor-heading span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin-aura-row-copy span,
+.admin-aura-row-copy small,
+.admin-aura-editor-heading span {
+  color: #b8c8d8;
+  font-size: 11px;
+}
+.admin-aura-row-actions {
+  display: flex;
+  gap: 6px;
+}
+.admin-aura-row-actions .admin-button {
+  min-height: 40px;
+  padding-inline: 10px;
+}
+.admin-aura-side {
+  display: grid;
+  gap: 18px;
+}
+.admin-aura-editor {
+  display: grid;
+  gap: 12px;
+}
+.admin-aura-editor-heading {
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #355575;
+}
+.admin-aura-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.admin-aura-editor fieldset {
+  display: grid;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid #355575;
+}
+.admin-aura-editor legend {
+  padding-inline: 5px;
+  color: #e8b84f;
+  font-size: 11px;
+}
+.admin-aura-check {
+  display: flex !important;
+  grid-template-columns: none !important;
+  align-items: center;
+  min-height: 44px;
+}
+.admin-aura-check input {
+  width: 20px;
+  min-height: 20px;
+}
+.admin-aura-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.admin-aura-live-preview {
+  display: grid;
+  min-height: 250px;
+  place-items: center;
+  margin-top: 12px;
+  overflow: hidden;
+  background: #0d1828;
+  border: 1px solid #355575;
+}
+.admin-aura-live-preview .ora-character {
+  transform: scale(.85);
+}
+.admin-aura-character-select {
+  margin-top: 10px;
+}
+.admin-aura-management :focus-visible {
+  outline: 2px solid #e8b84f;
+  outline-offset: 2px;
+}
+@media (max-width: 900px) {
+  .admin-aura-toolbar,
+  .admin-aura-layout {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 620px) {
+  .admin-aura-row {
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+  }
+  .admin-aura-row .admin-status {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .admin-aura-row-actions {
+    grid-column: 2 / -1;
+  }
+  .admin-aura-row-actions .admin-button {
+    flex: 1;
+  }
+  .admin-aura-field-grid {
+    grid-template-columns: 1fr;
+  }
+}
 :root {
   /* Exact legacy values from ora_flutter/lib/core/theme/ora_theme.dart. */
   --forest: #0e2118;

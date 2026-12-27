@@ -46,6 +46,7 @@ from .admin_services import (
     update_guild,
     update_participant,
 )
+from .aura_services import list_auras, preview_aura, update_aura
 from .character_services import (
     admin_character_config,
     apply_character_draft,
@@ -85,6 +86,7 @@ from .schemas import (
     AdminActivityCreateRequest,
     AdminActivityUpdateRequest,
     AdminAttendanceRewardRequest,
+    AdminAuraUpdateRequest,
     AdminCharacterApplyRequest,
     AdminCharacterDraftRequest,
     AdminConfigurationRequest,
@@ -906,6 +908,57 @@ def admin_apply_characters(
 def admin_character_audit(request: Request, session: Session = Depends(get_db_session)):
     require_permission(session, admin_token_from_request(request), "character.read")
     return success(request, {"items": character_audit(session)})
+
+
+@router.get("/admin/auras")
+def admin_get_auras(
+    request: Request,
+    q: str = "",
+    category: str = "ALL",
+    rarity: str = "ALL",
+    active: str = "ALL",
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    session: Session = Depends(get_db_session),
+):
+    require_permission(session, admin_token_from_request(request), "aura.read")
+    return success(
+        request,
+        list_auras(
+            session,
+            query=q,
+            category=category,
+            rarity=rarity,
+            active=active,
+            limit=limit,
+            offset=offset,
+        ),
+    )
+
+
+@router.patch("/admin/auras/{aura_id}")
+def admin_update_aura(
+    request: Request,
+    aura_id: str,
+    payload: AdminAuraUpdateRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "aura.write")
+    return success(
+        request,
+        {"aura": update_aura(session, principal, aura_id, payload.model_dump(exclude_unset=True))},
+    )
+
+
+@router.get("/admin/auras/{aura_id}/preview")
+def admin_preview_aura(
+    request: Request,
+    aura_id: str,
+    character_id: str | None = None,
+    session: Session = Depends(get_db_session),
+):
+    require_permission(session, admin_token_from_request(request), "aura.read")
+    return success(request, preview_aura(session, aura_id, character_id))
 
 
 @router.post("/admin/levels")

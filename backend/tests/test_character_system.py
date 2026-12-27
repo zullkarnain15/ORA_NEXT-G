@@ -1,26 +1,52 @@
 from types import SimpleNamespace
 
 import pytest
-
+from app.aura_services import aura_payload
 from app.character_services import (
     AURA_COLORS,
     AURA_TYPES,
     _aura_label,
+    _auto_aura,
     _local_uat_unlocks_all_auras,
     _unlocked_aura_ids,
     select_character_for_level,
     validate_evolution_rows,
 )
 from app.config import get_settings
+from app.models import AuraCatalog
 from app.services import DomainError
 
 
 def base_rows():
     return [
-        {"id": "novice-adventurer", "name": "Novice", "min_level": 1, "max_level": 9, "sort_order": 0},
-        {"id": "adventure-runner", "name": "Runner", "min_level": 10, "max_level": 24, "sort_order": 1},
-        {"id": "crimson-guardian", "name": "Guardian", "min_level": 25, "max_level": 49, "sort_order": 2},
-        {"id": "orathian-champion", "name": "Champion", "min_level": 50, "max_level": None, "sort_order": 3},
+        {
+            "id": "novice-adventurer",
+            "name": "Novice",
+            "min_level": 1,
+            "max_level": 9,
+            "sort_order": 0,
+        },
+        {
+            "id": "adventure-runner",
+            "name": "Runner",
+            "min_level": 10,
+            "max_level": 24,
+            "sort_order": 1,
+        },
+        {
+            "id": "crimson-guardian",
+            "name": "Guardian",
+            "min_level": 25,
+            "max_level": 49,
+            "sort_order": 2,
+        },
+        {
+            "id": "orathian-champion",
+            "name": "Champion",
+            "min_level": 50,
+            "max_level": None,
+            "sort_order": 3,
+        },
     ]
 
 
@@ -95,3 +121,69 @@ def test_local_uat_can_unlock_all_auras_only_in_development(monkeypatch):
         assert not _local_uat_unlocks_all_auras(uat)
     finally:
         get_settings.cache_clear()
+
+
+def test_global_aura_payload_preserves_visual_settings_and_lock_reason():
+    aura = AuraCatalog(
+        aura_id="shield-blue",
+        aura_type="shield",
+        aura_color="blue",
+        name="Tidal Aegis",
+        category="CIRCLE_SHIELD",
+        rarity="STANDARD",
+        active=True,
+        auto_equip_priority=1,
+        unlock_condition="MINIMUM_LEVEL",
+        required_level=10,
+        animation_fps=18,
+        animation_loop=True,
+        display_scale=1.15,
+        opacity=0.8,
+        offset_x=-1,
+        offset_y=2,
+        render_layer="behind-character",
+    )
+    locked = aura_payload(aura, unlocked=False)
+    assert locked["locked_reason"] == "Unlocks at level 10"
+    assert locked["animation_fps"] == 18
+    assert locked["display_scale"] == 1.15
+
+
+def test_auto_aura_uses_priority_and_is_deterministic():
+    low = AuraCatalog(
+        aura_id="power-green",
+        aura_type="power",
+        aura_color="green",
+        name="Green Power",
+        category="ELEMENTAL",
+        rarity="STANDARD",
+        active=True,
+        auto_equip_priority=10,
+        unlock_condition="MINIMUM_LEVEL",
+        animation_fps=12,
+        animation_loop=True,
+        display_scale=1,
+        opacity=1,
+        offset_x=0,
+        offset_y=0,
+        render_layer="behind-character",
+    )
+    high = AuraCatalog(
+        aura_id="flame-red",
+        aura_type="flame",
+        aura_color="red",
+        name="Red Flame",
+        category="ELEMENTAL",
+        rarity="STANDARD",
+        active=True,
+        auto_equip_priority=25,
+        unlock_condition="MINIMUM_LEVEL",
+        animation_fps=12,
+        animation_loop=True,
+        display_scale=1,
+        opacity=1,
+        offset_x=0,
+        offset_y=0,
+        render_layer="behind-character",
+    )
+    assert _auto_aura([low, high], {low.aura_id, high.aura_id}, low.aura_id) is high

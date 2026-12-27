@@ -251,7 +251,11 @@ export function CharacterRenderer({
     () => resolveAuras(character, aura, secondaryAura),
     [aura, character, secondaryAura],
   );
-  const auraKey = auraLayers.map(({ type, color }) => `${type}-${color}`).join('|');
+  const auraKey = auraLayers
+    .map(({ type, color, animation_fps, animation_loop, display_scale, opacity, offset_x, offset_y, render_layer }) =>
+      `${type}-${color}-${animation_fps ?? 12}-${animation_loop ?? true}-${display_scale ?? 1}-${opacity ?? 1}-${offset_x ?? 0}-${offset_y ?? 0}-${render_layer ?? ''}`,
+    )
+    .join('|');
 
   useEffect(() => {
     if (!atlas || !rootRef.current || !actorRef.current || !visualRef.current || !spriteRef.current) {
@@ -285,12 +289,16 @@ export function CharacterRenderer({
       root.dataset.facing = direction;
     };
 
-    const renderAura = (frameIndex: number, direction: CharacterFacing) => {
+    const renderAura = (elapsedMs: number, direction: CharacterFacing) => {
       auraFrames.forEach((auraFrame, index) => {
         const layer = auraLayers[index];
         if (!layer) return;
         const atlasDefinition = auraAtlasFor(layer);
-        const atlasFrame = frameIndex % atlasDefinition.frameCount;
+        const fps = Math.max(1, Math.min(60, layer.animation_fps ?? 12));
+        const frameIndex = Math.floor((Math.max(0, elapsedMs) / 1000) * fps);
+        const atlasFrame = layer.animation_loop
+          ? frameIndex % atlasDefinition.frameCount
+          : Math.min(frameIndex, atlasDefinition.frameCount - 1);
         const col = atlasFrame % atlasDefinition.columns;
         const row = atlasDefinition.colorRows
           ? ['blue', 'green', 'red', 'gold'].indexOf(layer.color)
@@ -300,9 +308,17 @@ export function CharacterRenderer({
         auraFrame.style.backgroundPosition = `${(col / (atlasDefinition.columns - 1)) * 100}% ${(row / (atlasDefinition.rows - 1)) * 100}%`;
         const offsetPercent = localOffsetForFacing(auraOpticalOffsetPercent, direction);
         const shieldNudge = layer.type === 'shield' ? (direction === 'LEFT' ? 2 : -2) : 0;
-        auraFrame.style.transform = shieldNudge
-          ? `translateX(calc(${offsetPercent}% ${shieldNudge > 0 ? '+' : '-'} 2px))`
-          : `translateX(${offsetPercent}%)`;
+        const offsetX = Number(layer.offset_x ?? 0) + shieldNudge;
+        const offsetY = Number(layer.offset_y ?? 0);
+        const displayScale = Number(layer.display_scale ?? 1);
+        auraFrame.style.transform =
+          offsetY === 0 && displayScale === 1 && (layer.offset_x ?? 0) === 0
+            ? shieldNudge
+              ? `translateX(calc(${offsetPercent}% ${shieldNudge > 0 ? '+' : '-'} 2px))`
+              : `translateX(${offsetPercent}%)`
+            : `translate(calc(${offsetPercent}% ${offsetX >= 0 ? '+' : '-'} ${Math.abs(offsetX)}px), ${offsetY}px) scale(${displayScale})`;
+        auraFrame.style.opacity = String(layer.opacity ?? 1);
+        auraFrame.style.zIndex = layer.render_layer === 'above-character' ? '3' : '1';
       });
     };
 
@@ -341,7 +357,7 @@ export function CharacterRenderer({
         const frameIndex = animation === 'IDLE' ? idleFrame(elapsed) : Math.floor((elapsed / 1000) * frameRates[animation]) % frameCounts[animation];
         render(animation, frameIndex, 0, facing);
       }
-      renderAura(Math.floor(((time - auraStartedAt) / 1000) * 12), direction);
+      renderAura(time - auraStartedAt, direction);
       requestId = window.requestAnimationFrame(tick);
     };
 

@@ -15,6 +15,8 @@ from sqlalchemy.orm import Session
 
 from .config import get_settings
 from .models import (
+    AuraCatalog,
+    AuraOwnership,
     CharacterAuditHistory,
     CharacterEvolution,
     CharacterEvolutionVersion,
@@ -91,28 +93,20 @@ def _aura_label(aura_type: str, aura_color: str) -> str:
 
 
 def _aura_catalog(
-    rows: list[CharacterEvolution],
-    owned_rows: set[str],
+    catalog_rows: list[AuraCatalog],
+    owned_aura_ids: set[str],
     equipped: dict[str, str] | None,
-    *,
-    unlock_all: bool = False,
 ) -> list[dict[str, Any]]:
-    unlocked_ids = _unlocked_aura_ids(rows, owned_rows, unlock_all=unlock_all)
+    from .aura_services import aura_payload
+
     equipped_id = _aura_id(equipped)
     return [
-        {
-            "id": f"{aura_type}-{aura_color}",
-            "type": aura_type,
-            "color": aura_color,
-            "label": _aura_label(aura_type, aura_color),
-            "unlocked": f"{aura_type}-{aura_color}" in unlocked_ids,
-            "equipped": f"{aura_type}-{aura_color}" == equipped_id,
-            "locked_reason": None
-            if f"{aura_type}-{aura_color}" in unlocked_ids
-            else "Unlocks with its matching character evolution",
-        }
-        for aura_type in AURA_TYPES
-        for aura_color in AURA_COLORS
+        aura_payload(
+            row,
+            unlocked=row.active and row.aura_id in owned_aura_ids,
+            equipped=row.aura_id == equipped_id,
+        )
+        for row in catalog_rows
     ]
 
 
@@ -120,7 +114,9 @@ def _unlocked_aura_ids(
     rows: list[CharacterEvolution], owned_rows: set[str], *, unlock_all: bool = False
 ) -> set[str]:
     if unlock_all:
-        return {f"{aura_type}-{aura_color}" for aura_type in AURA_TYPES for aura_color in AURA_COLORS}
+        return {
+            f"{aura_type}-{aura_color}" for aura_type in AURA_TYPES for aura_color in AURA_COLORS
+        }
     unlocked_ids: set[str] = set()
     for row in rows:
         if row.stable_id not in owned_rows:
@@ -139,6 +135,68 @@ def _local_uat_unlocks_all_auras(participant: Participant) -> bool:
         settings.is_development
         and settings.local_uat_nik
         and participant.nik == settings.local_uat_nik
+    )
+
+
+def _sync_aura_ownership(
+    session: Session, participant: Participant, level: int, *, unlock_all: bool
+) -> tuple[list[AuraCatalog], set[str], bool]:
+    catalog_rows = list(
+        session.scalars(
+            select(AuraCatalog).order_by(AuraCatalog.category, AuraCatalog.aura_id)
+        ).all()
+    )
+    owned_ids = set(
+        session.scalars(
+            select(AuraOwnership.aura_id).where(AuraOwnership.participant_id == participant.id)
+        ).all()
+    )
+    changed = False
+    for row in catalog_rows:
+        eligible = row.active and (
+            unlock_all
+            or (
+                row.unlock_condition == "MINIMUM_LEVEL"
+                and row.required_level is not None
+                and row.required_level <= level
+            )
+        )
+        if eligible and row.aura_id not in owned_ids:
+            session.add(
+                AuraOwnership(
+                    participant_id=participant.id,
+                    aura_id=row.aura_id,
+                    source="LOCAL_UAT" if unlock_all else "LEVEL",
+                )
+            )
+            owned_ids.add(row.aura_id)
+            changed = True
+    return catalog_rows, owned_ids, changed
+
+
+def _catalog_selection(row: AuraCatalog | None) -> dict[str, Any] | None:
+    if row is None:
+        return None
+    from .aura_services import aura_selection_payload
+
+    return aura_selection_payload(row)
+
+
+def _auto_aura(
+    catalog_rows: list[AuraCatalog],
+    owned_ids: set[str],
+    default_id: str | None,
+) -> AuraCatalog | None:
+    eligible = [row for row in catalog_rows if row.active and row.aura_id in owned_ids]
+    if not eligible:
+        return None
+    return max(
+        eligible,
+        key=lambda row: (
+            row.auto_equip_priority,
+            1 if row.aura_id == default_id else 0,
+            row.aura_id,
+        ),
     )
 
 
@@ -301,7 +359,10 @@ def character_state(
             )
         ).all()
     )
-    changed = False
+    catalog_rows, owned_aura_ids, aura_changed = _sync_aura_ownership(
+        session, participant, level, unlock_all=local_uat_unlock_all
+    )
+    changed = aura_changed
     for row in rows:
         if (
             row.enabled
@@ -339,22 +400,52 @@ def character_state(
         if custom:
             equipped = custom
     default_aura, default_secondary_aura = _row_default_auras(equipped)
+    default_aura_id = _aura_id(default_aura)
+    default_secondary_id = _aura_id(default_secondary_aura)
+    auto_aura_row = _auto_aura(catalog_rows, owned_aura_ids, default_aura_id)
+    catalog_by_id = {row.aura_id: row for row in catalog_rows}
     aura_fallback = False
-    equipped_aura = default_aura
-    equipped_secondary_aura = default_secondary_aura
+    equipped_aura = _catalog_selection(auto_aura_row) or default_aura
+    equipped_secondary_aura = _catalog_selection(
+        catalog_by_id.get(default_secondary_id)
+        if default_secondary_id in owned_aura_ids
+        and catalog_by_id.get(default_secondary_id, None) is not None
+        and catalog_by_id[default_secondary_id].active
+        else None
+    )
     if setting.mode == "CUSTOM" and setting.aura_customized:
-        selected_aura = _aura_selection(setting.equipped_aura_type, setting.equipped_aura_color)
-        selected_secondary = _aura_selection(
-            setting.equipped_secondary_aura_type, setting.equipped_secondary_aura_color
+        selected_aura_id = _aura_id(
+            _aura_selection(setting.equipped_aura_type, setting.equipped_aura_color)
         )
-        unlocked_ids = _unlocked_aura_ids(
-            rows, owned_rows, unlock_all=local_uat_unlock_all
+        selected_secondary_id = _aura_id(
+            _aura_selection(
+                setting.equipped_secondary_aura_type, setting.equipped_secondary_aura_color
+            )
         )
-        if selected_aura and _aura_id(selected_aura) not in unlocked_ids:
+        selected_aura_row = catalog_by_id.get(selected_aura_id) if selected_aura_id else None
+        selected_secondary_row = (
+            catalog_by_id.get(selected_secondary_id) if selected_secondary_id else None
+        )
+        if selected_aura_id is None:
+            equipped_aura = None
+        elif (
+            selected_aura_row is None
+            or not selected_aura_row.active
+            or selected_aura_id not in owned_aura_ids
+        ):
             aura_fallback = True
         else:
-            equipped_aura = selected_aura
-            equipped_secondary_aura = selected_secondary
+            equipped_aura = _catalog_selection(selected_aura_row)
+        if selected_secondary_id is None:
+            equipped_secondary_aura = None
+        elif (
+            selected_secondary_row is None
+            or not selected_secondary_row.active
+            or selected_secondary_id not in owned_aura_ids
+        ):
+            aura_fallback = True
+        else:
+            equipped_secondary_aura = _catalog_selection(selected_secondary_row)
     collection = []
     for row in rows:
         row_default_aura, row_secondary_aura = _row_default_auras(row)
@@ -387,9 +478,10 @@ def character_state(
         "unlocked_count": len(owned_rows),
         "equipped_aura": equipped_aura,
         "secondary_aura": equipped_secondary_aura,
-        "aura_catalog": _aura_catalog(
-            rows, owned_rows, equipped_aura, unlock_all=local_uat_unlock_all
+        "aura_unlocked_count": sum(
+            1 for row in catalog_rows if row.active and row.aura_id in owned_aura_ids
         ),
+        "aura_catalog": _aura_catalog(catalog_rows, owned_aura_ids, equipped_aura),
     }
 
 
@@ -428,9 +520,7 @@ def equip_character(
         setting.equipped_character_id = str(character_id)
         if aura_requested:
             selected_aura = (
-                None
-                if aura is None
-                else _aura_selection(aura.get("type"), aura.get("color"))
+                None if aura is None else _aura_selection(aura.get("type"), aura.get("color"))
             )
             if aura is not None and selected_aura is None:
                 raise DomainError("AURA_INVALID", "Aura type or color is invalid.", 400)

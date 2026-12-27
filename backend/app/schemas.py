@@ -225,6 +225,25 @@ class AdminCharacterApplyRequest(BaseModel):
     confirmed: bool = False
 
 
+class AdminAuraUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=500)
+    category: str | None = Field(default=None, min_length=1, max_length=48)
+    rarity: str | None = Field(default=None, min_length=1, max_length=32)
+    active: bool | None = None
+    auto_equip_priority: int | None = Field(default=None, ge=-100000, le=100000)
+    unlock_condition: str | None = None
+    required_level: int | None = Field(default=None, ge=1)
+    animation_fps: int | None = Field(default=None, ge=1, le=60)
+    animation_loop: bool | None = None
+    display_scale: float | None = Field(default=None, ge=0.25, le=3)
+    opacity: float | None = Field(default=None, ge=0, le=1)
+    offset_x: float | None = Field(default=None, ge=-200, le=200)
+    offset_y: float | None = Field(default=None, ge=-200, le=200)
+    render_layer: str | None = None
+    reset_visual_settings: bool = False
+
+
 class AdminAttendanceRewardRequest(BaseModel):
     event_id: str | None = None
     reward_type: str
