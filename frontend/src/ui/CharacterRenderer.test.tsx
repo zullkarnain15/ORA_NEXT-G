@@ -87,7 +87,7 @@ describe('CharacterRenderer', () => {
       transform: 'translateX(6%)',
     });
     expect(document.querySelector('[data-aura-id="shield-blue"]')).toHaveStyle({
-      transform: 'translateX(calc(6% - 1px))',
+      transform: 'translateX(calc(6% - 2px))',
     });
   });
 
