@@ -251,7 +251,11 @@ export function CharacterRenderer({
         if (!layer) return;
         auraFrame.style.backgroundImage = `url(${auraAtlases[layer.type]})`;
         auraFrame.style.backgroundPosition = `${(col / 7) * 100}% ${(['blue', 'green', 'red', 'gold'].indexOf(layer.color) / 3) * 100}%`;
-        auraFrame.style.transform = `translateX(${localOffsetForFacing(auraOpticalOffsetPercent, direction)}%)`;
+        const offsetPercent = localOffsetForFacing(auraOpticalOffsetPercent, direction);
+        const shieldNudge = layer.type === 'shield' ? (direction === 'LEFT' ? 1 : -1) : 0;
+        auraFrame.style.transform = shieldNudge
+          ? `translateX(calc(${offsetPercent}% ${shieldNudge > 0 ? '+' : '-'} 1px))`
+          : `translateX(${offsetPercent}%)`;
       });
     };
 
