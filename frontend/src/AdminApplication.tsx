@@ -1030,6 +1030,20 @@ function AdminConsole({
     Boolean(stravaCurrentSession?.observed_athlete_id);
   const load = useCallback(async () => {
     setError('');
+    // Strava control is optional in local UAT; it must not block core admin data.
+    const stravaAccountRequest = api.adminStravaControlAccount().catch(() => ({
+      data: {
+        account: {} as StravaAccountResponse['account'],
+        session: {},
+      },
+      meta: { request_id: 'strava-not-configured' },
+    }));
+    const stravaRecoveryRequest = api
+      .adminStravaControlRecoveryHistory()
+      .catch(() => ({
+        data: { items: [] },
+        meta: { request_id: 'strava-not-configured' },
+      }));
     try {
       const [
         dash,
@@ -1069,8 +1083,8 @@ function AdminConsole({
           stravaHistoryOffset,
         ),
         api.adminStravaControlStatus(),
-        api.adminStravaControlAccount(),
-        api.adminStravaControlRecoveryHistory(),
+        stravaAccountRequest,
+        stravaRecoveryRequest,
         api.adminStravaControlScheduler(),
         api.adminGuilds(),
         api.adminActivities(
