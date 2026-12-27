@@ -144,7 +144,7 @@ def _defaults_for(row: AuraCatalog) -> dict[str, Any]:
         return {
             "animation_fps": 10,
             "animation_loop": True,
-            "display_scale": Decimal("1.50"),
+            "display_scale": Decimal("1.10"),
             "opacity": Decimal("1.000"),
             "offset_x": Decimal("0.00"),
             "offset_y": Decimal("0.00"),
@@ -183,7 +183,13 @@ def update_aura(
     opacity = float(payload.get("opacity", row.opacity))
     if not 1 <= fps <= 60:
         raise DomainError("AURA_FPS_INVALID", "Animation FPS must be between 1 and 60.", 422)
-    if not 0.25 <= scale <= 3:
+    if row.cosmetic_slot == "STORM_AURA" and not 1.0 <= scale <= 1.2:
+        raise DomainError(
+            "STORM_AURA_SCALE_INVALID",
+            "Storm Aura display scale must be between 1.00 and 1.20.",
+            422,
+        )
+    if row.cosmetic_slot != "STORM_AURA" and not 0.25 <= scale <= 3:
         raise DomainError("AURA_SCALE_INVALID", "Display scale must be between 0.25 and 3.", 422)
     if not 0 <= opacity <= 1:
         raise DomainError("AURA_OPACITY_INVALID", "Opacity must be between 0 and 1.", 422)

@@ -1,0 +1,21 @@
+{
+  "pack": "ORA_Dual_Element_Storm_Animation_V2",
+  "version": 2,
+  "supersedes": ["ORA_Dual_Element_Storm_Animation_V1", "ORA_Dual_Element_Aura_Animation_V1"],
+  "category": "STORM_AURA",
+  "frameWidth": 320,
+  "frameHeight": 320,
+  "columns": 4,
+  "rows": 2,
+  "frameCount": 8,
+  "frameRate": 10,
+  "loop": true,
+  "anchor": {"x": 0.5, "y": 0.5},
+  "scaleReference": "circular_shield_visual_diameter",
+  "scale": {"min": 1.0, "default": 1.1, "max": 1.2},
+  "recommendedLayer": "behind_character",
+  "variants": [
+    {"id":"body_aura_verdant_tempest","name":"Emerald Tempest","spritesheet":"emerald/spritesheet.png","preview":"emerald/preview.webp","frames":[0,1,2,3,4,5,6,7]},
+    {"id":"body_aura_inferno_tempest","name":"Astral Tempest","spritesheet":"astral/spritesheet.png","preview":"astral/preview.webp","frames":[0,1,2,3,4,5,6,7]}
+  ]
+}

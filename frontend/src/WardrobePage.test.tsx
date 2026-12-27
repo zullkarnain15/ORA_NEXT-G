@@ -100,7 +100,7 @@ const wardrobeState: CharacterState = {
       id: 'storm-verdant-tempest',
       type: 'storm',
       color: 'green',
-      label: 'Verdant Tempest',
+      label: 'Emerald Tempest',
       aura_id: 'storm-verdant-tempest',
       unlocked: true,
       equipped: false,
@@ -110,7 +110,7 @@ const wardrobeState: CharacterState = {
       id: 'storm-inferno-tempest',
       type: 'storm',
       color: 'orange',
-      label: 'Inferno Tempest',
+      label: 'Astral Tempest',
       aura_id: 'storm-inferno-tempest',
       unlocked: true,
       equipped: false,
@@ -220,7 +220,7 @@ describe('Wardrobe compact aura selector', () => {
 
     fireEvent.click(screen.getAllByRole('button', { name: 'CHANGE' })[2]);
     expect(screen.getByRole('dialog', { name: 'CHANGE STORM AURA' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Inferno Tempest, UNLOCKED/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Astral Tempest, UNLOCKED/i }));
     expect(screen.getByTestId('character-preview')).toHaveTextContent('storm-orange');
     fireEvent.click(screen.getByRole('button', { name: 'CONFIRM SELECTION' }));
 

@@ -37,8 +37,8 @@ const bodyCatalog = ['flame', 'power', 'shield', 'orbit', 'sparkle'].flatMap((ty
   })),
 );
 const stormCatalog = [
-  ['storm-verdant-tempest', 'green', 'Verdant Tempest'],
-  ['storm-inferno-tempest', 'orange', 'Inferno Tempest'],
+  ['storm-verdant-tempest', 'green', 'Emerald Tempest'],
+  ['storm-inferno-tempest', 'orange', 'Astral Tempest'],
 ].map(([id, color, name], display_order) => ({
   id,
   aura_id: id,
@@ -52,7 +52,7 @@ const stormCatalog = [
   display_order,
   animation_fps: 10,
   animation_loop: true,
-  display_scale: 1.5,
+  display_scale: 1.1,
   opacity: 1,
   offset_x: 0,
   offset_y: 0,
@@ -84,14 +84,15 @@ const headCatalog = [
 
 const envelope = (data) => ({ data, meta: { request_id: 'storm-aura-visual-test' } });
 
-function stateFor(stormId = null, bodyId = 'shield-blue', headId = null, characterIndex = 3) {
+function stateFor(stormId = null, bodyId = 'shield-blue', headId = null, characterIndex = 3, stormScale = 1.1) {
   const current = {
     ...characters[characterIndex],
     aura: bodyCatalog.find((item) => item.id === bodyId) ?? null,
     secondary_aura: null,
     fallback: false,
   };
-  const storm = stormCatalog.find((item) => item.id === stormId) ?? null;
+  const stormBase = stormCatalog.find((item) => item.id === stormId) ?? null;
+  const storm = stormBase ? { ...stormBase, display_scale: stormScale } : null;
   const head = headCatalog.find((item) => item.id === headId) ?? null;
   return {
     version: 1,
@@ -152,7 +153,7 @@ try {
     ['storm-only', 'storm-verdant-tempest', null, null],
     ['shield-only', null, 'shield-blue', null],
     ['storm-plus-shield', 'storm-verdant-tempest', 'shield-blue', null],
-    ['inferno-plus-shield-crown', 'storm-inferno-tempest', 'shield-blue', 'crown-inferno'],
+    ['astral-plus-shield-crown', 'storm-inferno-tempest', 'shield-blue', 'crown-inferno'],
   ];
   for (const [name, stormId, bodyId, headId] of combinations) {
     const page = await openWardrobe(browser, stateFor(stormId, bodyId, headId));
@@ -164,6 +165,16 @@ try {
     const page = await openWardrobe(browser, stateFor('storm-verdant-tempest', 'shield-blue', 'halo-blue', index));
     await page.locator('.wardrobe-preview-character').screenshot({ path: `${outputDir}/evolution-${index + 1}.png` });
     await page.close();
+  }
+
+  for (const [variant, stormId] of [['emerald', 'storm-verdant-tempest'], ['astral', 'storm-inferno-tempest']]) {
+    for (const scale of [1, 1.1, 1.2]) {
+      const page = await openWardrobe(browser, stateFor(stormId, 'shield-blue', null, 3, scale));
+      await page.locator('.wardrobe-preview-character').screenshot({
+        path: `${outputDir}/${variant}-shield-scale-${Math.round(scale * 100)}.png`,
+      });
+      await page.close();
+    }
   }
 
   for (const width of [360, 375, 390, 412, 430]) {

@@ -26,8 +26,8 @@ import circleShieldRedAtlas from '../assets/orathia/auras/v2/circle-shield-red.p
 import haloBlueAtlas from '../assets/orathia/head-effects/halo-blue.png';
 import haloGoldAtlas from '../assets/orathia/head-effects/halo-gold.png';
 import infernoCrownAtlas from '../assets/orathia/head-effects/crown-inferno.png';
-import stormInfernoAtlas from '../assets/orathia/auras/v2/storm-inferno-tempest.png';
-import stormVerdantAtlas from '../assets/orathia/auras/v2/storm-verdant-tempest.png';
+import stormAstralAtlas from '../assets/orathia/auras/v2/storm-astral-tempest.png';
+import stormEmeraldAtlas from '../assets/orathia/auras/v2/storm-emerald-tempest.png';
 
 export type CharacterAnimationState = 'IDLE' | 'WALK' | 'RUN';
 export type CharacterFacing = 'LEFT' | 'RIGHT';
@@ -66,8 +66,8 @@ const headEffectAtlases: Record<HeadEffectType, string> = {
 };
 
 const stormAuraAtlases = {
-  green: stormVerdantAtlas,
-  orange: stormInfernoAtlas,
+  green: stormEmeraldAtlas,
+  orange: stormAstralAtlas,
 };
 
 type AuraAtlas = {
@@ -364,7 +364,7 @@ export function CharacterRenderer({
         stormAuraLayer.aura_id ?? `${stormAuraLayer.type}-${stormAuraLayer.color}`,
         stormAuraLayer.animation_fps ?? 10,
         stormAuraLayer.animation_loop ?? true,
-        stormAuraLayer.display_scale ?? 1.5,
+        stormAuraLayer.display_scale ?? 1.1,
         stormAuraLayer.opacity ?? 1,
         stormAuraLayer.offset_x ?? 0,
         stormAuraLayer.offset_y ?? 0,
@@ -490,7 +490,7 @@ export function CharacterRenderer({
       stormFrame.style.backgroundPosition = `${(col / (atlasDefinition.columns - 1)) * 100}% ${(row / (atlasDefinition.rows - 1)) * 100}%`;
       const offsetX = Number(stormAuraLayer.offset_x ?? 0);
       const offsetY = Number(stormAuraLayer.offset_y ?? 0);
-      const displayScale = Number(stormAuraLayer.display_scale ?? 1.5);
+      const displayScale = Number(stormAuraLayer.display_scale ?? 1.1);
       stormFrame.style.transform = `translate(calc(${localOffsetForFacing(auraOpticalOffsetPercent, direction)}% ${offsetX >= 0 ? '+' : '-'} ${Math.abs(offsetX)}px), ${offsetY}px) scale(${displayScale})`;
       stormFrame.style.opacity = String(stormAuraLayer.opacity ?? 1);
       stormFrame.style.zIndex = '0';

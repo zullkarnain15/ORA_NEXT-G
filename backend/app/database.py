@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from .config import get_settings
 
-EXPECTED_MIGRATION_REVISION = "0013_storm_aura_v1"
+EXPECTED_MIGRATION_REVISION = "0014_storm_aura_v2"
 
 
 def _validate_database_url(database_url: str) -> str:

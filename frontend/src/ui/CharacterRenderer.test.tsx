@@ -136,7 +136,7 @@ describe('CharacterRenderer', () => {
           color: 'green',
           animation_fps: 10,
           animation_loop: true,
-          display_scale: 1.5,
+          display_scale: 1.1,
         }}
         animate={false}
       />,
@@ -145,7 +145,7 @@ describe('CharacterRenderer', () => {
       display: 'block',
       backgroundSize: '400% 200%',
       zIndex: '0',
-      transform: 'translate(calc(6% + 0px), 0px) scale(1.5)',
+      transform: 'translate(calc(6% + 0px), 0px) scale(1.1)',
     });
     expect(document.querySelector('.ora-character__aura--storm')).toBeInTheDocument();
   });
