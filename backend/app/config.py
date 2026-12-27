@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     app_name: str = "ORA_NEXT-G"
     app_version: str = "0.1.0"
     environment: str = Field(default="development", validation_alias="ORA_ENV")
+    local_uat_nik: str | None = Field(default=None, validation_alias="ORA_LOCAL_UAT_NIK")
     log_level: str = Field(default="INFO", validation_alias="ORA_LOG_LEVEL")
     allowed_origins: list[str] = Field(default_factory=list, validation_alias="ORA_ALLOWED_ORIGINS")
     database_url: str | None = Field(default=None, validation_alias="ORA_DATABASE_URL")

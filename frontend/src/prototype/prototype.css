@@ -1169,10 +1169,13 @@
 .wardrobe-aura-sheet {
   background: var(--orathia-surface);
   border: 1px solid var(--orathia-card-border);
+  box-sizing: border-box;
   box-shadow: 0 -10px 40px rgb(0 0 0 / 0.35);
   display: grid;
   gap: 12px;
-  max-height: min(88dvh, 760px);
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  height: min(82dvh, 680px);
+  max-height: calc(100dvh - 24px - env(safe-area-inset-bottom));
   max-width: 620px;
   min-width: 0;
   overflow: hidden;
@@ -1293,9 +1296,12 @@
   min-height: 18px;
 }
 .wardrobe-sheet-actions {
+  background: var(--orathia-surface);
+  border-top: 1px solid var(--orathia-card-border);
   display: grid;
   gap: 8px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-top: 8px;
 }
 .wardrobe-sheet-actions .pixel-button {
   min-height: 48px;

@@ -13,6 +13,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .config import get_settings
 from .models import (
     CharacterAuditHistory,
     CharacterEvolution,
@@ -82,9 +83,13 @@ def _aura_label(aura_type: str, aura_color: str) -> str:
 
 
 def _aura_catalog(
-    rows: list[CharacterEvolution], owned_rows: set[str], equipped: dict[str, str] | None
+    rows: list[CharacterEvolution],
+    owned_rows: set[str],
+    equipped: dict[str, str] | None,
+    *,
+    unlock_all: bool = False,
 ) -> list[dict[str, Any]]:
-    unlocked_ids = _unlocked_aura_ids(rows, owned_rows)
+    unlocked_ids = _unlocked_aura_ids(rows, owned_rows, unlock_all=unlock_all)
     equipped_id = _aura_id(equipped)
     return [
         {
@@ -103,7 +108,11 @@ def _aura_catalog(
     ]
 
 
-def _unlocked_aura_ids(rows: list[CharacterEvolution], owned_rows: set[str]) -> set[str]:
+def _unlocked_aura_ids(
+    rows: list[CharacterEvolution], owned_rows: set[str], *, unlock_all: bool = False
+) -> set[str]:
+    if unlock_all:
+        return {f"{aura_type}-{aura_color}" for aura_type in AURA_TYPES for aura_color in AURA_COLORS}
     unlocked_ids: set[str] = set()
     for row in rows:
         if row.stable_id not in owned_rows:
@@ -114,6 +123,15 @@ def _unlocked_aura_ids(rows: list[CharacterEvolution], owned_rows: set[str]) -> 
             if aura_id:
                 unlocked_ids.add(aura_id)
     return unlocked_ids
+
+
+def _local_uat_unlocks_all_auras(participant: Participant) -> bool:
+    settings = get_settings()
+    return bool(
+        settings.is_development
+        and settings.local_uat_nik
+        and participant.nik == settings.local_uat_nik
+    )
 
 
 def _version_rows(
@@ -267,6 +285,7 @@ def character_state(
 ) -> dict[str, Any]:
     version, rows = _active_rows(session)
     level = _participant_level(session, participant)
+    local_uat_unlock_all = _local_uat_unlocks_all_auras(participant)
     owned_rows = set(
         session.scalars(
             select(CharacterOwnership.character_id).where(
@@ -320,7 +339,9 @@ def character_state(
         selected_secondary = _aura_selection(
             setting.equipped_secondary_aura_type, setting.equipped_secondary_aura_color
         )
-        unlocked_ids = _unlocked_aura_ids(rows, owned_rows)
+        unlocked_ids = _unlocked_aura_ids(
+            rows, owned_rows, unlock_all=local_uat_unlock_all
+        )
         if selected_aura and _aura_id(selected_aura) not in unlocked_ids:
             aura_fallback = True
         else:
@@ -358,7 +379,9 @@ def character_state(
         "unlocked_count": len(owned_rows),
         "equipped_aura": equipped_aura,
         "secondary_aura": equipped_secondary_aura,
-        "aura_catalog": _aura_catalog(rows, owned_rows, equipped_aura),
+        "aura_catalog": _aura_catalog(
+            rows, owned_rows, equipped_aura, unlock_all=local_uat_unlock_all
+        ),
     }
 
 

@@ -167,4 +167,20 @@ describe('Wardrobe compact aura selector', () => {
       secondary_aura: { type: 'power', color: 'green' },
     });
   });
+
+  it('keeps the confirmation action available on the ALL filter', async () => {
+    render(
+      <MemoryRouter>
+        <WardrobePage onCharacterChange={vi.fn()} />
+      </MemoryRouter>,
+    );
+    await screen.findByText('ANIMATED AURAS');
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'CHANGE' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'ALL' }));
+
+    expect(
+      screen.getByRole('button', { name: 'CONFIRM SELECTION' }),
+    ).toBeInTheDocument();
+  });
 });

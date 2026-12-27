@@ -1,6 +1,16 @@
+from types import SimpleNamespace
+
 import pytest
 
-from app.character_services import select_character_for_level, validate_evolution_rows
+from app.character_services import (
+    AURA_COLORS,
+    AURA_TYPES,
+    _local_uat_unlocks_all_auras,
+    _unlocked_aura_ids,
+    select_character_for_level,
+    validate_evolution_rows,
+)
+from app.config import get_settings
 from app.services import DomainError
 
 
@@ -59,3 +69,23 @@ def test_aura_configuration_requires_a_paired_type_and_color():
     rows[0] = {**rows[0], "default_aura_type": "sparkle"}
     with pytest.raises(DomainError, match="type and color"):
         validate_evolution_rows(rows)
+
+
+def test_local_uat_can_unlock_all_auras_only_in_development(monkeypatch):
+    monkeypatch.setenv("ORA_ENV", "development")
+    monkeypatch.setenv("ORA_LOCAL_UAT_NIK", "ORA-AURA-UAT-20261227")
+    get_settings.cache_clear()
+    try:
+        uat = SimpleNamespace(nik="ORA-AURA-UAT-20261227")
+        other = SimpleNamespace(nik="OTHER-PARTICIPANT")
+        assert _local_uat_unlocks_all_auras(uat)
+        assert not _local_uat_unlocks_all_auras(other)
+        assert len(_unlocked_aura_ids([], set(), unlock_all=True)) == len(
+            AURA_TYPES
+        ) * len(AURA_COLORS)
+
+        monkeypatch.setenv("ORA_ENV", "production")
+        get_settings.cache_clear()
+        assert not _local_uat_unlocks_all_auras(uat)
+    finally:
+        get_settings.cache_clear()
