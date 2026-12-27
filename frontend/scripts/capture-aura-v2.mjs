@@ -47,7 +47,7 @@ const current = {
 const state = {
   version: 1,
   level: 52,
-  mode: 'AUTO',
+  mode: 'CUSTOM',
   current,
   collection: characters,
   unlocked_count: 4,
@@ -73,11 +73,13 @@ await page.route('**/api/v1/character/wardrobe', (route) => route.fulfill({
 }));
 await page.goto('http://127.0.0.1:5173/wardrobe');
 await page.waitForTimeout(1000);
-await page.screenshot({ path: `${outputDir}/wardrobe-390-top.png` });
+await page.screenshot({ path: `${outputDir}/wardrobe-390-top.png`, fullPage: true });
 await page.locator('.wardrobe-auras').scrollIntoViewIfNeeded();
 await page.waitForTimeout(500);
+await page.getByRole('button', { name: 'CHANGE', exact: true }).first().click();
+await page.getByRole('dialog', { name: 'CHANGE AURA' }).waitFor();
 await page.screenshot({ path: `${outputDir}/wardrobe-390-auras.png` });
-console.log(`Captured Wardrobe with ${await page.locator('.wardrobe-aura-card').count()} aura cards.`);
+console.log(`Captured compact Wardrobe with ${await page.locator('.wardrobe-aura-slot').count()} aura slots and ${await page.locator('.wardrobe-aura-option').count()} sheet options.`);
 await page.goto('http://127.0.0.1:5173/prototype/aura-v2');
 await page.waitForTimeout(300);
 const sequenceCard = page.locator('.aura-validation-card').nth(3);

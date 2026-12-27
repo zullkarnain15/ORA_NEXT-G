@@ -1063,6 +1063,270 @@
   padding-inline: 6px;
   width: 100%;
 }
+
+/* Compact wardrobe loadout: keep the animated preview large and move aura browsing into a sheet. */
+.wardrobe-aura-slots {
+  display: grid;
+  gap: 10px;
+}
+.wardrobe-aura-slot {
+  align-items: center;
+  background: rgb(var(--orathia-background-rgb) / 0.42);
+  border: 1px solid var(--orathia-card-border);
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  min-width: 0;
+  padding: 8px;
+}
+.wardrobe-aura-thumbnail {
+  align-items: center;
+  background-repeat: no-repeat;
+  background-size: 800% 400%;
+  display: inline-flex;
+  flex: 0 0 52px;
+  height: 52px;
+  image-rendering: pixelated;
+  justify-content: center;
+  overflow: hidden;
+  width: 52px;
+}
+.wardrobe-aura-thumbnail.is-none {
+  background: var(--orathia-panel) !important;
+  border: 1px dashed var(--orathia-card-border);
+  color: var(--orathia-cream-muted);
+  font-family: OraPixel, monospace;
+  font-size: 22px;
+}
+.wardrobe-aura-slot-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.wardrobe-aura-slot-label,
+.wardrobe-character-picker > label {
+  color: var(--orathia-cream-muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+.wardrobe-aura-slot-copy strong {
+  color: var(--orathia-text);
+  font-size: 13px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.wardrobe-aura-slot-copy small {
+  color: var(--orathia-cream-muted);
+  font-size: 9px;
+  font-weight: 800;
+}
+.wardrobe-aura-slot .pixel-button {
+  min-height: 44px;
+  padding-inline: 10px;
+}
+.wardrobe-character-picker {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+}
+.wardrobe-character-picker select {
+  background: var(--orathia-panel);
+  border: 1px solid var(--orathia-card-border);
+  color: var(--orathia-text);
+  font: inherit;
+  min-height: 48px;
+  min-width: 0;
+  padding: 10px;
+  width: 100%;
+}
+.wardrobe-character-picker select:focus-visible,
+.wardrobe-aura-filters button:focus-visible,
+.wardrobe-aura-option:focus-visible,
+.wardrobe-sheet-close:focus-visible {
+  outline: 2px solid var(--orathia-achievement);
+  outline-offset: 2px;
+}
+.wardrobe-character-picker p {
+  color: var(--orathia-cream-muted);
+  font-size: 11px;
+  margin: 0;
+}
+.wardrobe-character-picker .pixel-button {
+  min-height: 48px;
+  width: 100%;
+}
+.wardrobe-sheet-layer {
+  align-items: end;
+  background: rgb(4 14 10 / 0.72);
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
+  position: fixed;
+  z-index: 80;
+}
+.wardrobe-aura-sheet {
+  background: var(--orathia-surface);
+  border: 1px solid var(--orathia-card-border);
+  box-shadow: 0 -10px 40px rgb(0 0 0 / 0.35);
+  display: grid;
+  gap: 12px;
+  max-height: min(88dvh, 760px);
+  max-width: 620px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 10px 12px 12px;
+  width: 100%;
+}
+.wardrobe-sheet-handle {
+  background: var(--orathia-cream-muted);
+  border-radius: 999px;
+  height: 4px;
+  justify-self: center;
+  opacity: 0.7;
+  width: 44px;
+}
+.wardrobe-sheet-heading {
+  align-items: start;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+.wardrobe-sheet-heading h2 {
+  color: var(--orathia-achievement);
+  font-family: OraPixel, monospace;
+  font-size: clamp(17px, 5vw, 24px);
+  line-height: 1.2;
+  margin: 0;
+}
+.wardrobe-sheet-heading p:not(.orathia-eyebrow) {
+  color: var(--orathia-cream-muted);
+  font-size: 11px;
+  margin: 6px 0 0;
+}
+.wardrobe-sheet-close {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--orathia-card-border);
+  color: var(--orathia-text);
+  display: inline-flex;
+  flex: 0 0 44px;
+  font-size: 24px;
+  height: 44px;
+  justify-content: center;
+  line-height: 1;
+  width: 44px;
+}
+.wardrobe-aura-filters {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.wardrobe-aura-filters button {
+  background: var(--orathia-panel);
+  border: 1px solid var(--orathia-card-border);
+  color: var(--orathia-cream-muted);
+  font-size: 10px;
+  font-weight: 800;
+  min-height: 44px;
+  padding: 6px 3px;
+}
+.wardrobe-aura-filters button.is-active {
+  background: var(--orathia-raised);
+  border-color: var(--orathia-achievement);
+  color: var(--orathia-text);
+}
+.wardrobe-aura-sheet-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px;
+}
+.wardrobe-aura-option-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.wardrobe-aura-option {
+  align-items: center;
+  background: rgb(var(--orathia-background-rgb) / 0.55);
+  border: 1px solid var(--orathia-card-border);
+  color: var(--orathia-text);
+  display: grid;
+  gap: 5px;
+  justify-items: center;
+  min-height: 122px;
+  min-width: 0;
+  padding: 8px 4px;
+  text-align: center;
+}
+.wardrobe-aura-option .wardrobe-aura-thumbnail {
+  flex-basis: 56px;
+  height: 56px;
+  width: 56px;
+}
+.wardrobe-aura-option.is-selected {
+  border-color: var(--orathia-achievement);
+  box-shadow: inset 0 0 0 2px rgb(var(--orathia-achievement-rgb) / 0.22);
+}
+.wardrobe-aura-option.is-equipped:not(.is-selected) {
+  border-color: var(--orathia-accent);
+}
+.wardrobe-aura-option.is-locked {
+  opacity: 0.5;
+}
+.wardrobe-aura-option:disabled {
+  cursor: not-allowed;
+}
+.wardrobe-aura-option-name {
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.wardrobe-aura-option-state {
+  color: var(--orathia-cream-muted);
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1.15;
+  min-height: 18px;
+}
+.wardrobe-sheet-actions {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.wardrobe-sheet-actions .pixel-button {
+  min-height: 48px;
+  width: 100%;
+}
+.wardrobe-collection {
+  display: grid;
+  gap: 12px;
+}
+
+@media (max-width: 380px) {
+  .wardrobe-preview {
+    grid-template-columns: minmax(118px, 0.9fr) minmax(0, 1.1fr);
+  }
+  .wardrobe-aura-slot {
+    grid-template-columns: 46px minmax(0, 1fr) auto;
+    gap: 7px;
+    padding: 7px;
+  }
+  .wardrobe-aura-slot .wardrobe-aura-thumbnail {
+    flex-basis: 46px;
+    height: 46px;
+    width: 46px;
+  }
+  .wardrobe-aura-slot .pixel-button {
+    padding-inline: 7px;
+  }
+  .wardrobe-aura-option {
+    min-height: 116px;
+  }
+}
 .wardrobe-card {
   display: grid;
   gap: 8px;
