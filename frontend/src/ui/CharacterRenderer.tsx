@@ -130,13 +130,7 @@ const frameRates: Record<CharacterAnimationState, number> = {
 const sequenceDurationMs = { IDLE: 3000, WALK: 3000, RUN: 4000 } as const;
 const travelPercent = 12;
 const characterOpticalOffsetPx = -5;
-const auraOpticalOffsetsPx: Record<AuraType, number> = {
-  flame: 0,
-  power: 4,
-  shield: 2,
-  orbit: 4,
-  sparkle: 2,
-};
+const auraOpticalOffsetPercent = 6;
 
 function localOffsetForFacing(offset: number, direction: CharacterFacing) {
   return direction === 'LEFT' ? -offset : offset;
@@ -257,10 +251,7 @@ export function CharacterRenderer({
         if (!layer) return;
         auraFrame.style.backgroundImage = `url(${auraAtlases[layer.type]})`;
         auraFrame.style.backgroundPosition = `${(col / 7) * 100}% ${(['blue', 'green', 'red', 'gold'].indexOf(layer.color) / 3) * 100}%`;
-        const offset = layer.type === 'power'
-          ? `${localOffsetForFacing(6, direction)}%`
-          : `${localOffsetForFacing(auraOpticalOffsetsPx[layer.type], direction)}px`;
-        auraFrame.style.transform = `translateX(${offset})`;
+        auraFrame.style.transform = `translateX(${localOffsetForFacing(auraOpticalOffsetPercent, direction)}%)`;
       });
     };
 

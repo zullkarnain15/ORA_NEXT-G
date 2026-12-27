@@ -76,6 +76,7 @@ describe('CharacterRenderer', () => {
           sort_order: 1,
         }}
         aura={{ type: 'power', color: 'blue' }}
+        secondaryAura={{ type: 'flame', color: 'red' }}
         animate={false}
       />,
     );
@@ -83,6 +84,9 @@ describe('CharacterRenderer', () => {
       transform: 'translateX(-5px)',
     });
     expect(document.querySelector('[data-aura-id="power-blue"]')).toHaveStyle({
+      transform: 'translateX(6%)',
+    });
+    expect(document.querySelector('[data-aura-id="flame-red"]')).toHaveStyle({
       transform: 'translateX(6%)',
     });
   });
