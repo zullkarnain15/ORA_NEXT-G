@@ -96,6 +96,11 @@ function messageOf(error: unknown) {
   return error instanceof Error ? error.message : 'Admin request failed.';
 }
 
+function newAdminIdempotencyKey(prefix: string) {
+  const uuid = globalThis.crypto?.randomUUID?.();
+  return `${prefix}-${uuid ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
+}
+
 function normalizeAdminSession(
   data: Partial<AdminSessionData> | null | undefined,
 ): AdminSessionData {
@@ -900,7 +905,7 @@ function AdminConsole({
   const [manualActivityOpen, setManualActivityOpen] = useState(false);
   const [manualActivityBusy, setManualActivityBusy] = useState(false);
   const [manualActivityKey, setManualActivityKey] = useState(
-    () => `admin-activity-${crypto.randomUUID()}`,
+    () => newAdminIdempotencyKey('admin-activity'),
   );
   const [activityQuery, setActivityQuery] = useState('');
   const [activityStatus, setActivityStatus] = useState('');
@@ -981,7 +986,7 @@ function AdminConsole({
   const [xpAmount, setXpAmount] = useState('');
   const [xpReason, setXpReason] = useState('');
   const [xpAdjustmentKey, setXpAdjustmentKey] = useState(
-    () => `admin-xp-${crypto.randomUUID()}`,
+    () => newAdminIdempotencyKey('admin-xp'),
   );
   const [xpPreview, setXpPreview] = useState<{
     previous_xp: number;
@@ -1347,7 +1352,7 @@ function AdminConsole({
             athlete_id: mappingAthlete.athlete_id || athleteId,
             participant_id: selectedParticipant.participant_id,
             participant_nik: selectedParticipant.nik,
-            idempotency_key: `admin-map-${crypto.randomUUID()}`,
+            idempotency_key: newAdminIdempotencyKey('admin-map'),
             confirmed: true,
           });
       const processed = response.data.processed ?? 0;
@@ -1686,7 +1691,7 @@ function AdminConsole({
       setXpParticipantId('');
       setXpAmount('');
       setXpReason('');
-      setXpAdjustmentKey(`admin-xp-${crypto.randomUUID()}`);
+      setXpAdjustmentKey(newAdminIdempotencyKey('admin-xp'));
       await load();
     } catch (reason) {
       setError(messageOf(reason));
@@ -1871,7 +1876,7 @@ function AdminConsole({
       setManualDistance('');
       setManualDuration('');
       setManualActivityDate(todayJakartaDate());
-      setManualActivityKey(`admin-activity-${crypto.randomUUID()}`);
+      setManualActivityKey(newAdminIdempotencyKey('admin-activity'));
       setManualActivityOpen(false);
       await load();
     } catch (reason) {

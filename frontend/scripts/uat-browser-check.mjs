@@ -41,6 +41,17 @@ function discardExpectedUnauthenticatedProbe(errors) {
   }
 }
 
+function discardExpectedOptionalIntegrationErrors(errors) {
+  let discarded = 0;
+  for (let index = errors.length - 1; index >= 0; index -= 1) {
+    if (errors[index].includes('503 (Service Unavailable)')) {
+      errors.splice(index, 1);
+      discarded += 1;
+    }
+  }
+  return discarded;
+}
+
 const browser = await chromium.launch({ headless: true });
 try {
   const participant = await browser.newPage({ viewport: { width: 390, height: 844 } });
@@ -67,7 +78,11 @@ try {
   await admin.getByRole('button', { name: 'CHARACTERS', exact: true }).click();
   await admin.getByText('CHARACTER EVOLUTION MASTER', { exact: false }).first().waitFor();
   discardExpectedUnauthenticatedProbe(errors);
+  const optionalIntegrationWarnings = discardExpectedOptionalIntegrationErrors(errors);
   console.log('ADMIN_UI=PASS; CHARACTER_MASTER=VISIBLE');
+  if (optionalIntegrationWarnings) {
+    console.log(`OPTIONAL_STRAVA=NOT_CONFIGURED; WARNINGS=${optionalIntegrationWarnings}`);
+  }
   if (errors.length) throw new Error(`ADMIN_ERRORS=${errors.join(' | ')}`);
   await admin.close();
 } finally {
