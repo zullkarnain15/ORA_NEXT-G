@@ -14,8 +14,8 @@ import circleShieldRedAtlas from './assets/orathia/auras/v2/circle-shield-red.pn
 import haloBlueAtlas from './assets/orathia/head-effects/halo-blue.png';
 import haloGoldAtlas from './assets/orathia/head-effects/halo-gold.png';
 import infernoCrownAtlas from './assets/orathia/head-effects/crown-inferno.png';
-import stormAstralAtlas from './assets/orathia/auras/v2/storm-astral-tempest.png';
-import stormEmeraldAtlas from './assets/orathia/auras/v2/storm-emerald-tempest.png';
+import stormAstralAtlas from './assets/orathia/auras/v4/storm-astral-tempest.png';
+import stormEmeraldAtlas from './assets/orathia/auras/v4/storm-emerald-tempest.png';
 
 const atlasByType: Record<string, Record<string, string> | string> = {
   flame: auraFlameAtlas,
@@ -63,6 +63,8 @@ function visualDefaults(aura: AdminAura) {
     animation_fps: aura.slot === 'STORM_AURA' ? 10 : 12,
     animation_loop: true,
     display_scale: aura.slot === 'STORM_AURA' ? 1.1 : 1,
+    display_width: aura.slot === 'STORM_AURA' ? 1.1 : 1,
+    display_height: aura.slot === 'STORM_AURA' ? 1.18 : 1,
     opacity: 1,
     offset_x: 0,
     offset_y: 0,
@@ -148,6 +150,8 @@ export function AuraManagement({ canWrite }: { canWrite: boolean }) {
         animation_fps: draft.animation_fps,
         animation_loop: draft.animation_loop,
         display_scale: draft.display_scale,
+        display_width: draft.display_width,
+        display_height: draft.display_height,
         opacity: draft.opacity,
         offset_x: draft.offset_x,
         offset_y: draft.offset_y,
@@ -226,7 +230,7 @@ export function AuraManagement({ canWrite }: { canWrite: boolean }) {
                   <label>AUTO PRIORITY<input type="number" value={draft.auto_equip_priority} disabled={!canWrite} onChange={(event) => updateDraft('auto_equip_priority', Number(event.target.value))} /></label>
                 </div>
                 <label className="admin-aura-check"><input type="checkbox" checked={draft.active} disabled={!canWrite} onChange={(event) => updateDraft('active', event.target.checked)} /> ACTIVE FOR NEW EQUIPS</label>
-                <fieldset><legend>VISUAL SETTINGS</legend><div className="admin-aura-field-grid"><label>FPS<input type="number" min="1" max="60" value={draft.animation_fps} disabled={!canWrite} onChange={(event) => updateDraft('animation_fps', Number(event.target.value))} /></label><label>SCALE<input type="number" min={draft.slot === 'STORM_AURA' ? 1 : 0.25} max={draft.slot === 'STORM_AURA' ? 1.2 : 3} step="0.05" value={draft.display_scale} disabled={!canWrite} onChange={(event) => updateDraft('display_scale', Number(event.target.value))} /></label><label>OPACITY<input type="number" min="0" max="1" step="0.05" value={draft.opacity} disabled={!canWrite} onChange={(event) => updateDraft('opacity', Number(event.target.value))} /></label><label>LAYER<select value={draft.render_layer} disabled={!canWrite} onChange={(event) => updateDraft('render_layer', event.target.value)}><option value="behind-character">BEHIND CHARACTER</option><option value="above-character">ABOVE CHARACTER</option></select></label><label>OFFSET X<input type="number" value={draft.offset_x} disabled={!canWrite} onChange={(event) => updateDraft('offset_x', Number(event.target.value))} /></label><label>OFFSET Y<input type="number" value={draft.offset_y} disabled={!canWrite} onChange={(event) => updateDraft('offset_y', Number(event.target.value))} /></label></div><label className="admin-aura-check"><input type="checkbox" checked={draft.animation_loop} disabled={!canWrite} onChange={(event) => updateDraft('animation_loop', event.target.checked)} /> LOOP ANIMATION</label></fieldset>
+                <fieldset><legend>VISUAL SETTINGS</legend><div className="admin-aura-field-grid"><label>FPS<input type="number" min="1" max="60" value={draft.animation_fps} disabled={!canWrite} onChange={(event) => updateDraft('animation_fps', Number(event.target.value))} /></label>{draft.slot === 'STORM_AURA' ? <><label>WIDTH<input type="number" min="1" max="1.2" step="0.05" value={draft.display_width} disabled={!canWrite} onChange={(event) => updateDraft('display_width', Number(event.target.value))} /></label><label>HEIGHT<input type="number" min="1" max="1.4" step="0.05" value={draft.display_height} disabled={!canWrite} onChange={(event) => updateDraft('display_height', Number(event.target.value))} /></label></> : <label>SCALE<input type="number" min="0.25" max="3" step="0.05" value={draft.display_scale} disabled={!canWrite} onChange={(event) => updateDraft('display_scale', Number(event.target.value))} /></label>}<label>OPACITY<input type="number" min="0" max="1" step="0.05" value={draft.opacity} disabled={!canWrite} onChange={(event) => updateDraft('opacity', Number(event.target.value))} /></label><label>LAYER<select value={draft.render_layer} disabled={!canWrite} onChange={(event) => updateDraft('render_layer', event.target.value)}><option value="behind-character">BEHIND CHARACTER</option><option value="above-character">ABOVE CHARACTER</option></select></label><label>OFFSET X<input type="number" value={draft.offset_x} disabled={!canWrite} onChange={(event) => updateDraft('offset_x', Number(event.target.value))} /></label><label>OFFSET Y<input type="number" value={draft.offset_y} disabled={!canWrite} onChange={(event) => updateDraft('offset_y', Number(event.target.value))} /></label></div><label className="admin-aura-check"><input type="checkbox" checked={draft.animation_loop} disabled={!canWrite} onChange={(event) => updateDraft('animation_loop', event.target.checked)} /> LOOP ANIMATION</label></fieldset>
                 <div className="admin-aura-editor-actions"><PixelButton secondary onClick={cancelEdit} disabled={Boolean(busy)}>CANCEL</PixelButton><PixelButton secondary onClick={resetVisuals} disabled={!canWrite || Boolean(busy)}>RESET VISUALS</PixelButton><PixelButton onClick={() => void save()} disabled={!canWrite || Boolean(busy)}>{busy === 'save' ? 'SAVING...' : 'SAVE AURA'}</PixelButton></div>
               </form>
             </Panel>

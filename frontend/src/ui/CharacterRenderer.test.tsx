@@ -137,6 +137,8 @@ describe('CharacterRenderer', () => {
           animation_fps: 10,
           animation_loop: true,
           display_scale: 1.1,
+          display_width: 1.1,
+          display_height: 1.18,
         }}
         animate={false}
       />,
@@ -144,8 +146,11 @@ describe('CharacterRenderer', () => {
     expect(document.querySelector('[data-storm-aura-id="storm-verdant-tempest"]')).toHaveStyle({
       display: 'block',
       backgroundSize: '400% 200%',
+      width: '110%',
+      height: '118%',
+      top: '-18%',
       zIndex: '0',
-      transform: 'translate(calc(6% + 0px), 0px) scale(1.1)',
+      transform: 'translate(calc(6% + 0px), 0px)',
     });
     expect(document.querySelector('.ora-character__aura--storm')).toBeInTheDocument();
   });

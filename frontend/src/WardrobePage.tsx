@@ -21,8 +21,8 @@ import circleShieldRedAtlas from './assets/orathia/auras/v2/circle-shield-red.pn
 import haloBlueAtlas from './assets/orathia/head-effects/halo-blue.png';
 import haloGoldAtlas from './assets/orathia/head-effects/halo-gold.png';
 import infernoCrownAtlas from './assets/orathia/head-effects/crown-inferno.png';
-import stormAstralAtlas from './assets/orathia/auras/v2/storm-astral-tempest.png';
-import stormEmeraldAtlas from './assets/orathia/auras/v2/storm-emerald-tempest.png';
+import stormAstralAtlas from './assets/orathia/auras/v4/storm-astral-tempest.png';
+import stormEmeraldAtlas from './assets/orathia/auras/v4/storm-emerald-tempest.png';
 import {
   CharacterRenderer,
   type CharacterAnimationState,

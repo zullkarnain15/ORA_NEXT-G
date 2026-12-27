@@ -81,6 +81,7 @@
 /* Storm assets are wider than the shield and stay behind the character. */
 .ora-character__aura--storm {
   background-size: 400% 200%;
+  transform-origin: center bottom;
   z-index: 0;
 }
 

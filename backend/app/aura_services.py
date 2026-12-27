@@ -41,6 +41,8 @@ def aura_payload(
         "animation_fps": row.animation_fps,
         "animation_loop": row.animation_loop,
         "display_scale": _number(row.display_scale, 1),
+        "display_width": _number(row.display_width, _number(row.display_scale, 1)),
+        "display_height": _number(row.display_height, _number(row.display_scale, 1)),
         "opacity": _number(row.opacity, 1),
         "offset_x": _number(row.offset_x),
         "offset_y": _number(row.offset_y),
@@ -145,7 +147,9 @@ def _defaults_for(row: AuraCatalog) -> dict[str, Any]:
             "animation_fps": 10,
             "animation_loop": True,
             "display_scale": Decimal("1.10"),
-            "opacity": Decimal("1.000"),
+            "display_width": Decimal("1.10"),
+            "display_height": Decimal("1.18"),
+            "opacity": Decimal("0.500"),
             "offset_x": Decimal("0.00"),
             "offset_y": Decimal("0.00"),
             "render_layer": "behind-character",
@@ -154,6 +158,8 @@ def _defaults_for(row: AuraCatalog) -> dict[str, Any]:
         "animation_fps": 12,
         "animation_loop": True,
         "display_scale": Decimal("1.00"),
+        "display_width": Decimal("1.00"),
+        "display_height": Decimal("1.00"),
         "opacity": Decimal("1.000"),
         "offset_x": Decimal("0.00"),
         "offset_y": Decimal("0.00"),
@@ -178,18 +184,30 @@ def update_aura(
     render_layer = str(payload.get("render_layer", row.render_layer)).strip().lower()
     if render_layer not in RENDER_LAYERS:
         raise DomainError("AURA_RENDER_LAYER_INVALID", "Render layer is invalid.", 422)
+    cosmetic_slot = str(payload.get("slot", row.cosmetic_slot)).strip().upper()
+    if cosmetic_slot not in COSMETIC_SLOTS:
+        raise DomainError("AURA_SLOT_INVALID", "Cosmetic slot is invalid.", 422)
     fps = int(payload.get("animation_fps", row.animation_fps))
     scale = float(payload.get("display_scale", row.display_scale))
+    width = float(payload.get("display_width", row.display_width))
+    height = float(payload.get("display_height", row.display_height))
     opacity = float(payload.get("opacity", row.opacity))
     if not 1 <= fps <= 60:
         raise DomainError("AURA_FPS_INVALID", "Animation FPS must be between 1 and 60.", 422)
-    if row.cosmetic_slot == "STORM_AURA" and not 1.0 <= scale <= 1.2:
-        raise DomainError(
-            "STORM_AURA_SCALE_INVALID",
-            "Storm Aura display scale must be between 1.00 and 1.20.",
-            422,
-        )
-    if row.cosmetic_slot != "STORM_AURA" and not 0.25 <= scale <= 3:
+    if cosmetic_slot == "STORM_AURA":
+        if not 1.0 <= width <= 1.2:
+            raise DomainError(
+                "STORM_AURA_WIDTH_INVALID",
+                "Storm Aura width must be between 1.00 and 1.20.",
+                422,
+            )
+        if not 1.0 <= height <= 1.4:
+            raise DomainError(
+                "STORM_AURA_HEIGHT_INVALID",
+                "Storm Aura height must be between 1.00 and 1.40.",
+                422,
+            )
+    if cosmetic_slot != "STORM_AURA" and not 0.25 <= scale <= 3:
         raise DomainError("AURA_SCALE_INVALID", "Display scale must be between 0.25 and 3.", 422)
     if not 0 <= opacity <= 1:
         raise DomainError("AURA_OPACITY_INVALID", "Opacity must be between 0 and 1.", 422)
@@ -198,9 +216,6 @@ def update_aura(
     rarity = str(payload.get("rarity", row.rarity)).strip().upper()
     if not name or not category or not rarity:
         raise DomainError("AURA_METADATA_INVALID", "Name, category and rarity are required.", 422)
-    cosmetic_slot = str(payload.get("slot", row.cosmetic_slot)).strip().upper()
-    if cosmetic_slot not in COSMETIC_SLOTS:
-        raise DomainError("AURA_SLOT_INVALID", "Cosmetic slot is invalid.", 422)
     row.name = name
     row.description = payload.get("description", row.description)
     row.category = category
@@ -218,6 +233,8 @@ def update_aura(
             "animation_fps": fps,
             "animation_loop": bool(payload.get("animation_loop", row.animation_loop)),
             "display_scale": Decimal(str(scale)),
+            "display_width": Decimal(str(width)),
+            "display_height": Decimal(str(height)),
             "opacity": Decimal(str(opacity)),
             "offset_x": Decimal(str(payload.get("offset_x", row.offset_x))),
             "offset_y": Decimal(str(payload.get("offset_y", row.offset_y))),

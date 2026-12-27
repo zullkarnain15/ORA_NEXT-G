@@ -239,6 +239,8 @@ class AdminAuraUpdateRequest(BaseModel):
     animation_fps: int | None = Field(default=None, ge=1, le=60)
     animation_loop: bool | None = None
     display_scale: float | None = Field(default=None, ge=0.25, le=3)
+    display_width: float | None = Field(default=None, ge=0.25, le=3)
+    display_height: float | None = Field(default=None, ge=0.25, le=3)
     opacity: float | None = Field(default=None, ge=0, le=1)
     offset_x: float | None = Field(default=None, ge=-200, le=200)
     offset_y: float | None = Field(default=None, ge=-200, le=200)

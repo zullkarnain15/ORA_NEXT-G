@@ -26,8 +26,8 @@ import circleShieldRedAtlas from '../assets/orathia/auras/v2/circle-shield-red.p
 import haloBlueAtlas from '../assets/orathia/head-effects/halo-blue.png';
 import haloGoldAtlas from '../assets/orathia/head-effects/halo-gold.png';
 import infernoCrownAtlas from '../assets/orathia/head-effects/crown-inferno.png';
-import stormAstralAtlas from '../assets/orathia/auras/v2/storm-astral-tempest.png';
-import stormEmeraldAtlas from '../assets/orathia/auras/v2/storm-emerald-tempest.png';
+import stormAstralAtlas from '../assets/orathia/auras/v4/storm-astral-tempest.png';
+import stormEmeraldAtlas from '../assets/orathia/auras/v4/storm-emerald-tempest.png';
 
 export type CharacterAnimationState = 'IDLE' | 'WALK' | 'RUN';
 export type CharacterFacing = 'LEFT' | 'RIGHT';
@@ -365,7 +365,9 @@ export function CharacterRenderer({
         stormAuraLayer.animation_fps ?? 10,
         stormAuraLayer.animation_loop ?? true,
         stormAuraLayer.display_scale ?? 1.1,
-        stormAuraLayer.opacity ?? 1,
+        stormAuraLayer.display_width ?? stormAuraLayer.display_scale ?? 1.1,
+        stormAuraLayer.display_height ?? stormAuraLayer.display_scale ?? 1.1,
+        stormAuraLayer.opacity ?? 0.5,
         stormAuraLayer.offset_x ?? 0,
         stormAuraLayer.offset_y ?? 0,
       ].join('-')
@@ -490,9 +492,22 @@ export function CharacterRenderer({
       stormFrame.style.backgroundPosition = `${(col / (atlasDefinition.columns - 1)) * 100}% ${(row / (atlasDefinition.rows - 1)) * 100}%`;
       const offsetX = Number(stormAuraLayer.offset_x ?? 0);
       const offsetY = Number(stormAuraLayer.offset_y ?? 0);
-      const displayScale = Number(stormAuraLayer.display_scale ?? 1.1);
-      stormFrame.style.transform = `translate(calc(${localOffsetForFacing(auraOpticalOffsetPercent, direction)}% ${offsetX >= 0 ? '+' : '-'} ${Math.abs(offsetX)}px), ${offsetY}px) scale(${displayScale})`;
-      stormFrame.style.opacity = String(stormAuraLayer.opacity ?? 1);
+      const displayWidth = Math.min(
+        1.2,
+        Math.max(1, Number(stormAuraLayer.display_width ?? stormAuraLayer.display_scale ?? 1.1)),
+      );
+      const displayHeight = Math.min(
+        1.4,
+        Math.max(1, Number(stormAuraLayer.display_height ?? stormAuraLayer.display_scale ?? 1.1)),
+      );
+      stormFrame.style.width = `${displayWidth * 100}%`;
+      stormFrame.style.height = `${displayHeight * 100}%`;
+      stormFrame.style.left = `${(1 - displayWidth) * 50}%`;
+      stormFrame.style.top = `${(1 - displayHeight) * 100}%`;
+      stormFrame.style.right = 'auto';
+      stormFrame.style.bottom = 'auto';
+      stormFrame.style.transform = `translate(calc(${localOffsetForFacing(auraOpticalOffsetPercent, direction)}% ${offsetX >= 0 ? '+' : '-'} ${Math.abs(offsetX)}px), ${offsetY}px)`;
+      stormFrame.style.opacity = String(stormAuraLayer.opacity ?? 0.5);
       stormFrame.style.zIndex = '0';
     };
 

@@ -3,7 +3,7 @@
 import { chromium } from 'playwright';
 import fs from 'node:fs/promises';
 
-const outputDir = '../docs/design/screenshots/local/storm-aura';
+const outputDir = '../docs/design/screenshots/local/storm-aura-v4';
 const characters = [
   ['novice-adventurer', 'Novice Adventurer', 1, 9, '#4D9DE0'],
   ['adventure-runner', 'Emerald Runner', 10, 24, '#6F8F4E'],
@@ -53,7 +53,9 @@ const stormCatalog = [
   animation_fps: 10,
   animation_loop: true,
   display_scale: 1.1,
-  opacity: 1,
+  display_width: 1.1,
+  display_height: 1.18,
+  opacity: 0.5,
   offset_x: 0,
   offset_y: 0,
   render_layer: 'behind-character',
@@ -84,15 +86,15 @@ const headCatalog = [
 
 const envelope = (data) => ({ data, meta: { request_id: 'storm-aura-visual-test' } });
 
-function stateFor(stormId = null, bodyId = 'shield-blue', headId = null, characterIndex = 3, stormScale = 1.1) {
+function stateFor(stormId = null, bodyId = 'shield-blue', headId = null, characterIndex = 3, stormWidth = 1.1, secondaryId = null) {
   const current = {
     ...characters[characterIndex],
     aura: bodyCatalog.find((item) => item.id === bodyId) ?? null,
-    secondary_aura: null,
+    secondary_aura: bodyCatalog.find((item) => item.id === secondaryId) ?? null,
     fallback: false,
   };
   const stormBase = stormCatalog.find((item) => item.id === stormId) ?? null;
-  const storm = stormBase ? { ...stormBase, display_scale: stormScale } : null;
+  const storm = stormBase ? { ...stormBase, display_width: stormWidth } : null;
   const head = headCatalog.find((item) => item.id === headId) ?? null;
   return {
     version: 1,
@@ -153,13 +155,24 @@ try {
     ['storm-only', 'storm-verdant-tempest', null, null],
     ['shield-only', null, 'shield-blue', null],
     ['storm-plus-shield', 'storm-verdant-tempest', 'shield-blue', null],
-    ['astral-plus-shield-crown', 'storm-inferno-tempest', 'shield-blue', 'crown-inferno'],
+    ['astral-plus-shield-crown', 'storm-inferno-tempest', 'flame-gold', 'crown-inferno', 'shield-blue'],
   ];
-  for (const [name, stormId, bodyId, headId] of combinations) {
-    const page = await openWardrobe(browser, stateFor(stormId, bodyId, headId));
+  for (const [name, stormId, bodyId, headId, secondaryId] of combinations) {
+    const page = await openWardrobe(browser, stateFor(stormId, bodyId, headId, 3, 1.1, secondaryId));
     await page.locator('.wardrobe-preview-character').screenshot({ path: `${outputDir}/${name}.png` });
     await page.close();
   }
+
+  const animationPage = await openWardrobe(browser, stateFor('storm-verdant-tempest', 'flame-gold', 'halo-gold', 3, 1.1, 'shield-blue'));
+  const animationButtons = animationPage.locator('.wardrobe-animation-selector .pixel-button');
+  for (const [index, name] of [[0, 'idle'], [1, 'walk'], [2, 'run']]) {
+    await animationButtons.nth(index).click();
+    await animationPage.waitForTimeout(300);
+    await animationPage.locator('.wardrobe-preview-character').screenshot({
+      path: `${outputDir}/full-combo-${name}.png`,
+    });
+  }
+  await animationPage.close();
 
   for (let index = 0; index < characters.length; index += 1) {
     const page = await openWardrobe(browser, stateFor('storm-verdant-tempest', 'shield-blue', 'halo-blue', index));

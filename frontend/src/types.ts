@@ -76,6 +76,8 @@ export interface AuraSelection {
   animation_fps?: number;
   animation_loop?: boolean;
   display_scale?: number;
+  display_width?: number;
+  display_height?: number;
   opacity?: number;
   offset_x?: number;
   offset_y?: number;
@@ -275,6 +277,8 @@ export interface AdminAura {
   animation_fps: number;
   animation_loop: boolean;
   display_scale: number;
+  display_width: number;
+  display_height: number;
   opacity: number;
   offset_x: number;
   offset_y: number;

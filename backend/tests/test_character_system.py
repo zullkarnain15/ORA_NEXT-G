@@ -149,6 +149,33 @@ def test_global_aura_payload_preserves_visual_settings_and_lock_reason():
     assert locked["display_scale"] == 1.15
 
 
+def test_storm_aura_payload_exposes_independent_v4_dimensions():
+    aura = AuraCatalog(
+        aura_id="storm-verdant-tempest",
+        aura_type="storm",
+        aura_color="green",
+        name="Emerald Tempest",
+        category="STORM_AURA",
+        rarity="MYTHIC",
+        active=True,
+        auto_equip_priority=0,
+        unlock_condition="MINIMUM_LEVEL",
+        animation_fps=10,
+        animation_loop=True,
+        display_scale=1.1,
+        display_width=1.1,
+        display_height=1.18,
+        opacity=0.5,
+        offset_x=0,
+        offset_y=0,
+        render_layer="behind-character",
+    )
+    payload = aura_payload(aura, unlocked=True, equipped=True)
+    assert payload["display_width"] == 1.1
+    assert payload["display_height"] == 1.18
+    assert payload["opacity"] == 0.5
+
+
 def test_auto_aura_uses_priority_and_is_deterministic():
     low = AuraCatalog(
         aura_id="power-green",

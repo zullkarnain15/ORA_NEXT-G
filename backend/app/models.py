@@ -783,6 +783,12 @@ class AuraCatalog(Base):
     display_scale: Mapped[Decimal] = mapped_column(
         Numeric(5, 2), default=Decimal("1.00"), nullable=False
     )
+    display_width: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2), default=Decimal("1.00"), nullable=False
+    )
+    display_height: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2), default=Decimal("1.00"), nullable=False
+    )
     opacity: Mapped[Decimal] = mapped_column(
         Numeric(4, 3), default=Decimal("1.000"), nullable=False
     )
