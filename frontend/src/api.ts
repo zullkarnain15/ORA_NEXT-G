@@ -131,6 +131,7 @@ export const api = {
     aura?: AuraSelection | null;
     secondary_aura?: AuraSelection | null;
     head_effect_id?: string | null;
+    storm_aura_id?: string | null;
   }) =>
     request<CharacterState>('/character/equipment', {
       method: 'PUT',

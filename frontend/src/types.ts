@@ -56,17 +56,21 @@ export interface CharacterEvolutionData {
 
 export const AURA_TYPES = ['flame', 'power', 'shield', 'orbit', 'sparkle'] as const;
 export const AURA_COLORS = ['blue', 'green', 'red', 'gold'] as const;
+export const COSMETIC_COLORS = ['blue', 'green', 'red', 'gold', 'orange'] as const;
 
 export type AuraType = (typeof AURA_TYPES)[number];
 export type AuraColor = (typeof AURA_COLORS)[number];
+export type CosmeticColor = (typeof COSMETIC_COLORS)[number];
 export const HEAD_EFFECT_TYPES = ['halo', 'crown'] as const;
 export type HeadEffectType = (typeof HEAD_EFFECT_TYPES)[number];
-export type CosmeticType = AuraType | HeadEffectType;
-export type CosmeticSlot = 'BODY_AURA' | 'HEAD_EFFECT';
+export const STORM_AURA_TYPES = ['storm'] as const;
+export type StormAuraType = (typeof STORM_AURA_TYPES)[number];
+export type CosmeticType = AuraType | HeadEffectType | StormAuraType;
+export type CosmeticSlot = 'BODY_AURA' | 'HEAD_EFFECT' | 'STORM_AURA';
 
 export interface AuraSelection {
   type: CosmeticType;
-  color: AuraColor;
+  color: CosmeticColor;
   aura_id?: string;
   name?: string;
   animation_fps?: number;
@@ -107,8 +111,10 @@ export interface CharacterState {
   equipped_aura: AuraSelection | null;
   secondary_aura: AuraSelection | null;
   equipped_head_effect?: AuraSelection | null;
+  equipped_storm_aura?: AuraSelection | null;
   aura_catalog: AuraOption[];
   head_effect_catalog?: AuraOption[];
+  storm_aura_catalog?: AuraOption[];
   aura_unlocked_count?: number;
   head_effect_unlocked_count?: number;
 }
@@ -256,7 +262,7 @@ export interface AdminAura {
   id: string;
   aura_id: string;
   type: CosmeticType;
-  color: AuraColor;
+  color: CosmeticColor;
   label: string;
   name: string;
   category: string;

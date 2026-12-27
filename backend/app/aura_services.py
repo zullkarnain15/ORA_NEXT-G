@@ -14,7 +14,7 @@ from .services import DomainError, utc_now
 
 UNLOCK_CONDITIONS = ("MINIMUM_LEVEL",)
 RENDER_LAYERS = ("behind-character", "above-character")
-COSMETIC_SLOTS = ("BODY_AURA", "HEAD_EFFECT")
+COSMETIC_SLOTS = ("BODY_AURA", "HEAD_EFFECT", "STORM_AURA")
 
 
 def _number(value: Decimal | int | float | None, default: float = 0) -> float:
@@ -139,6 +139,16 @@ def _defaults_for(row: AuraCatalog) -> dict[str, Any]:
             "offset_x": Decimal("0.00"),
             "offset_y": Decimal("-66.00" if is_crown else "-80.00"),
             "render_layer": "above-character",
+        }
+    if row.cosmetic_slot == "STORM_AURA":
+        return {
+            "animation_fps": 10,
+            "animation_loop": True,
+            "display_scale": Decimal("1.50"),
+            "opacity": Decimal("1.000"),
+            "offset_x": Decimal("0.00"),
+            "offset_y": Decimal("0.00"),
+            "render_layer": "behind-character",
         }
     return {
         "animation_fps": 12,

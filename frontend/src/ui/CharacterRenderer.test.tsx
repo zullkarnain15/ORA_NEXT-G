@@ -116,6 +116,40 @@ describe('CharacterRenderer', () => {
     expect(document.querySelector('.ora-character__aura--shield')).toBeInTheDocument();
   });
 
+  it('renders the 8-frame storm aura wider and behind the character', () => {
+    render(
+      <CharacterRenderer
+        character={{
+          id: 'novice-adventurer',
+          name: 'Novice Adventurer',
+          min_level: 1,
+          max_level: 9,
+          theme_color: '#4D9DE0',
+          visual_effect: null,
+          sprite_asset: 'characters/v1/novice-adventurer.png',
+          enabled: true,
+          sort_order: 0,
+        }}
+        stormAura={{
+          aura_id: 'storm-verdant-tempest',
+          type: 'storm',
+          color: 'green',
+          animation_fps: 10,
+          animation_loop: true,
+          display_scale: 1.5,
+        }}
+        animate={false}
+      />,
+    );
+    expect(document.querySelector('[data-storm-aura-id="storm-verdant-tempest"]')).toHaveStyle({
+      display: 'block',
+      backgroundSize: '400% 200%',
+      zIndex: '0',
+      transform: 'translate(calc(6% + 0px), 0px) scale(1.5)',
+    });
+    expect(document.querySelector('.ora-character__aura--storm')).toBeInTheDocument();
+  });
+
   it('renders supplied head effects in a separate animated layer above the sprite', () => {
     render(
       <CharacterRenderer

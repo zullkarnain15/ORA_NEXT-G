@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api } from './api';
-import type { AdminAura, AdminCharacterConfig, AuraColor } from './types';
+import type { AdminAura, AdminCharacterConfig } from './types';
 import { CharacterRenderer } from './ui/CharacterRenderer';
 import { Panel, PixelButton, Status } from './ui/Pixel';
 import auraFlameAtlas from './assets/orathia/auras/v2/aura-flame-atlas.png';
@@ -14,8 +14,10 @@ import circleShieldRedAtlas from './assets/orathia/auras/v2/circle-shield-red.pn
 import haloBlueAtlas from './assets/orathia/head-effects/halo-blue.png';
 import haloGoldAtlas from './assets/orathia/head-effects/halo-gold.png';
 import infernoCrownAtlas from './assets/orathia/head-effects/crown-inferno.png';
+import stormInfernoAtlas from './assets/orathia/auras/v2/storm-inferno-tempest.png';
+import stormVerdantAtlas from './assets/orathia/auras/v2/storm-verdant-tempest.png';
 
-const atlasByType: Record<string, Record<AuraColor, string> | string> = {
+const atlasByType: Record<string, Record<string, string> | string> = {
   flame: auraFlameAtlas,
   power: auraPowerAtlas,
   orbit: auraOrbitAtlas,
@@ -33,6 +35,10 @@ const atlasByType: Record<string, Record<AuraColor, string> | string> = {
     gold: haloGoldAtlas,
   },
   crown: infernoCrownAtlas,
+  storm: {
+    green: stormVerdantAtlas,
+    orange: stormInfernoAtlas,
+  },
 };
 
 function thumbnailStyle(aura: AdminAura) {
@@ -41,16 +47,22 @@ function thumbnailStyle(aura: AdminAura) {
   const colorIndex = ['blue', 'green', 'red', 'gold'].indexOf(aura.color);
   return {
     backgroundImage: `url(${url})`,
-    backgroundSize: aura.type === 'shield' || aura.slot === 'HEAD_EFFECT' ? '600% 400%' : '800% 400%',
-    backgroundPosition: aura.type === 'shield' || aura.slot === 'HEAD_EFFECT' ? '0% 0%' : `0% ${(colorIndex / 3) * 100}%`,
+    backgroundSize: aura.type === 'storm'
+      ? '400% 200%'
+      : aura.type === 'shield' || aura.slot === 'HEAD_EFFECT'
+        ? '600% 400%'
+        : '800% 400%',
+    backgroundPosition: aura.type === 'storm' || aura.type === 'shield' || aura.slot === 'HEAD_EFFECT'
+      ? '0% 0%'
+      : `0% ${(colorIndex / 3) * 100}%`,
   };
 }
 
 function visualDefaults(aura: AdminAura) {
   return {
-    animation_fps: 12,
+    animation_fps: aura.slot === 'STORM_AURA' ? 10 : 12,
     animation_loop: true,
-    display_scale: 1,
+    display_scale: aura.slot === 'STORM_AURA' ? 1.5 : 1,
     opacity: 1,
     offset_x: 0,
     offset_y: 0,
@@ -93,7 +105,7 @@ export function AuraManagement({ canWrite }: { canWrite: boolean }) {
 
   const categories = useMemo(() => ['ALL', ...Array.from(new Set(items.map((item) => item.category))).sort()], [items]);
   const rarities = useMemo(() => ['ALL', ...Array.from(new Set(items.map((item) => item.rarity))).sort()], [items]);
-  const slots = ['ALL', 'BODY_AURA', 'HEAD_EFFECT'];
+  const slots = ['ALL', 'BODY_AURA', 'HEAD_EFFECT', 'STORM_AURA'];
 
   function edit(aura: AdminAura) {
     setSelected(aura);
@@ -207,7 +219,7 @@ export function AuraManagement({ canWrite }: { canWrite: boolean }) {
                 <label>DESCRIPTION<textarea value={draft.description ?? ''} disabled={!canWrite} onChange={(event) => updateDraft('description', event.target.value)} /></label>
                 <div className="admin-aura-field-grid">
                   <label>CATEGORY<input value={draft.category} disabled={!canWrite} onChange={(event) => updateDraft('category', event.target.value.toUpperCase())} /></label>
-                  <label>SLOT<select value={draft.slot} disabled={!canWrite} onChange={(event) => updateDraft('slot', event.target.value)}><option value="BODY_AURA">BODY AURA</option><option value="HEAD_EFFECT">HEAD EFFECT</option></select></label>
+                  <label>SLOT<select value={draft.slot} disabled={!canWrite} onChange={(event) => updateDraft('slot', event.target.value)}><option value="BODY_AURA">BODY AURA</option><option value="HEAD_EFFECT">HEAD EFFECT</option><option value="STORM_AURA">STORM AURA</option></select></label>
                   <label>DISPLAY ORDER<input type="number" value={draft.display_order} disabled={!canWrite} onChange={(event) => updateDraft('display_order', Number(event.target.value))} /></label>
                   <label>RARITY<input value={draft.rarity} disabled={!canWrite} onChange={(event) => updateDraft('rarity', event.target.value.toUpperCase())} /></label>
                   <label>REQUIRED LEVEL<input type="number" min="1" value={draft.required_level ?? ''} disabled={!canWrite} onChange={(event) => updateDraft('required_level', event.target.value ? Number(event.target.value) : null)} /></label>
@@ -222,7 +234,7 @@ export function AuraManagement({ canWrite }: { canWrite: boolean }) {
           {preview && (
             <Panel title="LIVE AURA PREVIEW" icon="adventure.png">
               <label className="admin-aura-character-select">CHARACTER<select value={previewCharacterId} onChange={(event) => { setPreviewCharacterId(event.target.value); void openPreview(preview.aura, event.target.value); }}>{preview.characters.map((character) => <option key={character.id} value={character.id}>{character.name}</option>)}</select></label>
-              <div className="admin-aura-live-preview"><CharacterRenderer character={previewCharacter} aura={preview.aura.slot === 'BODY_AURA' ? preview.aura : null} headEffect={preview.aura.slot === 'HEAD_EFFECT' ? preview.aura : null} label={`${preview.aura.name} live preview`} animate /></div>
+              <div className="admin-aura-live-preview"><CharacterRenderer character={previewCharacter} aura={preview.aura.slot === 'BODY_AURA' ? preview.aura : null} stormAura={preview.aura.slot === 'STORM_AURA' ? preview.aura : null} headEffect={preview.aura.slot === 'HEAD_EFFECT' ? preview.aura : null} label={`${preview.aura.name} live preview`} animate /></div>
               <p className="admin-field-hint">Preview bypasses participant ownership and level checks. It never mutates participant equipment.</p>
             </Panel>
           )}

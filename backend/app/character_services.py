@@ -62,6 +62,12 @@ def _aura_id(selection: dict[str, str] | None) -> str | None:
     return f"{selection['type']}-{selection['color']}"
 
 
+def _selection_id(selection: dict[str, Any] | None) -> str | None:
+    if not selection:
+        return None
+    return str(selection.get("aura_id") or _aura_id(selection))
+
+
 def _row_default_auras(
     row: CharacterEvolution,
 ) -> tuple[dict[str, str] | None, dict[str, str] | None]:
@@ -99,7 +105,7 @@ def _aura_catalog(
 ) -> list[dict[str, Any]]:
     from .aura_services import aura_payload
 
-    equipped_id = _aura_id(equipped)
+    equipped_id = _selection_id(equipped)
     return [
         aura_payload(
             row,
@@ -369,6 +375,7 @@ def character_state(
     )
     body_catalog_rows = [row for row in catalog_rows if row.cosmetic_slot == "BODY_AURA"]
     head_effect_rows = [row for row in catalog_rows if row.cosmetic_slot == "HEAD_EFFECT"]
+    storm_aura_rows = [row for row in catalog_rows if row.cosmetic_slot == "STORM_AURA"]
     changed = aura_changed
     for row in rows:
         if (
@@ -473,6 +480,25 @@ def character_state(
             head_effect_fallback = True
         else:
             equipped_head_effect = _catalog_selection(selected_head_effect)
+    equipped_storm_aura = None
+    storm_aura_fallback = False
+    if setting.mode == "CUSTOM" and setting.storm_aura_customized:
+        selected_storm_aura = (
+            catalog_by_id.get(setting.equipped_storm_aura_id)
+            if setting.equipped_storm_aura_id
+            else None
+        )
+        if setting.equipped_storm_aura_id is None:
+            equipped_storm_aura = None
+        elif (
+            selected_storm_aura is None
+            or not selected_storm_aura.active
+            or selected_storm_aura.cosmetic_slot != "STORM_AURA"
+            or selected_storm_aura.aura_id not in owned_aura_ids
+        ):
+            storm_aura_fallback = True
+        else:
+            equipped_storm_aura = _catalog_selection(selected_storm_aura)
     collection = []
     for row in rows:
         row_default_aura, row_secondary_aura = _row_default_auras(row)
@@ -498,8 +524,10 @@ def character_state(
             "aura": equipped_aura,
             "secondary_aura": equipped_secondary_aura,
             "head_effect": equipped_head_effect,
+            "storm_aura": equipped_storm_aura,
             "aura_fallback": aura_fallback,
             "head_effect_fallback": head_effect_fallback,
+            "storm_aura_fallback": storm_aura_fallback,
             "fallback": equipped.stable_id
             != (setting.equipped_character_id if setting.mode == "CUSTOM" else auto.stable_id),
         },
@@ -508,6 +536,7 @@ def character_state(
         "equipped_aura": equipped_aura,
         "secondary_aura": equipped_secondary_aura,
         "equipped_head_effect": equipped_head_effect,
+        "equipped_storm_aura": equipped_storm_aura,
         "aura_unlocked_count": sum(
             1
             for row in body_catalog_rows
@@ -516,9 +545,15 @@ def character_state(
         "head_effect_unlocked_count": sum(
             1 for row in head_effect_rows if row.active and row.aura_id in owned_aura_ids
         ),
+        "storm_aura_unlocked_count": sum(
+            1 for row in storm_aura_rows if row.active and row.aura_id in owned_aura_ids
+        ),
         "aura_catalog": _aura_catalog(body_catalog_rows, owned_aura_ids, equipped_aura),
         "head_effect_catalog": _aura_catalog(
             head_effect_rows, owned_aura_ids, equipped_head_effect
+        ),
+        "storm_aura_catalog": _aura_catalog(
+            storm_aura_rows, owned_aura_ids, equipped_storm_aura
         ),
     }
 
@@ -531,9 +566,11 @@ def equip_character(
     aura: dict[str, Any] | None = None,
     secondary_aura: dict[str, Any] | None = None,
     head_effect_id: str | None = None,
+    storm_aura_id: str | None = None,
     aura_requested: bool = False,
     secondary_aura_requested: bool = False,
     head_effect_requested: bool = False,
+    storm_aura_requested: bool = False,
 ) -> dict[str, Any]:
     normalized_mode = mode.strip().upper()
     if normalized_mode not in {"AUTO", "CUSTOM"}:
@@ -553,6 +590,8 @@ def equip_character(
         setting.equipped_secondary_aura_color = None
         setting.head_effect_customized = False
         setting.equipped_head_effect_id = None
+        setting.storm_aura_customized = False
+        setting.equipped_storm_aura_id = None
     else:
         selected = next((row for row in state["collection"] if row["id"] == character_id), None)
         if not selected or not selected["unlocked"] or not selected["enabled"]:
@@ -627,6 +666,30 @@ def equip_character(
             setting.head_effect_customized = True
             setting.equipped_head_effect_id = (
                 selected_head_effect.aura_id if selected_head_effect else None
+            )
+        if storm_aura_requested:
+            selected_storm_aura = (
+                session.get(AuraCatalog, storm_aura_id) if storm_aura_id else None
+            )
+            if selected_storm_aura and (
+                selected_storm_aura.cosmetic_slot != "STORM_AURA"
+                or not selected_storm_aura.active
+                or not any(
+                    item["id"] == selected_storm_aura.aura_id
+                    and item["unlocked"]
+                    for item in state["storm_aura_catalog"]
+                )
+            ):
+                raise DomainError(
+                    "STORM_AURA_LOCKED",
+                    "This storm aura is not unlocked or available.",
+                    409,
+                )
+            if storm_aura_id and selected_storm_aura is None:
+                raise DomainError("STORM_AURA_NOT_FOUND", "This storm aura was not found.", 404)
+            setting.storm_aura_customized = True
+            setting.equipped_storm_aura_id = (
+                selected_storm_aura.aura_id if selected_storm_aura else None
             )
     session.commit()
     return character_state(session, participant)

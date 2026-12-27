@@ -1,0 +1,181 @@
+/* global console, document, window */
+
+import { chromium } from 'playwright';
+import fs from 'node:fs/promises';
+
+const outputDir = '../docs/design/screenshots/local/storm-aura';
+const characters = [
+  ['novice-adventurer', 'Novice Adventurer', 1, 9, '#4D9DE0'],
+  ['adventure-runner', 'Emerald Runner', 10, 24, '#6F8F4E'],
+  ['crimson-guardian', 'Crimson Guardian', 25, 49, '#FF8379'],
+  ['orathian-champion', 'Orathian Champion', 50, null, '#F6C65B'],
+].map(([id, name, min_level, max_level, theme_color], sort_order) => ({
+  id,
+  name,
+  min_level,
+  max_level,
+  theme_color,
+  visual_effect: null,
+  sprite_asset: `characters/v1/${id}.png`,
+  enabled: true,
+  sort_order,
+  unlocked: true,
+  eligible: true,
+  equipped: id === 'orathian-champion',
+}));
+
+const bodyCatalog = ['flame', 'power', 'shield', 'orbit', 'sparkle'].flatMap((type) =>
+  ['blue', 'green', 'red', 'gold'].map((color) => ({
+    id: `${type}-${color}`,
+    aura_id: `${type}-${color}`,
+    type,
+    color,
+    label: `${color} ${type}`.toUpperCase(),
+    unlocked: true,
+    equipped: false,
+    slot: 'BODY_AURA',
+  })),
+);
+const stormCatalog = [
+  ['storm-verdant-tempest', 'green', 'Verdant Tempest'],
+  ['storm-inferno-tempest', 'orange', 'Inferno Tempest'],
+].map(([id, color, name], display_order) => ({
+  id,
+  aura_id: id,
+  type: 'storm',
+  color,
+  label: name,
+  name,
+  unlocked: true,
+  equipped: false,
+  slot: 'STORM_AURA',
+  display_order,
+  animation_fps: 10,
+  animation_loop: true,
+  display_scale: 1.5,
+  opacity: 1,
+  offset_x: 0,
+  offset_y: 0,
+  render_layer: 'behind-character',
+}));
+const headCatalog = [
+  ['halo-blue', 'halo', 'blue', 'Celestial Blue Halo'],
+  ['halo-gold', 'halo', 'gold', 'Divine Gold Halo'],
+  ['crown-inferno', 'crown', 'gold', 'Inferno Crown'],
+].map(([id, type, color, name], display_order) => ({
+  id,
+  aura_id: id,
+  type,
+  color,
+  label: name,
+  name,
+  unlocked: true,
+  equipped: false,
+  slot: 'HEAD_EFFECT',
+  display_order,
+  animation_fps: 12,
+  animation_loop: true,
+  display_scale: type === 'crown' ? 0.42 : 0.45,
+  opacity: 1,
+  offset_x: 0,
+  offset_y: type === 'crown' ? -66 : -80,
+  render_layer: 'above-character',
+}));
+
+const envelope = (data) => ({ data, meta: { request_id: 'storm-aura-visual-test' } });
+
+function stateFor(stormId = null, bodyId = 'shield-blue', headId = null, characterIndex = 3) {
+  const current = {
+    ...characters[characterIndex],
+    aura: bodyCatalog.find((item) => item.id === bodyId) ?? null,
+    secondary_aura: null,
+    fallback: false,
+  };
+  const storm = stormCatalog.find((item) => item.id === stormId) ?? null;
+  const head = headCatalog.find((item) => item.id === headId) ?? null;
+  return {
+    version: 1,
+    level: 52,
+    mode: 'CUSTOM',
+    current,
+    collection: characters,
+    unlocked_count: 4,
+    equipped_aura: current.aura,
+    secondary_aura: current.secondary_aura,
+    equipped_storm_aura: storm,
+    equipped_head_effect: head,
+    aura_catalog: bodyCatalog.map((item) => ({ ...item, equipped: item.id === bodyId })),
+    storm_aura_catalog: stormCatalog.map((item) => ({ ...item, equipped: item.id === stormId })),
+    head_effect_catalog: headCatalog.map((item) => ({ ...item, equipped: item.id === headId })),
+  };
+}
+
+async function mockApi(page, state) {
+  await page.route('**/api/v1/auth/me', (route) => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify(envelope({
+      participant: { id: 'visual', nik: 'VISUAL-UAT', nickname: 'RUNNER', status: 'active', division: 'EMERALD', guild: 'A' },
+      stats: { total_xp: 9999, current_level: 52, current_level_name: 'Orathian Champion', next_level_xp: null, total_activities: 12, total_distance_km: 48.2, total_duration_seconds: 1938 },
+      character: state,
+    })),
+  }));
+  await page.route('**/api/v1/character/wardrobe', (route) => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify(envelope(state)),
+  }));
+}
+
+async function openWardrobe(browser, state, width = 390) {
+  const page = await browser.newPage({ viewport: { width, height: 844 }, deviceScaleFactor: 1 });
+  const errors = [];
+  page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+  page.on('pageerror', (error) => errors.push(error.message));
+  await mockApi(page, state);
+  await page.goto('http://127.0.0.1:5173/wardrobe', { waitUntil: 'networkidle' });
+  await page.getByText('ANIMATED AURAS', { exact: false }).first().waitFor();
+  const unexpectedErrors = errors.filter((error) => !error.includes('401 (Unauthorized)'));
+  if (unexpectedErrors.length) throw new Error(`Browser errors: ${unexpectedErrors.join(' | ')}`);
+  return page;
+}
+
+await fs.mkdir(outputDir, { recursive: true });
+const browser = await chromium.launch({ headless: true });
+try {
+  const sheetPage = await openWardrobe(browser, stateFor('storm-verdant-tempest'));
+  await sheetPage.screenshot({ path: `${outputDir}/wardrobe-390-storm.png`, fullPage: true });
+  await sheetPage.locator('.wardrobe-auras .wardrobe-aura-slot').nth(2).getByRole('button', { name: 'CHANGE' }).click();
+  await sheetPage.getByRole('dialog', { name: 'CHANGE STORM AURA' }).waitFor();
+  await sheetPage.screenshot({ path: `${outputDir}/wardrobe-390-storm-sheet.png`, fullPage: true });
+  await sheetPage.close();
+
+  const combinations = [
+    ['storm-only', 'storm-verdant-tempest', null, null],
+    ['shield-only', null, 'shield-blue', null],
+    ['storm-plus-shield', 'storm-verdant-tempest', 'shield-blue', null],
+    ['inferno-plus-shield-crown', 'storm-inferno-tempest', 'shield-blue', 'crown-inferno'],
+  ];
+  for (const [name, stormId, bodyId, headId] of combinations) {
+    const page = await openWardrobe(browser, stateFor(stormId, bodyId, headId));
+    await page.locator('.wardrobe-preview-character').screenshot({ path: `${outputDir}/${name}.png` });
+    await page.close();
+  }
+
+  for (let index = 0; index < characters.length; index += 1) {
+    const page = await openWardrobe(browser, stateFor('storm-verdant-tempest', 'shield-blue', 'halo-blue', index));
+    await page.locator('.wardrobe-preview-character').screenshot({ path: `${outputDir}/evolution-${index + 1}.png` });
+    await page.close();
+  }
+
+  for (const width of [360, 375, 390, 412, 430]) {
+    const page = await openWardrobe(browser, stateFor('storm-verdant-tempest', 'shield-blue', 'halo-blue'), width);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    if (overflow) throw new Error(`Horizontal overflow at ${width}px`);
+    await page.locator('.wardrobe-auras .wardrobe-aura-slot').nth(2).getByRole('button', { name: 'CHANGE' }).click();
+    const sheetBottom = await page.locator('.wardrobe-aura-sheet').evaluate((element) => element.getBoundingClientRect().bottom);
+    if (sheetBottom > 844) throw new Error(`Bottom sheet overflow at ${width}px: ${sheetBottom}`);
+    await page.close();
+  }
+  console.log('Captured Storm Aura combinations, bottom sheet, and four evolution previews.');
+} finally {
+  await browser.close();
+}

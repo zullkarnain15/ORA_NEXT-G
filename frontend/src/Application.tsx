@@ -546,6 +546,7 @@ function Home({
             autoSequence
             aura={session.character?.equipped_aura}
             secondaryAura={session.character?.secondary_aura}
+            stormAura={session.character?.equipped_storm_aura}
             headEffect={session.character?.equipped_head_effect}
           />
         </div>
@@ -1558,6 +1559,7 @@ function ProfilePage({
             animation="IDLE"
             aura={session.character?.equipped_aura}
             secondaryAura={session.character?.secondary_aura}
+            stormAura={session.character?.equipped_storm_aura}
             headEffect={session.character?.equipped_head_effect}
           />
         </div>

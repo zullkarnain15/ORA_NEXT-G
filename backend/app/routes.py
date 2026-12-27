@@ -347,9 +347,11 @@ def character_equipment(
             aura=payload.aura.model_dump() if payload.aura else None,
             secondary_aura=payload.secondary_aura.model_dump() if payload.secondary_aura else None,
             head_effect_id=payload.head_effect_id,
+            storm_aura_id=payload.storm_aura_id,
             aura_requested="aura" in fields,
             secondary_aura_requested="secondary_aura" in fields,
             head_effect_requested="head_effect_id" in fields,
+            storm_aura_requested="storm_aura_id" in fields,
         ),
     )
 

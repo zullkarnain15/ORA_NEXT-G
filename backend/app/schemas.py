@@ -45,6 +45,7 @@ class CharacterEquipmentRequest(BaseModel):
     aura: AuraSelectionRequest | None = None
     secondary_aura: AuraSelectionRequest | None = None
     head_effect_id: str | None = None
+    storm_aura_id: str | None = None
 
 
 class GPSPointRequest(BaseModel):

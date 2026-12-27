@@ -1,5 +1,5 @@
 import { CharacterRenderer } from '../ui/CharacterRenderer';
-import { AURA_COLORS, AURA_TYPES, type AuraColor, type CosmeticType, type CharacterEvolutionData } from '../types';
+import { AURA_COLORS, AURA_TYPES, type AuraColor, type CosmeticColor, type CosmeticType, type CharacterEvolutionData } from '../types';
 import '../styles/character-system.css';
 
 const characters: CharacterEvolutionData[] = [
@@ -61,8 +61,8 @@ const circleShieldNames: Record<AuraColor, string> = {
   gold: 'DIVINE AEGIS',
 };
 
-const auraName = (type: CosmeticType, color: AuraColor) =>
-  type === 'shield' ? circleShieldNames[color] : `${color} ${type}`.toUpperCase();
+const auraName = (type: CosmeticType, color: CosmeticColor) =>
+  type === 'shield' ? circleShieldNames[color as AuraColor] : `${color} ${type}`.toUpperCase();
 
 export function AuraValidation() {
   const champion = characters[3];

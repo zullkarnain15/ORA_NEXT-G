@@ -10,13 +10,16 @@ vi.mock('./ui/CharacterRenderer', () => ({
   CharacterRenderer: ({
     aura,
     secondaryAura,
+    stormAura,
   }: {
     aura?: { type: string; color: string } | null;
     secondaryAura?: { type: string; color: string } | null;
+    stormAura?: { type: string; color: string } | null;
   }) => (
     <div data-testid="character-preview">
       {aura ? `${aura.type}-${aura.color}` : 'none'}|
-      {secondaryAura ? `${secondaryAura.type}-${secondaryAura.color}` : 'none'}
+      {secondaryAura ? `${secondaryAura.type}-${secondaryAura.color}` : 'none'}|
+      {stormAura ? `${stormAura.type}-${stormAura.color}` : 'none'}
     </div>
   ),
 }));
@@ -64,6 +67,7 @@ const wardrobeState: CharacterState = {
   unlocked_count: 1,
   equipped_aura: { type: 'sparkle', color: 'blue' },
   secondary_aura: null,
+  equipped_storm_aura: null,
   aura_catalog: [
     {
       id: 'sparkle-blue',
@@ -89,6 +93,28 @@ const wardrobeState: CharacterState = {
       unlocked: false,
       equipped: false,
       locked_reason: 'Unlocks at level 25',
+    },
+  ],
+  storm_aura_catalog: [
+    {
+      id: 'storm-verdant-tempest',
+      type: 'storm',
+      color: 'green',
+      label: 'Verdant Tempest',
+      aura_id: 'storm-verdant-tempest',
+      unlocked: true,
+      equipped: false,
+      slot: 'STORM_AURA',
+    },
+    {
+      id: 'storm-inferno-tempest',
+      type: 'storm',
+      color: 'orange',
+      label: 'Inferno Tempest',
+      aura_id: 'storm-inferno-tempest',
+      unlocked: true,
+      equipped: false,
+      slot: 'STORM_AURA',
     },
   ],
 };
@@ -182,5 +208,29 @@ describe('Wardrobe compact aura selector', () => {
     expect(
       screen.getByRole('button', { name: 'CONFIRM SELECTION' }),
     ).toBeInTheDocument();
+  });
+
+  it('previews and persists a Storm Aura through its dedicated slot', async () => {
+    render(
+      <MemoryRouter>
+        <WardrobePage onCharacterChange={vi.fn()} />
+      </MemoryRouter>,
+    );
+    await screen.findByText('ANIMATED AURAS');
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'CHANGE' })[2]);
+    expect(screen.getByRole('dialog', { name: 'CHANGE STORM AURA' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Inferno Tempest, UNLOCKED/i }));
+    expect(screen.getByTestId('character-preview')).toHaveTextContent('storm-orange');
+    fireEvent.click(screen.getByRole('button', { name: 'CONFIRM SELECTION' }));
+
+    await waitFor(() => expect(mockedApi.equipCharacter).toHaveBeenCalledTimes(1));
+    expect(mockedApi.equipCharacter).toHaveBeenCalledWith({
+      mode: 'CUSTOM',
+      character_id: 'adventure-runner',
+      aura: { type: 'sparkle', color: 'blue' },
+      secondary_aura: null,
+      storm_aura_id: 'storm-inferno-tempest',
+    });
   });
 });
