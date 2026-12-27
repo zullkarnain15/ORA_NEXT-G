@@ -158,6 +158,10 @@ function validBodyAura(value: AuraSelection | null | undefined): AuraSelection |
   return value;
 }
 
+function validPrimaryAura(value: AuraSelection | null | undefined): AuraSelection | null {
+  return value?.type === 'storm' ? validStormAura(value) : validBodyAura(value);
+}
+
 function validStormAura(value: AuraSelection | null | undefined): AuraSelection | null {
   if (!value || value.type !== 'storm' || !['green', 'orange'].includes(value.color)) {
     return null;
@@ -192,18 +196,19 @@ function resolveAuras(
   const fallback = defaultAuras[character?.id ?? ''];
   const primary =
     explicitAura !== undefined
-      ? validBodyAura(explicitAura)
-      : validBodyAura(character?.aura) ?? validBodyAura(character?.default_aura);
+      ? validPrimaryAura(explicitAura)
+      : validPrimaryAura(character?.aura) ?? validPrimaryAura(character?.default_aura);
+  const primaryBody = primary?.type === 'storm' ? null : primary;
   const secondary =
     explicitSecondaryAura !== undefined
       ? validBodyAura(explicitSecondaryAura)
       : validBodyAura(character?.secondary_aura);
   const selections = explicitAura !== undefined
-    ? primary
-      ? [{ ...primary }, ...(secondary ? [{ ...secondary }] : [])]
+    ? primaryBody
+      ? [{ ...primaryBody }, ...(secondary ? [{ ...secondary }] : [])]
       : []
-    : primary
-      ? [{ ...primary }, ...(secondary ? [{ ...secondary }] : [])]
+    : primaryBody
+      ? [{ ...primaryBody }, ...(secondary ? [{ ...secondary }] : [])]
       : oldAuraSelections.length
         ? oldAuraSelections
         : fallback
@@ -342,7 +347,7 @@ export function CharacterRenderer({
     [aura, character, secondaryAura],
   );
   const headEffectLayer = validHeadEffect(headEffect);
-  const stormAuraLayer = validStormAura(stormAura);
+  const stormAuraLayer = validStormAura(stormAura) ?? validStormAura(aura);
   const auraKey = auraLayers
     .map(({ type, color, animation_fps, animation_loop, display_scale, opacity, offset_x, offset_y, render_layer }) =>
       `${type}-${color}-${animation_fps ?? 12}-${animation_loop ?? true}-${display_scale ?? 1}-${opacity ?? 1}-${offset_x ?? 0}-${offset_y ?? 0}-${render_layer ?? ''}`,

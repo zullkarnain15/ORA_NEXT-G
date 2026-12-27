@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
 import pytest
-from app.aura_services import aura_payload
+from app.aura_services import COSMETIC_SLOTS, aura_payload
 from app.character_services import (
     AURA_COLORS,
     AURA_TYPES,
@@ -48,6 +48,10 @@ def base_rows():
             "sort_order": 3,
         },
     ]
+
+
+def test_cosmetic_equipment_uses_exactly_three_authoritative_slots():
+    assert COSMETIC_SLOTS == ("PRIMARY_AURA", "SECONDARY_AURA", "HEAD_ACCESSORY")
 
 
 def test_evolution_boundaries_are_inclusive_and_unlimited_last():

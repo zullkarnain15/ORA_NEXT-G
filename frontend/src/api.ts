@@ -128,6 +128,9 @@ export const api = {
   equipCharacter: (payload: {
     mode: 'AUTO' | 'CUSTOM';
     character_id?: string | null;
+    primary_aura_id?: string | null;
+    secondary_aura_id?: string | null;
+    head_accessory_id?: string | null;
     aura?: AuraSelection | null;
     secondary_aura?: AuraSelection | null;
     head_effect_id?: string | null;

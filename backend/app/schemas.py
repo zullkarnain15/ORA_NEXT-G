@@ -42,6 +42,9 @@ class AuraSelectionRequest(BaseModel):
 class CharacterEquipmentRequest(BaseModel):
     mode: str
     character_id: str | None = None
+    primary_aura_id: str | None = None
+    secondary_aura_id: str | None = None
+    head_accessory_id: str | None = None
     aura: AuraSelectionRequest | None = None
     secondary_aura: AuraSelectionRequest | None = None
     head_effect_id: str | None = None

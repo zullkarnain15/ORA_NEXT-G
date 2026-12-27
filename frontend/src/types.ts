@@ -66,7 +66,7 @@ export type HeadEffectType = (typeof HEAD_EFFECT_TYPES)[number];
 export const STORM_AURA_TYPES = ['storm'] as const;
 export type StormAuraType = (typeof STORM_AURA_TYPES)[number];
 export type CosmeticType = AuraType | HeadEffectType | StormAuraType;
-export type CosmeticSlot = 'BODY_AURA' | 'HEAD_EFFECT' | 'STORM_AURA';
+export type CosmeticSlot = 'PRIMARY_AURA' | 'SECONDARY_AURA' | 'HEAD_ACCESSORY';
 
 export interface AuraSelection {
   type: CosmeticType;
@@ -110,10 +110,15 @@ export interface CharacterState {
   current: CharacterEvolutionData & { fallback: boolean };
   collection: CharacterEvolutionData[];
   unlocked_count: number;
+  primary_aura?: AuraSelection | null;
   equipped_aura: AuraSelection | null;
   secondary_aura: AuraSelection | null;
+  head_accessory?: AuraSelection | null;
   equipped_head_effect?: AuraSelection | null;
   equipped_storm_aura?: AuraSelection | null;
+  primary_aura_catalog?: AuraOption[];
+  secondary_aura_catalog?: AuraOption[];
+  head_accessory_catalog?: AuraOption[];
   aura_catalog: AuraOption[];
   head_effect_catalog?: AuraOption[];
   storm_aura_catalog?: AuraOption[];

@@ -10,16 +10,16 @@ vi.mock('./ui/CharacterRenderer', () => ({
   CharacterRenderer: ({
     aura,
     secondaryAura,
-    stormAura,
+    headEffect,
   }: {
     aura?: { type: string; color: string } | null;
     secondaryAura?: { type: string; color: string } | null;
-    stormAura?: { type: string; color: string } | null;
+    headEffect?: { type: string; color: string } | null;
   }) => (
     <div data-testid="character-preview">
       {aura ? `${aura.type}-${aura.color}` : 'none'}|
       {secondaryAura ? `${secondaryAura.type}-${secondaryAura.color}` : 'none'}|
-      {stormAura ? `${stormAura.type}-${stormAura.color}` : 'none'}
+      {headEffect ? `${headEffect.type}-${headEffect.color}` : 'none'}
     </div>
   ),
 }));
@@ -46,8 +46,8 @@ const wardrobeState: CharacterState = {
     enabled: true,
     sort_order: 1,
     fallback: false,
-    aura: { type: 'sparkle', color: 'blue' },
-    secondary_aura: null,
+    aura: { type: 'power', color: 'green', aura_id: 'power-green' },
+    secondary_aura: { type: 'sparkle', color: 'blue', aura_id: 'sparkle-blue' },
   },
   collection: [
     {
@@ -65,25 +65,18 @@ const wardrobeState: CharacterState = {
     },
   ],
   unlocked_count: 1,
-  equipped_aura: { type: 'sparkle', color: 'blue' },
-  secondary_aura: null,
+  primary_aura: { type: 'power', color: 'green', aura_id: 'power-green' },
+  equipped_aura: { type: 'power', color: 'green', aura_id: 'power-green' },
+  secondary_aura: { type: 'sparkle', color: 'blue', aura_id: 'sparkle-blue' },
   equipped_storm_aura: null,
-  aura_catalog: [
-    {
-      id: 'sparkle-blue',
-      type: 'sparkle',
-      color: 'blue',
-      label: 'Blue Sparkle',
-      unlocked: true,
-      equipped: true,
-    },
+  primary_aura_catalog: [
     {
       id: 'power-green',
       type: 'power',
       color: 'green',
       label: 'Green Power',
       unlocked: true,
-      equipped: false,
+      equipped: true,
     },
     {
       id: 'flame-red',
@@ -94,8 +87,6 @@ const wardrobeState: CharacterState = {
       equipped: false,
       locked_reason: 'Unlocks at level 25',
     },
-  ],
-  storm_aura_catalog: [
     {
       id: 'storm-verdant-tempest',
       type: 'storm',
@@ -104,7 +95,7 @@ const wardrobeState: CharacterState = {
       aura_id: 'storm-verdant-tempest',
       unlocked: true,
       equipped: false,
-      slot: 'STORM_AURA',
+      slot: 'PRIMARY_AURA',
     },
     {
       id: 'storm-inferno-tempest',
@@ -114,7 +105,41 @@ const wardrobeState: CharacterState = {
       aura_id: 'storm-inferno-tempest',
       unlocked: true,
       equipped: false,
-      slot: 'STORM_AURA',
+      slot: 'PRIMARY_AURA',
+    },
+  ],
+  aura_catalog: [],
+  secondary_aura_catalog: [
+    {
+      id: 'sparkle-blue',
+      type: 'sparkle',
+      color: 'blue',
+      label: 'Blue Sparkle',
+      aura_id: 'sparkle-blue',
+      unlocked: true,
+      equipped: true,
+      slot: 'SECONDARY_AURA',
+    },
+    {
+      id: 'orbit-green',
+      type: 'orbit',
+      color: 'green',
+      label: 'Green Orbit',
+      aura_id: 'orbit-green',
+      unlocked: true,
+      equipped: false,
+      slot: 'SECONDARY_AURA',
+    },
+  ],
+  head_accessory_catalog: [
+    {
+      id: 'halo-blue',
+      type: 'halo',
+      color: 'blue',
+      label: 'Blue Halo',
+      unlocked: true,
+      equipped: false,
+      slot: 'HEAD_ACCESSORY',
     },
   ],
 };
@@ -140,29 +165,29 @@ describe('Wardrobe compact aura selector', () => {
         <WardrobePage onCharacterChange={vi.fn()} />
       </MemoryRouter>,
     );
-    await screen.findByText('ANIMATED AURAS');
+    await screen.findByText('CUSTOMIZE LOOK');
 
     fireEvent.click(screen.getAllByRole('button', { name: 'CHANGE' })[0]);
     expect(
-      screen.getByRole('dialog', { name: 'CHANGE AURA' }),
+      screen.getByRole('dialog', { name: 'CHANGE PRIMARY AURA' }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: /Red Flame, LOCKED/i }),
     ).toBeDisabled();
 
     fireEvent.click(
-      screen.getByRole('button', { name: /Green Power, UNLOCKED/i }),
+      screen.getByRole('button', { name: /Green Power, EQUIPPED/i }),
     );
     expect(screen.getByTestId('character-preview')).toHaveTextContent(
-      'power-green|none',
+      'power-green|sparkle-blue|none',
     );
     fireEvent.click(screen.getByRole('button', { name: 'CANCEL' }));
 
     expect(
-      screen.queryByRole('dialog', { name: 'CHANGE AURA' }),
+      screen.queryByRole('dialog', { name: 'CHANGE PRIMARY AURA' }),
     ).not.toBeInTheDocument();
     expect(screen.getByTestId('character-preview')).toHaveTextContent(
-      'sparkle-blue|none',
+      'power-green|sparkle-blue|none',
     );
     expect(screen.getAllByText('BLUE SPARKLE')[0]).toBeInTheDocument();
     expect(mockedApi.equipCharacter).not.toHaveBeenCalled();
@@ -174,11 +199,11 @@ describe('Wardrobe compact aura selector', () => {
         <WardrobePage onCharacterChange={vi.fn()} />
       </MemoryRouter>,
     );
-    await screen.findByText('ANIMATED AURAS');
+    await screen.findByText('CUSTOMIZE LOOK');
 
     fireEvent.click(screen.getAllByRole('button', { name: 'CHANGE' })[1]);
     fireEvent.click(
-      screen.getByRole('button', { name: /Green Power, UNLOCKED/i }),
+      screen.getByRole('button', { name: /Green Orbit, UNLOCKED/i }),
     );
     expect(mockedApi.equipCharacter).not.toHaveBeenCalled();
 
@@ -189,8 +214,9 @@ describe('Wardrobe compact aura selector', () => {
     expect(mockedApi.equipCharacter).toHaveBeenCalledWith({
       mode: 'CUSTOM',
       character_id: 'adventure-runner',
-      aura: { type: 'sparkle', color: 'blue' },
-      secondary_aura: { type: 'power', color: 'green' },
+      primary_aura_id: 'power-green',
+      secondary_aura_id: 'orbit-green',
+      head_accessory_id: null,
     });
   });
 
@@ -200,7 +226,7 @@ describe('Wardrobe compact aura selector', () => {
         <WardrobePage onCharacterChange={vi.fn()} />
       </MemoryRouter>,
     );
-    await screen.findByText('ANIMATED AURAS');
+    await screen.findByText('CUSTOMIZE LOOK');
 
     fireEvent.click(screen.getAllByRole('button', { name: 'CHANGE' })[0]);
     fireEvent.click(screen.getByRole('button', { name: 'ALL' }));
@@ -216,10 +242,10 @@ describe('Wardrobe compact aura selector', () => {
         <WardrobePage onCharacterChange={vi.fn()} />
       </MemoryRouter>,
     );
-    await screen.findByText('ANIMATED AURAS');
+    await screen.findByText('CUSTOMIZE LOOK');
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'CHANGE' })[2]);
-    expect(screen.getByRole('dialog', { name: 'CHANGE STORM AURA' })).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: 'CHANGE' })[0]);
+    expect(screen.getByRole('dialog', { name: 'CHANGE PRIMARY AURA' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Astral Tempest, UNLOCKED/i }));
     expect(screen.getByTestId('character-preview')).toHaveTextContent('storm-orange');
     fireEvent.click(screen.getByRole('button', { name: 'CONFIRM SELECTION' }));
@@ -228,9 +254,9 @@ describe('Wardrobe compact aura selector', () => {
     expect(mockedApi.equipCharacter).toHaveBeenCalledWith({
       mode: 'CUSTOM',
       character_id: 'adventure-runner',
-      aura: { type: 'sparkle', color: 'blue' },
-      secondary_aura: null,
-      storm_aura_id: 'storm-inferno-tempest',
+      primary_aura_id: 'storm-inferno-tempest',
+      secondary_aura_id: 'sparkle-blue',
+      head_accessory_id: null,
     });
   });
 });

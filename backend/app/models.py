@@ -802,7 +802,7 @@ class AuraCatalog(Base):
         String(32), default="behind-character", nullable=False
     )
     asset_ref: Mapped[str | None] = mapped_column(String(240))
-    cosmetic_slot: Mapped[str] = mapped_column(String(32), default="BODY_AURA", nullable=False)
+    cosmetic_slot: Mapped[str] = mapped_column(String(32), default="PRIMARY_AURA", nullable=False)
     display_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False

@@ -29,7 +29,7 @@ import {
 } from './ui/CharacterRenderer';
 import { PixelButton, Status } from './ui/Pixel';
 
-type AuraSlot = 'primary' | 'secondary' | 'storm' | 'head';
+type AuraSlot = 'primary' | 'secondary' | 'head';
 type AuraFilter = 'all' | CosmeticColor;
 type SheetTarget = AuraSlot | null;
 
@@ -194,6 +194,13 @@ export function WardrobePage({
   initialCharacter?: CharacterState;
   onCharacterChange: (character: CharacterState) => void;
 }) {
+  const initialPrimaryAura =
+    initialCharacter?.primary_aura ??
+    initialCharacter?.equipped_aura ??
+    initialCharacter?.equipped_storm_aura ??
+    null;
+  const initialHeadAccessory =
+    initialCharacter?.head_accessory ?? initialCharacter?.equipped_head_effect ?? null;
   const [character, setCharacter] = useState<CharacterState | undefined>(
     initialCharacter,
   );
@@ -208,23 +215,19 @@ export function WardrobePage({
   );
   const [previewAura, setPreviewAura] = useState<
     AuraSelection | null | undefined
-  >(initialCharacter?.equipped_aura);
+  >(initialPrimaryAura);
   const [previewSecondaryAura, setPreviewSecondaryAura] = useState<
     AuraSelection | null | undefined
   >(initialCharacter?.secondary_aura);
   const [previewHeadEffect, setPreviewHeadEffect] = useState<
     AuraSelection | null | undefined
-  >(initialCharacter?.equipped_head_effect);
-  const [previewStormAura, setPreviewStormAura] = useState<
-    AuraSelection | null | undefined
-  >(initialCharacter?.equipped_storm_aura);
+  >(initialHeadAccessory);
   const [sheetTarget, setSheetTarget] = useState<SheetTarget>(null);
   const [sheetFilter, setSheetFilter] = useState<AuraFilter>('all');
   const [sheetSnapshot, setSheetSnapshot] = useState<{
     characterId: string;
     aura: AuraSelection | null;
     secondaryAura: AuraSelection | null;
-    stormAura: AuraSelection | null;
     headEffect: AuraSelection | null;
   } | null>(null);
 
@@ -236,10 +239,16 @@ export function WardrobePage({
         if (!active) return;
         setCharacter(result.data);
         setPreviewCharacterId(result.data.current.id);
-        setPreviewAura(result.data.equipped_aura);
+        setPreviewAura(
+          result.data.primary_aura ??
+            result.data.equipped_aura ??
+            result.data.equipped_storm_aura ??
+            null,
+        );
         setPreviewSecondaryAura(result.data.secondary_aura);
-        setPreviewStormAura(result.data.equipped_storm_aura ?? null);
-        setPreviewHeadEffect(result.data.equipped_head_effect ?? null);
+        setPreviewHeadEffect(
+          result.data.head_accessory ?? result.data.equipped_head_effect ?? null,
+        );
         onCharacterChange(result.data);
       })
       .catch(() => {
@@ -261,7 +270,6 @@ export function WardrobePage({
         setPreviewCharacterId(sheetSnapshot.characterId);
         setPreviewAura(sheetSnapshot.aura);
         setPreviewSecondaryAura(sheetSnapshot.secondaryAura);
-        setPreviewStormAura(sheetSnapshot.stormAura);
         setPreviewHeadEffect(sheetSnapshot.headEffect);
       }
       setSheetTarget(null);
@@ -273,7 +281,7 @@ export function WardrobePage({
 
   function currentAura() {
     return previewAura === undefined
-      ? (character?.equipped_aura ?? null)
+      ? (character?.primary_aura ?? character?.equipped_aura ?? character?.equipped_storm_aura ?? null)
       : previewAura;
   }
 
@@ -285,14 +293,8 @@ export function WardrobePage({
 
   function currentHeadEffect() {
     return previewHeadEffect === undefined
-      ? (character?.equipped_head_effect ?? null)
+      ? (character?.head_accessory ?? character?.equipped_head_effect ?? null)
       : previewHeadEffect;
-  }
-
-  function currentStormAura() {
-    return previewStormAura === undefined
-      ? (character?.equipped_storm_aura ?? null)
-      : previewStormAura;
   }
 
   function selectedCharacter() {
@@ -308,7 +310,6 @@ export function WardrobePage({
       characterId: previewCharacterId || character.current.id,
       aura: currentAura(),
       secondaryAura: currentSecondaryAura(),
-      stormAura: currentStormAura(),
       headEffect: currentHeadEffect(),
     });
     setSheetFilter('all');
@@ -320,7 +321,6 @@ export function WardrobePage({
       setPreviewCharacterId(sheetSnapshot.characterId);
       setPreviewAura(sheetSnapshot.aura);
       setPreviewSecondaryAura(sheetSnapshot.secondaryAura);
-      setPreviewStormAura(sheetSnapshot.stormAura);
       setPreviewHeadEffect(sheetSnapshot.headEffect);
     }
     setSheetTarget(null);
@@ -338,32 +338,30 @@ export function WardrobePage({
     try {
       const primary = currentAura();
       const secondary = currentSecondaryAura();
-      const storm = currentStormAura();
       const headEffect = currentHeadEffect();
       const result = await api.equipCharacter({
         mode,
         character_id: characterId,
         ...(mode === 'CUSTOM' && options.persistAuras
           ? {
-              aura: primary ? { type: primary.type, color: primary.color } : null,
-              secondary_aura: secondary
-                ? { type: secondary.type, color: secondary.color }
-                : null,
-              ...(sheetTarget === 'head'
-                ? { head_effect_id: headEffect?.aura_id ?? null }
-                : {}),
-              ...(sheetTarget === 'storm'
-                ? { storm_aura_id: storm?.aura_id ?? null }
-                : {}),
+              primary_aura_id: primary?.aura_id ?? null,
+              secondary_aura_id: secondary?.aura_id ?? null,
+              head_accessory_id: headEffect?.aura_id ?? null,
             }
           : {}),
       });
       setCharacter(result.data);
       setPreviewCharacterId(result.data.current.id);
-      setPreviewAura(result.data.equipped_aura);
+      setPreviewAura(
+        result.data.primary_aura ??
+          result.data.equipped_aura ??
+          result.data.equipped_storm_aura ??
+          null,
+      );
       setPreviewSecondaryAura(result.data.secondary_aura);
-      setPreviewStormAura(result.data.equipped_storm_aura ?? null);
-      setPreviewHeadEffect(result.data.equipped_head_effect ?? null);
+      setPreviewHeadEffect(
+        result.data.head_accessory ?? result.data.equipped_head_effect ?? null,
+      );
       onCharacterChange(result.data);
       setMessage(
         mode === 'AUTO' ? 'Auto Evolution equipped.' : 'Character equipped.',
@@ -389,7 +387,6 @@ export function WardrobePage({
   function selectAura(option: AuraSelection | null) {
     if (sheetTarget === 'primary') setPreviewAura(option);
     if (sheetTarget === 'secondary') setPreviewSecondaryAura(option);
-    if (sheetTarget === 'storm') setPreviewStormAura(option);
     if (sheetTarget === 'head') setPreviewHeadEffect(option);
   }
 
@@ -399,20 +396,20 @@ export function WardrobePage({
 
   const primaryAura = currentAura();
   const secondaryAura = currentSecondaryAura();
-  const stormAura = currentStormAura();
   const headEffect = currentHeadEffect();
   const previewCharacter =
     character.mode === 'AUTO' ? character.current : selectedCharacter();
   const previewSecondary =
     character.mode === 'AUTO' ? character.secondary_aura : secondaryAura;
-  const auraCatalog = character.aura_catalog;
-  const stormAuraCatalog = character.storm_aura_catalog ?? [];
-  const headEffectCatalog = character.head_effect_catalog ?? [];
+  const primaryAuraCatalog = character.primary_aura_catalog ?? character.aura_catalog;
+  const secondaryAuraCatalog = character.secondary_aura_catalog ?? [];
+  const headAccessoryCatalog =
+    character.head_accessory_catalog ?? character.head_effect_catalog ?? [];
   const sheetCatalog = sheetTarget === 'head'
-    ? headEffectCatalog
-    : sheetTarget === 'storm'
-      ? stormAuraCatalog
-      : auraCatalog;
+    ? headAccessoryCatalog
+    : sheetTarget === 'secondary'
+      ? secondaryAuraCatalog
+      : primaryAuraCatalog;
   const filteredAuras = sheetCatalog.filter(
     (item) => sheetFilter === 'all' || item.color === sheetFilter,
   );
@@ -421,17 +418,13 @@ export function WardrobePage({
       ? primaryAura
       : sheetTarget === 'secondary'
         ? secondaryAura
-        : sheetTarget === 'storm'
-          ? stormAura
-          : headEffect;
+        : headEffect;
   const equippedSheetAura =
     sheetTarget === 'primary'
-      ? character.equipped_aura
+      ? character.primary_aura ?? character.equipped_aura ?? character.equipped_storm_aura ?? null
       : sheetTarget === 'secondary'
         ? character.secondary_aura
-        : sheetTarget === 'storm'
-          ? character.equipped_storm_aura ?? null
-          : character.equipped_head_effect ?? null;
+        : character.head_accessory ?? character.equipped_head_effect ?? null;
   const selectedCharacterValue = previewCharacter?.id ?? character.current.id;
 
   return (
@@ -461,7 +454,6 @@ export function WardrobePage({
             animation={previewAnimation}
             aura={primaryAura}
             secondaryAura={previewSecondary}
-            stormAura={stormAura}
             headEffect={headEffect}
           />
         </div>
@@ -502,16 +494,20 @@ export function WardrobePage({
       >
         <div className="wardrobe-section-heading">
           <div>
-            <p className="orathia-eyebrow">AURA COLLECTION</p>
-            <h2 id="wardrobe-aura-title">ANIMATED AURAS</h2>
+            <p className="orathia-eyebrow">COSMETIC EQUIPMENT</p>
+            <h2 id="wardrobe-aura-title">CUSTOMIZE LOOK</h2>
             <p>
-              Equip two lightweight effects for CUSTOM mode. AUTO follows your
+              Equip one optional cosmetic in each slot. AUTO follows your
               evolution tier.
             </p>
           </div>
           <span className="wardrobe-counter">
-            {auraCatalog.filter((item) => item.unlocked).length} /{' '}
-            {auraCatalog.length}
+            {[
+              ...primaryAuraCatalog,
+              ...secondaryAuraCatalog,
+              ...headAccessoryCatalog,
+            ].filter((item) => item.unlocked).length}{' '}/{' '}
+            {primaryAuraCatalog.length + secondaryAuraCatalog.length + headAccessoryCatalog.length}
           </span>
         </div>
         <div className="wardrobe-aura-slots">
@@ -519,8 +515,7 @@ export function WardrobePage({
             [
               ['primary', 'PRIMARY AURA', primaryAura],
               ['secondary', 'SECONDARY AURA', secondaryAura],
-              ['storm', 'STORM AURA', stormAura],
-              ['head', 'HEAD EFFECT', headEffect],
+              ['head', 'HALO & CROWN', headEffect],
             ] as const
           ).map(([slot, label, aura]) => (
             <div className="wardrobe-aura-slot" key={slot}>
@@ -545,45 +540,6 @@ export function WardrobePage({
               </PixelButton>
             </div>
           ))}
-        </div>
-      </section>
-
-      <section
-        className="wardrobe-head-effects ora-pixel-frame"
-        aria-labelledby="wardrobe-head-effect-title"
-      >
-        <div className="wardrobe-section-heading">
-          <div>
-            <p className="orathia-eyebrow">HEAD EFFECTS</p>
-            <h2 id="wardrobe-head-effect-title">HALO &amp; CROWN</h2>
-            <p>Float a supplied animated effect above your character&apos;s head.</p>
-          </div>
-          <span className="wardrobe-counter">
-            {headEffectCatalog.filter((item) => item.unlocked).length} / {headEffectCatalog.length}
-          </span>
-        </div>
-        <div className="wardrobe-aura-slots">
-          <div className="wardrobe-aura-slot">
-            <AuraThumbnail aura={headEffect} label="Head effect thumbnail" />
-            <div className="wardrobe-aura-slot-copy">
-              <span className="wardrobe-aura-slot-label">HEAD EFFECT</span>
-              <strong>{headEffect ? auraName(headEffect) : 'NO HEAD EFFECT'}</strong>
-              <small>
-                {character.mode === 'AUTO'
-                  ? 'AUTO EVOLUTION'
-                  : headEffect
-                    ? 'EQUIPPED'
-                    : 'EMPTY SLOT'}
-              </small>
-            </div>
-            <PixelButton
-              secondary
-              disabled={busy || character.mode !== 'CUSTOM'}
-              onClick={() => openAuraSheet('head')}
-            >
-              {character.mode === 'CUSTOM' ? 'CHANGE' : 'CUSTOM ONLY'}
-            </PixelButton>
-          </div>
         </div>
       </section>
 
@@ -679,7 +635,7 @@ export function WardrobePage({
           }}
         >
           <section
-            className={`wardrobe-aura-sheet${sheetTarget === 'head' ? ' is-head-effect-sheet' : ''}`}
+            className={`wardrobe-aura-sheet${sheetTarget === 'head' ? ' is-head-accessory-sheet' : ''}`}
             role="dialog"
             aria-modal="true"
             aria-labelledby="wardrobe-aura-sheet-title"
@@ -692,16 +648,14 @@ export function WardrobePage({
                     ? 'PRIMARY SLOT'
                     : sheetTarget === 'secondary'
                       ? 'SECONDARY SLOT'
-                      : sheetTarget === 'storm'
-                        ? 'STORM AURA SLOT'
-                        : 'HEAD EFFECT SLOT'}
+                      : 'HEAD ACCESSORY SLOT'}
                 </p>
                 <h2 id="wardrobe-aura-sheet-title">
                   {sheetTarget === 'head'
-                    ? 'CHANGE HEAD EFFECT'
-                    : sheetTarget === 'storm'
-                      ? 'CHANGE STORM AURA'
-                      : 'CHANGE AURA'}
+                    ? 'CHANGE HALO & CROWN'
+                    : sheetTarget === 'secondary'
+                      ? 'CHANGE SECONDARY AURA'
+                      : 'CHANGE PRIMARY AURA'}
                 </h2>
                 <p>Tap an unlocked aura to preview it on your character.</p>
               </div>
@@ -745,11 +699,7 @@ export function WardrobePage({
                 >
                   <AuraThumbnail aura={null} label="No Aura thumbnail" />
                   <span className="wardrobe-aura-option-name">
-                    {sheetTarget === 'head'
-                      ? 'NO HEAD EFFECT'
-                      : sheetTarget === 'storm'
-                        ? 'NO STORM AURA'
-                        : 'NO AURA'}
+                    {sheetTarget === 'head' ? 'NO HEAD ACCESSORY' : 'NO AURA'}
                   </span>
                   <span className="wardrobe-aura-option-state">
                     {activeSheetAura === null

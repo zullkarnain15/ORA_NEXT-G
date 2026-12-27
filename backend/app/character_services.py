@@ -373,9 +373,14 @@ def character_state(
     catalog_rows, owned_aura_ids, aura_changed = _sync_aura_ownership(
         session, participant, level, unlock_all=local_uat_unlock_all
     )
-    body_catalog_rows = [row for row in catalog_rows if row.cosmetic_slot == "BODY_AURA"]
-    head_effect_rows = [row for row in catalog_rows if row.cosmetic_slot == "HEAD_EFFECT"]
-    storm_aura_rows = [row for row in catalog_rows if row.cosmetic_slot == "STORM_AURA"]
+    primary_catalog_rows = [row for row in catalog_rows if row.cosmetic_slot == "PRIMARY_AURA"]
+    secondary_catalog_rows = [
+        row for row in catalog_rows if row.cosmetic_slot == "SECONDARY_AURA"
+    ]
+    head_accessory_rows = [
+        row for row in catalog_rows if row.cosmetic_slot == "HEAD_ACCESSORY"
+    ]
+    storm_aura_rows = [row for row in primary_catalog_rows if row.aura_type == "storm"]
     changed = aura_changed
     for row in rows:
         if (
@@ -416,37 +421,60 @@ def character_state(
     default_aura, default_secondary_aura = _row_default_auras(equipped)
     default_aura_id = _aura_id(default_aura)
     default_secondary_id = _aura_id(default_secondary_aura)
-    auto_aura_row = _auto_aura(body_catalog_rows, owned_aura_ids, default_aura_id)
     catalog_by_id = {row.aura_id: row for row in catalog_rows}
-    body_catalog_by_id = {row.aura_id: row for row in body_catalog_rows}
+    primary_catalog_by_id = {row.aura_id: row for row in primary_catalog_rows}
+    secondary_catalog_by_id = {row.aura_id: row for row in secondary_catalog_rows}
+    if default_secondary_id is None and default_aura_id in secondary_catalog_by_id:
+        default_secondary_id = default_aura_id
+    auto_aura_row = _auto_aura(primary_catalog_rows, owned_aura_ids, default_aura_id)
     aura_fallback = False
-    equipped_aura = _catalog_selection(auto_aura_row) or default_aura
-    equipped_secondary_aura = _catalog_selection(
-        catalog_by_id.get(default_secondary_id)
-        if default_secondary_id in owned_aura_ids
-        and catalog_by_id.get(default_secondary_id, None) is not None
-        and catalog_by_id[default_secondary_id].active
+    equipped_aura = _catalog_selection(auto_aura_row) or (
+        _catalog_selection(catalog_by_id.get(default_aura_id))
+        if default_aura_id in owned_aura_ids
+        and catalog_by_id.get(default_aura_id, None) is not None
+        and catalog_by_id[default_aura_id].active
+        and catalog_by_id[default_aura_id].cosmetic_slot == "PRIMARY_AURA"
         else None
     )
-    if setting.mode == "CUSTOM" and setting.aura_customized:
-        selected_aura_id = _aura_id(
+    equipped_secondary_aura = _catalog_selection(
+        secondary_catalog_by_id.get(default_secondary_id)
+        if default_secondary_id in owned_aura_ids
+        and secondary_catalog_by_id.get(default_secondary_id, None) is not None
+        and secondary_catalog_by_id[default_secondary_id].active
+        else None
+    )
+    if setting.mode == "CUSTOM" and (setting.aura_customized or setting.storm_aura_customized):
+        selected_body_id = _aura_id(
             _aura_selection(setting.equipped_aura_type, setting.equipped_aura_color)
+        )
+        selected_storm_id = setting.equipped_storm_aura_id
+        selected_aura_row = next(
+            (
+                primary_catalog_by_id.get(candidate_id)
+                for candidate_id in (selected_body_id, selected_storm_id)
+                if candidate_id
+                and primary_catalog_by_id.get(candidate_id) is not None
+                and primary_catalog_by_id[candidate_id].active
+                and candidate_id in owned_aura_ids
+            ),
+            None,
         )
         selected_secondary_id = _aura_id(
             _aura_selection(
                 setting.equipped_secondary_aura_type, setting.equipped_secondary_aura_color
             )
         )
-        selected_aura_row = body_catalog_by_id.get(selected_aura_id) if selected_aura_id else None
+        if selected_secondary_id is None and selected_body_id:
+            legacy_secondary = catalog_by_id.get(selected_body_id)
+            if legacy_secondary and legacy_secondary.cosmetic_slot == "SECONDARY_AURA":
+                selected_secondary_id = selected_body_id
         selected_secondary_row = (
-            body_catalog_by_id.get(selected_secondary_id) if selected_secondary_id else None
+            secondary_catalog_by_id.get(selected_secondary_id) if selected_secondary_id else None
         )
-        if selected_aura_id is None:
+        if selected_body_id is None and selected_storm_id is None:
             equipped_aura = None
         elif (
             selected_aura_row is None
-            or not selected_aura_row.active
-            or selected_aura_id not in owned_aura_ids
         ):
             aura_fallback = True
         else:
@@ -474,31 +502,16 @@ def character_state(
         elif (
             selected_head_effect is None
             or not selected_head_effect.active
-            or selected_head_effect.cosmetic_slot != "HEAD_EFFECT"
+            or selected_head_effect.cosmetic_slot != "HEAD_ACCESSORY"
             or selected_head_effect.aura_id not in owned_aura_ids
         ):
             head_effect_fallback = True
         else:
             equipped_head_effect = _catalog_selection(selected_head_effect)
-    equipped_storm_aura = None
-    storm_aura_fallback = False
-    if setting.mode == "CUSTOM" and setting.storm_aura_customized:
-        selected_storm_aura = (
-            catalog_by_id.get(setting.equipped_storm_aura_id)
-            if setting.equipped_storm_aura_id
-            else None
-        )
-        if setting.equipped_storm_aura_id is None:
-            equipped_storm_aura = None
-        elif (
-            selected_storm_aura is None
-            or not selected_storm_aura.active
-            or selected_storm_aura.cosmetic_slot != "STORM_AURA"
-            or selected_storm_aura.aura_id not in owned_aura_ids
-        ):
-            storm_aura_fallback = True
-        else:
-            equipped_storm_aura = _catalog_selection(selected_storm_aura)
+    equipped_storm_aura = (
+        equipped_aura if equipped_aura and equipped_aura["type"] == "storm" else None
+    )
+    storm_aura_fallback = aura_fallback and bool(setting.equipped_storm_aura_id)
     collection = []
     for row in rows:
         row_default_aura, row_secondary_aura = _row_default_auras(row)
@@ -522,8 +535,10 @@ def character_state(
         "current": {
             **evolution_row_payload(equipped),
             "aura": equipped_aura,
+            "primary_aura": equipped_aura,
             "secondary_aura": equipped_secondary_aura,
             "head_effect": equipped_head_effect,
+            "head_accessory": equipped_head_effect,
             "storm_aura": equipped_storm_aura,
             "aura_fallback": aura_fallback,
             "head_effect_fallback": head_effect_fallback,
@@ -534,23 +549,39 @@ def character_state(
         "collection": collection,
         "unlocked_count": len(owned_rows),
         "equipped_aura": equipped_aura,
+        "primary_aura": equipped_aura,
         "secondary_aura": equipped_secondary_aura,
         "equipped_head_effect": equipped_head_effect,
+        "head_accessory": equipped_head_effect,
         "equipped_storm_aura": equipped_storm_aura,
         "aura_unlocked_count": sum(
             1
-            for row in body_catalog_rows
+            for row in primary_catalog_rows
+            if row.active and row.aura_id in owned_aura_ids
+        ),
+        "secondary_aura_unlocked_count": sum(
+            1
+            for row in secondary_catalog_rows
             if row.active and row.aura_id in owned_aura_ids
         ),
         "head_effect_unlocked_count": sum(
-            1 for row in head_effect_rows if row.active and row.aura_id in owned_aura_ids
+            1 for row in head_accessory_rows if row.active and row.aura_id in owned_aura_ids
         ),
         "storm_aura_unlocked_count": sum(
             1 for row in storm_aura_rows if row.active and row.aura_id in owned_aura_ids
         ),
-        "aura_catalog": _aura_catalog(body_catalog_rows, owned_aura_ids, equipped_aura),
+        "primary_aura_catalog": _aura_catalog(
+            primary_catalog_rows, owned_aura_ids, equipped_aura
+        ),
+        "secondary_aura_catalog": _aura_catalog(
+            secondary_catalog_rows, owned_aura_ids, equipped_secondary_aura
+        ),
+        "head_accessory_catalog": _aura_catalog(
+            head_accessory_rows, owned_aura_ids, equipped_head_effect
+        ),
+        "aura_catalog": _aura_catalog(primary_catalog_rows, owned_aura_ids, equipped_aura),
         "head_effect_catalog": _aura_catalog(
-            head_effect_rows, owned_aura_ids, equipped_head_effect
+            head_accessory_rows, owned_aura_ids, equipped_head_effect
         ),
         "storm_aura_catalog": _aura_catalog(
             storm_aura_rows, owned_aura_ids, equipped_storm_aura
@@ -571,6 +602,11 @@ def equip_character(
     secondary_aura_requested: bool = False,
     head_effect_requested: bool = False,
     storm_aura_requested: bool = False,
+    primary_aura_id: str | None = None,
+    secondary_aura_id: str | None = None,
+    head_accessory_id: str | None = None,
+    primary_aura_requested: bool = False,
+    head_accessory_requested: bool = False,
 ) -> dict[str, Any]:
     normalized_mode = mode.strip().upper()
     if normalized_mode not in {"AUTO", "CUSTOM"}:
@@ -599,97 +635,98 @@ def equip_character(
                 "CHARACTER_LOCKED", "This character is not unlocked or available.", 409
             )
         setting.equipped_character_id = str(character_id)
-        if aura_requested:
-            selected_aura = (
-                None if aura is None else _aura_selection(aura.get("type"), aura.get("color"))
+        def selected_row(aura_id: str | None, slot: str, *, label: str) -> AuraCatalog | None:
+            if not aura_id:
+                return None
+            row = session.get(AuraCatalog, aura_id)
+            if row is None:
+                raise DomainError(f"{label}_NOT_FOUND", "This cosmetic was not found.", 404)
+            catalog = state.get(
+                {
+                    "PRIMARY_AURA": "primary_aura_catalog",
+                    "SECONDARY_AURA": "secondary_aura_catalog",
+                    "HEAD_ACCESSORY": "head_accessory_catalog",
+                }[slot],
+                [],
             )
-            if aura is not None and selected_aura is None:
-                raise DomainError("AURA_INVALID", "Aura type or color is invalid.", 400)
-            if selected_aura and not any(
-                item["unlocked"]
-                for item in state["aura_catalog"]
-                if item["id"] == _aura_id(selected_aura)
-            ):
-                raise DomainError("AURA_LOCKED", "This aura is not unlocked or available.", 409)
-            setting.aura_customized = True
-            setting.equipped_aura_type = selected_aura["type"] if selected_aura else None
-            setting.equipped_aura_color = selected_aura["color"] if selected_aura else None
-            if not secondary_aura_requested:
-                setting.equipped_secondary_aura_type = None
-                setting.equipped_secondary_aura_color = None
-        if secondary_aura_requested:
-            selected_secondary = (
-                None
-                if secondary_aura is None
-                else _aura_selection(secondary_aura.get("type"), secondary_aura.get("color"))
-            )
-            if secondary_aura is not None and selected_secondary is None:
-                raise DomainError("AURA_INVALID", "Secondary aura type or color is invalid.", 400)
-            if selected_secondary and not next(
-                (
-                    item["unlocked"]
-                    for item in state["aura_catalog"]
-                    if item["id"] == _aura_id(selected_secondary)
-                ),
-                False,
+            if (
+                row.cosmetic_slot != slot
+                or not row.active
+                or not any(item["id"] == row.aura_id and item["unlocked"] for item in catalog)
             ):
                 raise DomainError(
-                    "AURA_LOCKED", "This secondary aura is not unlocked or available.", 409
+                    f"{label}_LOCKED", "This cosmetic is not unlocked or available.", 409
                 )
+            return row
+
+        def store_primary(row: AuraCatalog | None) -> None:
+            setting.aura_customized = True
+            if row is None:
+                setting.equipped_aura_type = None
+                setting.equipped_aura_color = None
+                setting.storm_aura_customized = False
+                setting.equipped_storm_aura_id = None
+            elif row.aura_type == "storm":
+                setting.equipped_aura_type = None
+                setting.equipped_aura_color = None
+                setting.storm_aura_customized = True
+                setting.equipped_storm_aura_id = row.aura_id
+            else:
+                setting.equipped_aura_type = row.aura_type
+                setting.equipped_aura_color = row.aura_color
+                setting.storm_aura_customized = False
+                setting.equipped_storm_aura_id = None
+
+        if primary_aura_requested or aura_requested:
+            legacy_primary_id = None
+            if aura is not None:
+                selected_aura = _aura_selection(aura.get("type"), aura.get("color"))
+                if selected_aura is None:
+                    raise DomainError("AURA_INVALID", "Aura type or color is invalid.", 400)
+                legacy_primary_id = _aura_id(selected_aura)
+            store_primary(
+                selected_row(
+                    primary_aura_id or legacy_primary_id,
+                    "PRIMARY_AURA",
+                    label="PRIMARY_AURA",
+                )
+            )
+        if secondary_aura_requested:
+            legacy_secondary_id = None
+            if secondary_aura is not None:
+                selected_secondary = _aura_selection(
+                    secondary_aura.get("type"), secondary_aura.get("color")
+                )
+                if selected_secondary is None:
+                    raise DomainError(
+                        "AURA_INVALID", "Secondary aura type or color is invalid.", 400
+                    )
+                legacy_secondary_id = _aura_id(selected_secondary)
+            selected_secondary_row = selected_row(
+                secondary_aura_id or legacy_secondary_id,
+                "SECONDARY_AURA",
+                label="SECONDARY_AURA",
+            )
             setting.aura_customized = True
             setting.equipped_secondary_aura_type = (
-                selected_secondary["type"] if selected_secondary else None
+                selected_secondary_row.aura_type if selected_secondary_row else None
             )
             setting.equipped_secondary_aura_color = (
-                selected_secondary["color"] if selected_secondary else None
+                selected_secondary_row.aura_color if selected_secondary_row else None
             )
-        if head_effect_requested:
-            selected_head_effect = (
-                session.get(AuraCatalog, head_effect_id) if head_effect_id else None
+        if head_accessory_requested or head_effect_requested:
+            selected_head_effect = selected_row(
+                head_accessory_id or head_effect_id,
+                "HEAD_ACCESSORY",
+                label="HEAD_ACCESSORY",
             )
-            if selected_head_effect and (
-                selected_head_effect.cosmetic_slot != "HEAD_EFFECT"
-                or not selected_head_effect.active
-                or not any(
-                    item["id"] == selected_head_effect.aura_id
-                    and item["unlocked"]
-                    for item in state["head_effect_catalog"]
-                )
-            ):
-                raise DomainError(
-                    "HEAD_EFFECT_LOCKED",
-                    "This head effect is not unlocked or available.",
-                    409,
-                )
-            if head_effect_id and selected_head_effect is None:
-                raise DomainError("HEAD_EFFECT_NOT_FOUND", "This head effect was not found.", 404)
             setting.head_effect_customized = True
             setting.equipped_head_effect_id = (
                 selected_head_effect.aura_id if selected_head_effect else None
             )
-        if storm_aura_requested:
-            selected_storm_aura = (
-                session.get(AuraCatalog, storm_aura_id) if storm_aura_id else None
-            )
-            if selected_storm_aura and (
-                selected_storm_aura.cosmetic_slot != "STORM_AURA"
-                or not selected_storm_aura.active
-                or not any(
-                    item["id"] == selected_storm_aura.aura_id
-                    and item["unlocked"]
-                    for item in state["storm_aura_catalog"]
-                )
-            ):
-                raise DomainError(
-                    "STORM_AURA_LOCKED",
-                    "This storm aura is not unlocked or available.",
-                    409,
-                )
-            if storm_aura_id and selected_storm_aura is None:
-                raise DomainError("STORM_AURA_NOT_FOUND", "This storm aura was not found.", 404)
-            setting.storm_aura_customized = True
-            setting.equipped_storm_aura_id = (
-                selected_storm_aura.aura_id if selected_storm_aura else None
+        if storm_aura_requested and not primary_aura_requested and not aura_requested:
+            store_primary(
+                selected_row(storm_aura_id, "PRIMARY_AURA", label="PRIMARY_AURA")
             )
     session.commit()
     return character_state(session, participant)

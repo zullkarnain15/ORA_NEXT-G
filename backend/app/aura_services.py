@@ -14,7 +14,7 @@ from .services import DomainError, utc_now
 
 UNLOCK_CONDITIONS = ("MINIMUM_LEVEL",)
 RENDER_LAYERS = ("behind-character", "above-character")
-COSMETIC_SLOTS = ("BODY_AURA", "HEAD_EFFECT", "STORM_AURA")
+COSMETIC_SLOTS = ("PRIMARY_AURA", "SECONDARY_AURA", "HEAD_ACCESSORY")
 
 
 def _number(value: Decimal | int | float | None, default: float = 0) -> float:
@@ -131,7 +131,7 @@ def get_aura(session: Session, aura_id: str) -> AuraCatalog:
 
 
 def _defaults_for(row: AuraCatalog) -> dict[str, Any]:
-    if row.cosmetic_slot == "HEAD_EFFECT":
+    if row.cosmetic_slot == "HEAD_ACCESSORY":
         is_crown = row.aura_type == "crown"
         return {
             "animation_fps": 12,
@@ -142,7 +142,7 @@ def _defaults_for(row: AuraCatalog) -> dict[str, Any]:
             "offset_y": Decimal("-66.00" if is_crown else "-80.00"),
             "render_layer": "above-character",
         }
-    if row.cosmetic_slot == "STORM_AURA":
+    if row.aura_type == "storm":
         return {
             "animation_fps": 10,
             "animation_loop": True,
@@ -194,7 +194,7 @@ def update_aura(
     opacity = float(payload.get("opacity", row.opacity))
     if not 1 <= fps <= 60:
         raise DomainError("AURA_FPS_INVALID", "Animation FPS must be between 1 and 60.", 422)
-    if cosmetic_slot == "STORM_AURA":
+    if row.aura_type == "storm":
         if not 1.0 <= width <= 1.2:
             raise DomainError(
                 "STORM_AURA_WIDTH_INVALID",
@@ -207,7 +207,7 @@ def update_aura(
                 "Storm Aura height must be between 1.00 and 1.40.",
                 422,
             )
-    if cosmetic_slot != "STORM_AURA" and not 0.25 <= scale <= 3:
+    if row.aura_type != "storm" and not 0.25 <= scale <= 3:
         raise DomainError("AURA_SCALE_INVALID", "Display scale must be between 0.25 and 3.", 422)
     if not 0 <= opacity <= 1:
         raise DomainError("AURA_OPACITY_INVALID", "Opacity must be between 0 and 1.", 422)

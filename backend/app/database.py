@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from .config import get_settings
 
-EXPECTED_MIGRATION_REVISION = "0016_storm_aura_v4_asset_paths"
+EXPECTED_MIGRATION_REVISION = "0017_cosmetic_equipment_slots"
 
 
 def _validate_database_url(database_url: str) -> str:

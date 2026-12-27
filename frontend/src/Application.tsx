@@ -544,10 +544,9 @@ function Home({
             character={session.character?.current}
             label="Current ORA character"
             autoSequence
-            aura={session.character?.equipped_aura}
+            aura={session.character?.primary_aura ?? session.character?.equipped_aura}
             secondaryAura={session.character?.secondary_aura}
-            stormAura={session.character?.equipped_storm_aura}
-            headEffect={session.character?.equipped_head_effect}
+            headEffect={session.character?.head_accessory ?? session.character?.equipped_head_effect}
           />
         </div>
       </OrathiaCard>
@@ -1557,10 +1556,9 @@ function ProfilePage({
             character={session.character?.current}
             label="Current ORA character"
             animation="IDLE"
-            aura={session.character?.equipped_aura}
+            aura={session.character?.primary_aura ?? session.character?.equipped_aura}
             secondaryAura={session.character?.secondary_aura}
-            stormAura={session.character?.equipped_storm_aura}
-            headEffect={session.character?.equipped_head_effect}
+            headEffect={session.character?.head_accessory ?? session.character?.equipped_head_effect}
           />
         </div>
         <form onSubmit={(event) => void save(event)}>
