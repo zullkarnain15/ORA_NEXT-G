@@ -137,7 +137,7 @@ describe('CharacterRenderer', () => {
           animation_fps: 12,
           animation_loop: true,
           display_scale: 0.45,
-          offset_y: -60,
+          offset_y: -80,
         }}
         animate={false}
       />,
@@ -145,7 +145,9 @@ describe('CharacterRenderer', () => {
     expect(document.querySelector('[data-head-effect-id="halo-blue"]')).toHaveStyle({
       display: 'block',
       backgroundSize: '600% 400%',
-      transform: 'translate(0px, -60px) scale(0.45)',
+      width: '34%',
+      top: '3%',
+      transform: 'translate(calc(-50% + 0px), calc(-72% + 0px))',
     });
     expect(document.querySelector('.ora-character__head-effect')).toBeInTheDocument();
   });

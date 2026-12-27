@@ -208,6 +208,31 @@ const travelPercent = 12;
 const characterOpticalOffsetPx = -5;
 const auraOpticalOffsetPercent = 6;
 
+// Center and top of the opaque head silhouette, in atlas-cell percentages.
+// Rows follow the sprite atlas (idle, walk, run).
+const headAnchors: Record<string, number[][][]> = {
+  'novice-adventurer': [
+    [[61,11],[55,10],[61,11],[45,11]],
+    [[60,8],[57,7],[53,8],[51,8],[50,8],[48,8]],
+    [[65,8],[60,9],[56,7],[54,7],[54,9],[53,8]],
+  ],
+  'adventure-runner': [
+    [[61,8],[61,8],[61,8],[61,8]],
+    [[60,7],[61,7],[61,7],[58,7],[56,6],[57,6]],
+    [[65,9],[65,6],[65,10],[63,9],[63,6],[62,9]],
+  ],
+  'crimson-guardian': [
+    [[61,9],[59,8],[61,9],[50,9]],
+    [[60,9],[57,9],[53,9],[53,9],[50,8],[49,8]],
+    [[64,8],[61,8],[57,8],[54,6],[52,8],[51,8]],
+  ],
+  'orathian-champion': [
+    [[67,6],[67,6],[67,6],[67,6]],
+    [[52,6],[53,6],[53,6],[49,6],[49,6],[47,6]],
+    [[59,6],[62,4],[60,6],[56,5],[58,4],[56,6]],
+  ],
+};
+
 function localOffsetForFacing(offset: number, direction: CharacterFacing) {
   return direction === 'LEFT' ? -offset : offset;
 }
@@ -336,6 +361,11 @@ export function CharacterRenderer({
       frame.style.backgroundPosition = `${(col / 5) * 100}% ${(row / 2) * 100}%`;
       frame.style.transform = `translateX(${localOffsetForFacing(characterOpticalOffsetPx, direction)}px)`;
       visual.style.transform = direction === 'LEFT' ? 'scaleX(-1)' : 'scaleX(1)';
+      if (headFrame && headEffectLayer) {
+        const [x, y] = headAnchors[character!.id][row][col];
+        headFrame.style.left = `calc(${x}% + ${localOffsetForFacing(characterOpticalOffsetPx, direction)}px)`;
+        headFrame.style.top = `${y - 3}%`;
+      }
       actor.style.transform = `translateX(${offset}%)`;
       root.dataset.animationState = state;
       root.dataset.facing = direction;
@@ -394,7 +424,10 @@ export function CharacterRenderer({
       const offsetX = Number(headEffectLayer.offset_x ?? 0);
       const offsetY = Number(headEffectLayer.offset_y ?? 0);
       const displayScale = Number(headEffectLayer.display_scale ?? 1);
-      headFrame.style.transform = `translate(${offsetX}px, ${offsetY}px) scale(${displayScale})`;
+      const crown = headEffectLayer.type === 'crown';
+      const trimY = offsetY - (crown ? -66 : -80);
+      headFrame.style.width = `${(crown ? 30 : 34) * displayScale / (crown ? 0.42 : 0.45)}%`;
+      headFrame.style.transform = `translate(calc(-50% + ${offsetX}px), calc(-${crown ? 86 : 72}% + ${trimY}px))`;
       headFrame.style.opacity = String(headEffectLayer.opacity ?? 1);
     };
 
@@ -480,7 +513,7 @@ export function CharacterRenderer({
       document.removeEventListener('visibilitychange', onVisibilityChange);
       motionQuery?.removeEventListener?.('change', onMotionChange);
     };
-  }, [animation, animationSpeed, animate, atlas, autoSequence, auraKey, auraLayers, facing, headEffectKey, headEffectLayer]);
+  }, [animation, animationSpeed, animate, atlas, autoSequence, auraKey, auraLayers, character, facing, headEffectKey, headEffectLayer]);
 
   if (!character) {
     return (

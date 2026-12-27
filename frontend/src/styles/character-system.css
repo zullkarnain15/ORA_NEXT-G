@@ -83,14 +83,16 @@
   z-index: 3;
 }
 
-/* Head-effect cells are square source frames. The 4:3 layer keeps their
-   original aspect ratio while the parent follows the animated character. */
+/* Reserve space above the hair while keeping the feet on the same baseline. */
+.ora-character__actor:has([data-head-effect-id]:not([data-head-effect-id="none"])) {
+  top: 18%;
+  left: 9%;
+  right: 9%;
+}
 .ora-character__head-effect {
   position: absolute;
   top: 0;
-  left: -16.6667%;
-  width: 133.3334%;
-  height: 100%;
+  aspect-ratio: 1;
   z-index: 4;
   display: none;
   background-repeat: no-repeat;
