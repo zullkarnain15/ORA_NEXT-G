@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { CSSProperties } from 'react';
-import type { AuraSelection, AuraType, CharacterEvolutionData } from '../types';
+import type {
+  AuraColor,
+  AuraSelection,
+  AuraType,
+  CharacterEvolutionData,
+} from '../types';
 import adventureRunner from '../assets/orathia/characters/v1/adventure-runner.png';
 import crimsonGuardian from '../assets/orathia/characters/v1/crimson-guardian.png';
 import noviceAdventurer from '../assets/orathia/characters/v1/novice-adventurer.png';
@@ -12,8 +17,11 @@ import orathianChampionAtlas from '../assets/orathia/characters/v2/atlases/orath
 import auraFlameAtlas from '../assets/orathia/auras/v2/aura-flame-atlas.png';
 import auraOrbitAtlas from '../assets/orathia/auras/v2/aura-orbit-atlas.png';
 import auraPowerAtlas from '../assets/orathia/auras/v2/aura-power-atlas.png';
-import auraShieldAtlas from '../assets/orathia/auras/v2/aura-shield-atlas.png';
 import auraSparkleAtlas from '../assets/orathia/auras/v2/aura-sparkle-atlas.png';
+import circleShieldBlueAtlas from '../assets/orathia/auras/v2/circle-shield-blue.png';
+import circleShieldGoldAtlas from '../assets/orathia/auras/v2/circle-shield-gold.png';
+import circleShieldGreenAtlas from '../assets/orathia/auras/v2/circle-shield-green.png';
+import circleShieldRedAtlas from '../assets/orathia/auras/v2/circle-shield-red.png';
 
 export type CharacterAnimationState = 'IDLE' | 'WALK' | 'RUN';
 export type CharacterFacing = 'LEFT' | 'RIGHT';
@@ -32,13 +40,46 @@ const atlases: Record<string, string> = {
   'orathian-champion': orathianChampionAtlas,
 };
 
-const auraAtlases: Record<AuraType, string> = {
+const auraAtlases: Record<Exclude<AuraType, 'shield'>, string> = {
   flame: auraFlameAtlas,
   orbit: auraOrbitAtlas,
   power: auraPowerAtlas,
-  shield: auraShieldAtlas,
   sparkle: auraSparkleAtlas,
 };
+
+const circleShieldAtlases: Record<AuraColor, string> = {
+  blue: circleShieldBlueAtlas,
+  green: circleShieldGreenAtlas,
+  red: circleShieldRedAtlas,
+  gold: circleShieldGoldAtlas,
+};
+
+type AuraAtlas = {
+  url: string;
+  columns: number;
+  rows: number;
+  frameCount: number;
+  colorRows: boolean;
+};
+
+function auraAtlasFor(layer: AuraSelection): AuraAtlas {
+  if (layer.type === 'shield') {
+    return {
+      url: circleShieldAtlases[layer.color],
+      columns: 6,
+      rows: 4,
+      frameCount: 24,
+      colorRows: false,
+    };
+  }
+  return {
+    url: auraAtlases[layer.type],
+    columns: 8,
+    rows: 4,
+    frameCount: 8,
+    colorRows: true,
+  };
+}
 
 const defaultAuras: Record<string, [AuraSelection, AuraSelection | null]> = {
   'novice-adventurer': [{ type: 'sparkle', color: 'blue' }, null],
@@ -68,7 +109,7 @@ function preloadAura(url: string) {
 function validAura(value: AuraSelection | null | undefined): AuraSelection | null {
   if (
     !value ||
-    !(value.type in auraAtlases) ||
+    (value.type !== 'shield' && !(value.type in auraAtlases)) ||
     !['blue', 'green', 'red', 'gold'].includes(value.color)
   ) {
     return null;
@@ -245,12 +286,18 @@ export function CharacterRenderer({
     };
 
     const renderAura = (frameIndex: number, direction: CharacterFacing) => {
-      const col = Math.min(7, Math.max(0, frameIndex));
       auraFrames.forEach((auraFrame, index) => {
         const layer = auraLayers[index];
         if (!layer) return;
-        auraFrame.style.backgroundImage = `url(${auraAtlases[layer.type]})`;
-        auraFrame.style.backgroundPosition = `${(col / 7) * 100}% ${(['blue', 'green', 'red', 'gold'].indexOf(layer.color) / 3) * 100}%`;
+        const atlasDefinition = auraAtlasFor(layer);
+        const atlasFrame = frameIndex % atlasDefinition.frameCount;
+        const col = atlasFrame % atlasDefinition.columns;
+        const row = atlasDefinition.colorRows
+          ? ['blue', 'green', 'red', 'gold'].indexOf(layer.color)
+          : Math.floor(atlasFrame / atlasDefinition.columns);
+        auraFrame.style.backgroundImage = `url(${atlasDefinition.url})`;
+        auraFrame.style.backgroundSize = `${atlasDefinition.columns * 100}% ${atlasDefinition.rows * 100}%`;
+        auraFrame.style.backgroundPosition = `${(col / (atlasDefinition.columns - 1)) * 100}% ${(row / (atlasDefinition.rows - 1)) * 100}%`;
         const offsetPercent = localOffsetForFacing(auraOpticalOffsetPercent, direction);
         const shieldNudge = layer.type === 'shield' ? (direction === 'LEFT' ? 2 : -2) : 0;
         auraFrame.style.transform = shieldNudge
@@ -294,7 +341,7 @@ export function CharacterRenderer({
         const frameIndex = animation === 'IDLE' ? idleFrame(elapsed) : Math.floor((elapsed / 1000) * frameRates[animation]) % frameCounts[animation];
         render(animation, frameIndex, 0, facing);
       }
-      renderAura(Math.floor(((time - auraStartedAt) / 1000) * 12) % 8, direction);
+      renderAura(Math.floor(((time - auraStartedAt) / 1000) * 12), direction);
       requestId = window.requestAnimationFrame(tick);
     };
 
@@ -328,7 +375,7 @@ export function CharacterRenderer({
     document.addEventListener('visibilitychange', onVisibilityChange);
     motionQuery?.addEventListener?.('change', onMotionChange);
     frame.style.backgroundImage = `url(${atlas})`;
-    auraLayers.forEach((layer) => preloadAura(auraAtlases[layer.type]));
+    auraLayers.forEach((layer) => preloadAura(auraAtlasFor(layer).url));
     renderStatic();
     start();
     return () => {

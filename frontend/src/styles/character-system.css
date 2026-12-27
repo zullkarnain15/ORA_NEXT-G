@@ -74,6 +74,10 @@
   user-select: none;
 }
 
+.ora-character__aura--shield {
+  background-size: 600% 400%;
+}
+
 .ora-character__aura--orbit,
 .ora-character__aura--sparkle {
   z-index: 3;

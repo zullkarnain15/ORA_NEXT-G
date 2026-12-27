@@ -12,8 +12,11 @@ import { AURA_COLORS } from './types';
 import auraFlameAtlas from './assets/orathia/auras/v2/aura-flame-atlas.png';
 import auraOrbitAtlas from './assets/orathia/auras/v2/aura-orbit-atlas.png';
 import auraPowerAtlas from './assets/orathia/auras/v2/aura-power-atlas.png';
-import auraShieldAtlas from './assets/orathia/auras/v2/aura-shield-atlas.png';
 import auraSparkleAtlas from './assets/orathia/auras/v2/aura-sparkle-atlas.png';
+import circleShieldBlueAtlas from './assets/orathia/auras/v2/circle-shield-blue.png';
+import circleShieldGoldAtlas from './assets/orathia/auras/v2/circle-shield-gold.png';
+import circleShieldGreenAtlas from './assets/orathia/auras/v2/circle-shield-green.png';
+import circleShieldRedAtlas from './assets/orathia/auras/v2/circle-shield-red.png';
 import {
   CharacterRenderer,
   type CharacterAnimationState,
@@ -24,12 +27,18 @@ type AuraSlot = 'primary' | 'secondary';
 type AuraFilter = 'all' | AuraColor;
 type SheetTarget = AuraSlot | null;
 
-const auraAtlases: Record<AuraType, string> = {
+const auraAtlases: Record<Exclude<AuraType, 'shield'>, string> = {
   flame: auraFlameAtlas,
   power: auraPowerAtlas,
-  shield: auraShieldAtlas,
   orbit: auraOrbitAtlas,
   sparkle: auraSparkleAtlas,
+};
+
+const circleShieldAtlases: Record<AuraColor, string> = {
+  blue: circleShieldBlueAtlas,
+  green: circleShieldGreenAtlas,
+  red: circleShieldRedAtlas,
+  gold: circleShieldGoldAtlas,
 };
 
 const colorLabels: Record<AuraFilter, string> = {
@@ -40,12 +49,28 @@ const colorLabels: Record<AuraFilter, string> = {
   gold: 'GOLD',
 };
 
+const circleShieldNames: Record<AuraColor, string> = {
+  blue: 'TIDAL AEGIS',
+  green: 'VERDANT AEGIS',
+  red: 'INFERNO AEGIS',
+  gold: 'DIVINE AEGIS',
+};
+
+function auraAtlasFor(aura: AuraSelection) {
+  return aura.type === 'shield'
+    ? circleShieldAtlases[aura.color]
+    : auraAtlases[aura.type];
+}
+
 function auraId(aura: AuraSelection | null | undefined) {
   return aura ? `${aura.type}-${aura.color}` : 'none';
 }
 
 function auraName(aura: AuraSelection | null | undefined) {
-  return aura ? `${aura.color} ${aura.type}`.toUpperCase() : 'NO AURA';
+  if (!aura) return 'NO AURA';
+  return aura.type === 'shield'
+    ? circleShieldNames[aura.color]
+    : `${aura.color} ${aura.type}`.toUpperCase();
 }
 
 function AuraThumbnail({
@@ -74,8 +99,12 @@ function AuraThumbnail({
       role="img"
       aria-label={label}
       style={{
-        backgroundImage: `url(${auraAtlases[aura.type]})`,
-        backgroundPosition: `0% ${(colorIndex / (AURA_COLORS.length - 1)) * 100}%`,
+        backgroundImage: `url(${auraAtlasFor(aura)})`,
+        backgroundPosition:
+          aura.type === 'shield'
+            ? '0% 0%'
+            : `0% ${(colorIndex / (AURA_COLORS.length - 1)) * 100}%`,
+        backgroundSize: aura.type === 'shield' ? '600% 400%' : '800% 400%',
       }}
     />
   );

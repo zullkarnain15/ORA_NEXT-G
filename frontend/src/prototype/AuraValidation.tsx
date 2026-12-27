@@ -54,7 +54,15 @@ const characters: CharacterEvolutionData[] = [
   },
 ];
 
-const auraName = (type: AuraType, color: AuraColor) => `${color} ${type}`.toUpperCase();
+const circleShieldNames: Record<AuraColor, string> = {
+  blue: 'TIDAL AEGIS',
+  green: 'VERDANT AEGIS',
+  red: 'INFERNO AEGIS',
+  gold: 'DIVINE AEGIS',
+};
+
+const auraName = (type: AuraType, color: AuraColor) =>
+  type === 'shield' ? circleShieldNames[color] : `${color} ${type}`.toUpperCase();
 
 export function AuraValidation() {
   const champion = characters[3];
@@ -64,7 +72,7 @@ export function AuraValidation() {
         <div>
           <p className="orathia-eyebrow">LOCAL VISUAL VALIDATION</p>
           <h1>AURA SYSTEM V2</h1>
-          <p>Four evolution defaults and all 20 atlas variants. Synthetic data only.</p>
+          <p>Four evolution defaults and all 20 aura variants. Synthetic data only.</p>
         </div>
         <span className="wardrobe-counter">20 VARIANTS</span>
       </header>
@@ -105,7 +113,7 @@ export function AuraValidation() {
                   character={champion}
                   aura={aura}
                   secondaryAura={null}
-                  animate={false}
+                  animate={aura.type === 'shield'}
                   label={`${auraName(aura.type, aura.color)} preview`}
                 />
               </div>

@@ -38,6 +38,12 @@ LEGACY_AURAS = {
     "gold-body-aura": ("flame", "gold"),
     "star-glow": ("sparkle", "gold"),
 }
+CIRCLE_SHIELD_NAMES = {
+    "blue": "Tidal Aegis",
+    "green": "Verdant Aegis",
+    "red": "Inferno Aegis",
+    "gold": "Divine Aegis",
+}
 
 
 def _aura_selection(aura_type: Any, aura_color: Any) -> dict[str, str] | None:
@@ -79,6 +85,8 @@ def _row_default_auras(
 
 
 def _aura_label(aura_type: str, aura_color: str) -> str:
+    if aura_type == "shield":
+        return CIRCLE_SHIELD_NAMES[aura_color]
     return f"{aura_color.title()} {aura_type.title()}"
 
 

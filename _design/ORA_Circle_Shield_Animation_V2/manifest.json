@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "frameWidth": 256,
+  "frameHeight": 256,
+  "columns": 6,
+  "rows": 4,
+  "frameCount": 24,
+  "fps": 12,
+  "loop": true,
+  "playback": "row-major",
+  "direction": "clockwise",
+  "pivot": {
+    "x": 0.5,
+    "y": 0.5
+  },
+  "layer": "behind_character",
+  "auras": [
+    {
+      "id": "circle-blue",
+      "name": "Tidal Aegis",
+      "asset": "sprites/circle-blue.png",
+      "preview": "previews/circle-blue.gif"
+    },
+    {
+      "id": "circle-green",
+      "name": "Verdant Aegis",
+      "asset": "sprites/circle-green.png",
+      "preview": "previews/circle-green.gif"
+    },
+    {
+      "id": "circle-red",
+      "name": "Inferno Aegis",
+      "asset": "sprites/circle-red.png",
+      "preview": "previews/circle-red.gif"
+    },
+    {
+      "id": "circle-gold",
+      "name": "Divine Aegis",
+      "asset": "sprites/circle-gold.png",
+      "preview": "previews/circle-gold.gif"
+    }
+  ]
+}

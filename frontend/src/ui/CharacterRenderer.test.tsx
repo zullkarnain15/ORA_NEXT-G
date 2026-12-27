@@ -91,6 +91,31 @@ describe('CharacterRenderer', () => {
     });
   });
 
+  it('renders the new 24-frame circle shield atlas behind the character', () => {
+    render(
+      <CharacterRenderer
+        character={{
+          id: 'novice-adventurer',
+          name: 'Novice Adventurer',
+          min_level: 1,
+          max_level: 9,
+          theme_color: '#4D9DE0',
+          visual_effect: null,
+          sprite_asset: 'characters/v1/novice-adventurer.png',
+          enabled: true,
+          sort_order: 0,
+        }}
+        aura={{ type: 'shield', color: 'blue' }}
+        animate={false}
+      />,
+    );
+    expect(document.querySelector('[data-aura-id="shield-blue"]')).toHaveStyle({
+      backgroundSize: '600% 400%',
+      backgroundPosition: '0% 0%',
+    });
+    expect(document.querySelector('.ora-character__aura--shield')).toBeInTheDocument();
+  });
+
   it('supports explicit no-aura custom previews without falling back to defaults', () => {
     render(
       <CharacterRenderer

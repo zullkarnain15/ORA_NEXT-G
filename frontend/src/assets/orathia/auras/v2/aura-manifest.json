@@ -32,12 +32,33 @@
       "layerSuggestion": "behind-character"
     },
     "shield": {
-      "file": "aura-shield-atlas.png",
-      "footAnchor": {
-        "x": 64,
-        "y": 114
-      },
-      "layerSuggestion": "behind-character"
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "atlasWidth": 1536,
+      "atlasHeight": 1024,
+      "columns": 6,
+      "rows": 4,
+      "frameCount": 24,
+      "fps": 12,
+      "layerSuggestion": "behind-character",
+      "variants": {
+        "blue": {
+          "name": "Tidal Aegis",
+          "file": "circle-shield-blue.png"
+        },
+        "green": {
+          "name": "Verdant Aegis",
+          "file": "circle-shield-green.png"
+        },
+        "red": {
+          "name": "Inferno Aegis",
+          "file": "circle-shield-red.png"
+        },
+        "gold": {
+          "name": "Divine Aegis",
+          "file": "circle-shield-gold.png"
+        }
+      }
     },
     "orbit": {
       "file": "aura-orbit-atlas.png",

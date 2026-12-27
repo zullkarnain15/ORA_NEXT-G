@@ -5,6 +5,7 @@ import pytest
 from app.character_services import (
     AURA_COLORS,
     AURA_TYPES,
+    _aura_label,
     _local_uat_unlocks_all_auras,
     _unlocked_aura_ids,
     select_character_for_level,
@@ -69,6 +70,11 @@ def test_aura_configuration_requires_a_paired_type_and_color():
     rows[0] = {**rows[0], "default_aura_type": "sparkle"}
     with pytest.raises(DomainError, match="type and color"):
         validate_evolution_rows(rows)
+
+
+def test_circle_shield_labels_use_elemental_names():
+    assert _aura_label("shield", "blue") == "Tidal Aegis"
+    assert _aura_label("shield", "gold") == "Divine Aegis"
 
 
 def test_local_uat_can_unlock_all_auras_only_in_development(monkeypatch):
