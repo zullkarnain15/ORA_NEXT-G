@@ -17,6 +17,12 @@ Prerequisites: Git, Node.js/npm, and Python 3.12. The setup script explicitly cr
 .\scripts\start-all.ps1
 ```
 
+For a phone on the same Wi-Fi network, bind the local services to the LAN interface:
+
+```powershell
+.\scripts\start-all.ps1 -BindHost 0.0.0.0
+```
+
 Open `http://127.0.0.1:5173`. The backend is available at `http://127.0.0.1:8000`; API endpoints are `/api/v1/health`, `/api/v1/ready`, and `/api/v1/version`. Stop only project-managed services with `.\scripts\stop-dev.ps1`.
 
 Run regression checks with `.\scripts\test.ps1` and build the frontend with `.\scripts\build-frontend.ps1`. The Sprint 1 screen is a temporary developer connectivity check, not the final participant UI.

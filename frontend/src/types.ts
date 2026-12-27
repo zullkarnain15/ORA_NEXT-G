@@ -49,6 +49,28 @@ export interface CharacterEvolutionData {
   equipped?: boolean;
   locked_reason?: string | null;
   fallback?: boolean;
+  default_aura?: AuraSelection | null;
+  secondary_aura?: AuraSelection | null;
+  aura?: AuraSelection | null;
+}
+
+export const AURA_TYPES = ['flame', 'power', 'shield', 'orbit', 'sparkle'] as const;
+export const AURA_COLORS = ['blue', 'green', 'red', 'gold'] as const;
+
+export type AuraType = (typeof AURA_TYPES)[number];
+export type AuraColor = (typeof AURA_COLORS)[number];
+
+export interface AuraSelection {
+  type: AuraType;
+  color: AuraColor;
+}
+
+export interface AuraOption extends AuraSelection {
+  id: string;
+  label: string;
+  unlocked: boolean;
+  equipped: boolean;
+  locked_reason?: string | null;
 }
 
 export interface CharacterState {
@@ -58,6 +80,9 @@ export interface CharacterState {
   current: CharacterEvolutionData & { fallback: boolean };
   collection: CharacterEvolutionData[];
   unlocked_count: number;
+  equipped_aura: AuraSelection | null;
+  secondary_aura: AuraSelection | null;
+  aura_catalog: AuraOption[];
 }
 
 export interface ParticipantStats {
@@ -193,6 +218,10 @@ export interface AdminCharacterConfig {
   sprite_asset: string;
   enabled: boolean;
   sort_order: number;
+  default_aura_type?: AuraType | null;
+  default_aura_color?: AuraColor | null;
+  secondary_aura_type?: AuraType | null;
+  secondary_aura_color?: AuraColor | null;
 }
 
 export interface AdminParticipant {

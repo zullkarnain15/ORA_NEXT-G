@@ -14,6 +14,7 @@ import {
   ConfirmControls,
 } from '../ui/Pixel';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { AuraValidation } from './AuraValidation';
 import './prototype.css';
 
 function Login() {
@@ -285,6 +286,13 @@ export default function Prototype() {
         <Login />
       </div>
     );
+  if (slug === 'aura-v2') {
+    return (
+      <div className="prototype aura-validation-shell">
+        <AuraValidation />
+      </div>
+    );
+  }
   const screens: Record<string, ReactNode> = {
     home: <Home />,
     quest: <Quest />,

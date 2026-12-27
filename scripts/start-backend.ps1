@@ -1,3 +1,5 @@
+param([string]$BindHost = '127.0.0.1')
+
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $backend = Join-Path $root 'backend'
@@ -20,7 +22,7 @@ if (Test-Path $pidFile) {
   if (Get-Process -Id $existing -ErrorAction SilentlyContinue) { Write-Host "Backend already running with PID $existing"; exit 0 }
   Remove-Item $pidFile -Force
 }
-$process = Start-Process -FilePath $python -ArgumentList '-m','uvicorn','app.main:app','--host','127.0.0.1','--port','8000' -WorkingDirectory $backend -PassThru
+$process = Start-Process -FilePath $python -ArgumentList '-m','uvicorn','app.main:app','--host',$BindHost,'--port','8000' -WorkingDirectory $backend -PassThru
 $process.Id | Set-Content $pidFile
 for($attempt = 1; $attempt -le 20; $attempt++) {
   try {

@@ -61,68 +61,23 @@
   height: 100%;
 }
 
-.ora-character__effect--red-foot-aura {
-  left: 16%;
-  top: 66%;
+.ora-character__aura {
+  position: absolute;
+  inset: 0;
   z-index: 1;
-  width: 68%;
-  height: 34%;
-  animation: ora-character-foot-aura 1.8s ease-in-out infinite;
-  filter: drop-shadow(0 0 5px #ff662b);
+  width: 100%;
+  height: 100%;
+  background-repeat: no-repeat;
+  background-size: 800% 400%;
+  image-rendering: pixelated;
+  pointer-events: none;
+  user-select: none;
 }
 
-.ora-character__effect--gold-body-aura {
-  left: 1%;
-  top: 0;
-  z-index: 1;
-  width: 98%;
-  height: 97%;
-  animation: ora-character-body-aura 2.5s ease-in-out infinite;
-  filter: drop-shadow(0 0 6px #fbd63e);
-}
-
-.ora-character__effect--star-glow {
-  left: 68%;
-  top: 8%;
+.ora-character__aura--shield,
+.ora-character__aura--orbit,
+.ora-character__aura--sparkle {
   z-index: 3;
-  width: 20%;
-  height: 20%;
-  animation: ora-character-star-glow 1.6s ease-in-out infinite;
-  filter: drop-shadow(0 0 4px #ffe866);
-}
-
-@keyframes ora-character-foot-aura {
-  0%,
-  100% {
-    opacity: 0.55;
-    transform: scale(0.96);
-  }
-  50% {
-    opacity: 0.95;
-    transform: scale(1.04);
-  }
-}
-
-@keyframes ora-character-body-aura {
-  0%,
-  100% {
-    opacity: 0.48;
-  }
-  50% {
-    opacity: 0.82;
-  }
-}
-
-@keyframes ora-character-star-glow {
-  0%,
-  100% {
-    opacity: 0.45;
-    transform: scale(0.9) rotate(-4deg);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.08) rotate(4deg);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

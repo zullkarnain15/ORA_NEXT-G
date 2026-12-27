@@ -1,5 +1,6 @@
 :root {
   --orathia-background: #142e2a;
+  --orathia-background-rgb: 20 46 42;
   --orathia-surface: #1e4038;
   --orathia-surface-rgb: 30 64 56;
   --orathia-card-border: #78c796;
@@ -7,6 +8,7 @@
   --orathia-accent: #43c6b4;
   --orathia-progress: #8dda78;
   --orathia-achievement: #f6c65b;
+  --orathia-achievement-rgb: 246 198 91;
   --orathia-text: #fff3db;
   --orathia-danger: #ff8379;
   --orathia-action-ink: #142e2a;

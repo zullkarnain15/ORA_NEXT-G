@@ -1016,6 +1016,53 @@
   gap: 12px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+.wardrobe-auras {
+  display: grid;
+  gap: 14px;
+}
+.wardrobe-aura-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.wardrobe-aura-card {
+  background: rgb(var(--orathia-background-rgb) / 0.42);
+  border: 1px solid var(--orathia-card-border);
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+}
+.wardrobe-aura-card.is-selected {
+  border-color: var(--orathia-achievement);
+  box-shadow: inset 0 0 0 2px rgb(var(--orathia-achievement-rgb) / 0.24);
+}
+.wardrobe-aura-card.is-locked {
+  opacity: 0.62;
+}
+.wardrobe-aura-card-art {
+  min-width: 0;
+  padding: 4px 12px 0;
+}
+.wardrobe-aura-card-copy h3 {
+  color: var(--orathia-text);
+  font-size: clamp(12px, 3.1vw, 15px);
+  line-height: 1.25;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.wardrobe-aura-card-copy p {
+  color: var(--orathia-cream-muted);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.25;
+  margin: 5px 0 0;
+}
+.wardrobe-aura-card .pixel-button {
+  min-height: 44px;
+  padding-inline: 6px;
+  width: 100%;
+}
 .wardrobe-card {
   display: grid;
   gap: 8px;
@@ -1048,6 +1095,93 @@
   padding-inline: 8px;
   width: 100%;
 }
+.aura-validation {
+  display: grid;
+  gap: 18px;
+  padding-bottom: calc(88px + env(safe-area-inset-bottom));
+}
+.aura-validation-shell {
+  padding: 16px;
+}
+.aura-validation-shell .aura-validation {
+  padding-bottom: 16px;
+}
+.aura-validation-heading,
+.aura-validation-section-heading {
+  align-items: end;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+}
+.aura-validation-heading h1,
+.aura-validation-section-heading h2 {
+  color: var(--orathia-achievement);
+  font-family: OraPixel, monospace;
+  line-height: 1.2;
+  margin: 0;
+}
+.aura-validation-heading h1 {
+  font-size: clamp(20px, 6vw, 30px);
+}
+.aura-validation-section-heading h2 {
+  font-size: clamp(16px, 4vw, 22px);
+}
+.aura-validation-heading p:not(.orathia-eyebrow) {
+  margin: 8px 0 0;
+}
+.aura-validation-defaults,
+.aura-validation-variants {
+  display: grid;
+  gap: 12px;
+}
+.aura-validation-default-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.aura-validation-card,
+.aura-validation-variant {
+  background: rgb(var(--orathia-background-rgb) / 0.36);
+  border: 1px solid var(--orathia-card-border);
+  min-width: 0;
+  padding: 10px;
+}
+.aura-validation-card {
+  display: grid;
+  gap: 6px;
+}
+.aura-validation-character {
+  min-width: 0;
+}
+.aura-validation-card h3 {
+  font-size: 14px;
+  margin: 0;
+}
+.aura-validation-card p,
+.aura-validation-card small {
+  color: var(--orathia-cream-muted);
+  font-size: 11px;
+  font-weight: 800;
+  margin: 0;
+}
+.aura-validation-variant-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.aura-validation-variant {
+  display: grid;
+  gap: 4px;
+}
+.aura-validation-variant-art {
+  min-width: 0;
+}
+.aura-validation-variant strong {
+  color: var(--orathia-text);
+  font-size: 9px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
 .you-customize-button {
   margin-top: 10px;
   text-align: center;
@@ -1070,6 +1204,13 @@
   }
   .wardrobe-card {
     padding: 8px;
+  }
+  .wardrobe-aura-card {
+    padding: 8px;
+  }
+  .aura-validation-heading {
+    align-items: start;
+    flex-direction: column;
   }
 }
 
@@ -1294,6 +1435,20 @@
   gap: 10px;
   padding: 14px;
 }
+.admin-character-row-content {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(110px, 0.26fr) minmax(0, 1fr);
+}
+.admin-character-preview {
+  align-self: start;
+  min-width: 0;
+}
+.admin-character-fields {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
 .admin-character-row-heading {
   align-items: center;
   display: flex;
@@ -1323,6 +1478,15 @@
   min-width: 0;
   width: 100%;
 }
+.admin-character-row select {
+  background: var(--admin-input, var(--orathia-surface));
+  border: 1px solid var(--orathia-card-border);
+  color: var(--orathia-text);
+  min-height: 44px;
+  min-width: 0;
+  padding: 8px;
+  width: 100%;
+}
 .admin-character-range {
   display: grid;
   gap: 10px;
@@ -1337,6 +1501,12 @@
   }
   .admin-character-actions > * {
     flex: 1 1 calc(50% - 8px);
+  }
+  .admin-character-row-content {
+    grid-template-columns: 1fr;
+  }
+  .admin-character-preview {
+    max-width: 150px;
   }
 }
 .admin-center .admin-toolbar .admin-field-hint {

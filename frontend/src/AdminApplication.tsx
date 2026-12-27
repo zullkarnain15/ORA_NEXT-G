@@ -13,6 +13,8 @@ import {
   type StravaAccountResponse,
 } from './api';
 import { Panel, PixelButton, PixelDialog, Status } from './ui/Pixel';
+import { CharacterRenderer } from './ui/CharacterRenderer';
+import { AURA_COLORS, AURA_TYPES } from './types';
 import {
   STRAVA_ACTIVE_JOB_STORAGE_KEY,
   STRAVA_STAGES,
@@ -30,6 +32,7 @@ import type {
   AdminParticipant,
   AdminSessionData,
   ActivityData,
+  CharacterEvolutionData,
 } from './types';
 import './prototype/prototype.css';
 
@@ -643,6 +646,10 @@ function CharacterManagement({ canWrite }: { canWrite: boolean }) {
         max_level: null,
         theme_color: '#43C6B4',
         visual_effect: null,
+        default_aura_type: 'sparkle',
+        default_aura_color: 'blue',
+        secondary_aura_type: null,
+        secondary_aura_color: null,
         sprite_asset: 'characters/v1/novice-adventurer.png',
         enabled: false,
         sort_order: index,
@@ -680,8 +687,30 @@ function CharacterManagement({ canWrite }: { canWrite: boolean }) {
         </PixelButton>
       </div>
       <div className="admin-character-list">
-        {draft.map((row, index) => (
+        {draft.map((row, index) => {
+          const previewCharacter: CharacterEvolutionData = {
+            ...row,
+            default_aura:
+              row.default_aura_type && row.default_aura_color
+                ? { type: row.default_aura_type, color: row.default_aura_color }
+                : null,
+            secondary_aura:
+              row.secondary_aura_type && row.secondary_aura_color
+                ? { type: row.secondary_aura_type, color: row.secondary_aura_color }
+                : null,
+          };
+          return (
           <article className="admin-character-row" key={`${row.id}-${index}`}>
+            <div className="admin-character-row-content">
+              <div className="admin-character-preview">
+                <CharacterRenderer
+                  character={previewCharacter}
+                  aura={previewCharacter.default_aura}
+                  secondaryAura={previewCharacter.secondary_aura}
+                  label={`${row.name} aura preview`}
+                />
+              </div>
+              <div className="admin-character-fields">
             <div className="admin-character-row-heading">
               <strong>{row.id}</strong>
               <label>
@@ -697,9 +726,40 @@ function CharacterManagement({ canWrite }: { canWrite: boolean }) {
             </div>
             <label>THEME COLOR<input value={row.theme_color} disabled={!canWrite} onChange={(event) => update(index, 'theme_color', event.target.value)} /></label>
             <label>VISUAL EFFECT<input value={row.visual_effect ?? ''} placeholder="red-foot-aura" disabled={!canWrite} onChange={(event) => update(index, 'visual_effect', event.target.value || null)} /></label>
+            <div className="admin-character-range">
+              <label>DEFAULT AURA TYPE
+                <select value={row.default_aura_type ?? ''} disabled={!canWrite} onChange={(event) => update(index, 'default_aura_type', event.target.value || null)}>
+                  <option value="">Legacy fallback</option>
+                  {AURA_TYPES.map((type) => <option key={type} value={type}>{type.toUpperCase()}</option>)}
+                </select>
+              </label>
+              <label>DEFAULT AURA COLOR
+                <select value={row.default_aura_color ?? ''} disabled={!canWrite} onChange={(event) => update(index, 'default_aura_color', event.target.value || null)}>
+                  <option value="">Legacy fallback</option>
+                  {AURA_COLORS.map((color) => <option key={color} value={color}>{color.toUpperCase()}</option>)}
+                </select>
+              </label>
+            </div>
+            <div className="admin-character-range">
+              <label>SECONDARY AURA TYPE
+                <select value={row.secondary_aura_type ?? ''} disabled={!canWrite} onChange={(event) => update(index, 'secondary_aura_type', event.target.value || null)}>
+                  <option value="">NONE</option>
+                  {AURA_TYPES.map((type) => <option key={type} value={type}>{type.toUpperCase()}</option>)}
+                </select>
+              </label>
+              <label>SECONDARY AURA COLOR
+                <select value={row.secondary_aura_color ?? ''} disabled={!canWrite} onChange={(event) => update(index, 'secondary_aura_color', event.target.value || null)}>
+                  <option value="">NONE</option>
+                  {AURA_COLORS.map((color) => <option key={color} value={color}>{color.toUpperCase()}</option>)}
+                </select>
+              </label>
+            </div>
             <label>SPRITE ASSET<input value={row.sprite_asset} disabled={!canWrite} onChange={(event) => update(index, 'sprite_asset', event.target.value)} /></label>
+              </div>
+            </div>
           </article>
-        ))}
+          );
+        })}
       </div>
       {active.length > 0 && <p className="admin-field-hint">Participants keep owned characters across configuration versions. Apply only after Preview reports valid ranges.</p>}
     </section>

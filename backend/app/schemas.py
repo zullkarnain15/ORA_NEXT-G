@@ -34,9 +34,16 @@ class NicknameRequest(BaseModel):
     nickname: str
 
 
+class AuraSelectionRequest(BaseModel):
+    type: str
+    color: str
+
+
 class CharacterEquipmentRequest(BaseModel):
     mode: str
     character_id: str | None = None
+    aura: AuraSelectionRequest | None = None
+    secondary_aura: AuraSelectionRequest | None = None
 
 
 class GPSPointRequest(BaseModel):
@@ -201,6 +208,10 @@ class AdminCharacterEvolution(BaseModel):
     max_level: int | None = Field(default=None, ge=1)
     theme_color: str
     visual_effect: str | None = None
+    default_aura_type: str | None = None
+    default_aura_color: str | None = None
+    secondary_aura_type: str | None = None
+    secondary_aura_color: str | None = None
     sprite_asset: str
     enabled: bool = True
     sort_order: int = 0

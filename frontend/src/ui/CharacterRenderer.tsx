@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { CSSProperties } from 'react';
-import type { CharacterEvolutionData } from '../types';
+import type { AuraSelection, AuraType, CharacterEvolutionData } from '../types';
 import adventureRunner from '../assets/orathia/characters/v1/adventure-runner.png';
 import crimsonGuardian from '../assets/orathia/characters/v1/crimson-guardian.png';
 import noviceAdventurer from '../assets/orathia/characters/v1/novice-adventurer.png';
@@ -9,9 +9,11 @@ import adventureRunnerAtlas from '../assets/orathia/characters/v2/atlases/advent
 import crimsonGuardianAtlas from '../assets/orathia/characters/v2/atlases/crimson-guardian.webp';
 import noviceAdventurerAtlas from '../assets/orathia/characters/v2/atlases/novice-adventurer.webp';
 import orathianChampionAtlas from '../assets/orathia/characters/v2/atlases/orathian-champion.webp';
-import goldBodyAura from '../assets/orathia/characters/v1/effects/gold-body-aura.png';
-import redFootAura from '../assets/orathia/characters/v1/effects/red-foot-aura.png';
-import starGlow from '../assets/orathia/characters/v1/effects/star-glow.png';
+import auraFlameAtlas from '../assets/orathia/auras/v2/aura-flame-atlas.png';
+import auraOrbitAtlas from '../assets/orathia/auras/v2/aura-orbit-atlas.png';
+import auraPowerAtlas from '../assets/orathia/auras/v2/aura-power-atlas.png';
+import auraShieldAtlas from '../assets/orathia/auras/v2/aura-shield-atlas.png';
+import auraSparkleAtlas from '../assets/orathia/auras/v2/aura-sparkle-atlas.png';
 
 export type CharacterAnimationState = 'IDLE' | 'WALK' | 'RUN';
 export type CharacterFacing = 'LEFT' | 'RIGHT';
@@ -30,11 +32,88 @@ const atlases: Record<string, string> = {
   'orathian-champion': orathianChampionAtlas,
 };
 
-const effects: Record<string, string> = {
-  'red-foot-aura': redFootAura,
-  'gold-body-aura': goldBodyAura,
-  'star-glow': starGlow,
+const auraAtlases: Record<AuraType, string> = {
+  flame: auraFlameAtlas,
+  orbit: auraOrbitAtlas,
+  power: auraPowerAtlas,
+  shield: auraShieldAtlas,
+  sparkle: auraSparkleAtlas,
 };
+
+const defaultAuras: Record<string, [AuraSelection, AuraSelection | null]> = {
+  'novice-adventurer': [{ type: 'sparkle', color: 'blue' }, null],
+  'adventure-runner': [{ type: 'power', color: 'green' }, null],
+  'crimson-guardian': [{ type: 'flame', color: 'red' }, null],
+  'orathian-champion': [
+    { type: 'flame', color: 'gold' },
+    { type: 'sparkle', color: 'gold' },
+  ],
+};
+
+const legacyAuras: Record<string, AuraSelection> = {
+  'red-foot-aura': { type: 'flame', color: 'red' },
+  'gold-body-aura': { type: 'flame', color: 'gold' },
+  'star-glow': { type: 'sparkle', color: 'gold' },
+};
+
+const auraPreloadCache = new Set<string>();
+
+function preloadAura(url: string) {
+  if (auraPreloadCache.has(url)) return;
+  auraPreloadCache.add(url);
+  const image = new window.Image();
+  image.src = url;
+}
+
+function validAura(value: AuraSelection | null | undefined): AuraSelection | null {
+  if (
+    !value ||
+    !(value.type in auraAtlases) ||
+    !['blue', 'green', 'red', 'gold'].includes(value.color)
+  ) {
+    return null;
+  }
+  return value;
+}
+
+function resolveAuras(
+  character: CharacterEvolutionData | null | undefined,
+  explicitAura: AuraSelection | null | undefined,
+  explicitSecondaryAura: AuraSelection | null | undefined,
+): Array<AuraSelection & { legacyClass?: string }> {
+  const oldEffects = (character?.visual_effect ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => item in legacyAuras);
+  const oldAuraSelections = oldEffects.map((item) => ({
+    ...legacyAuras[item],
+    legacyClass: `ora-character__effect--${item}`,
+  }));
+  const fallback = defaultAuras[character?.id ?? ''];
+  const primary =
+    explicitAura !== undefined
+      ? validAura(explicitAura)
+      : validAura(character?.aura) ?? validAura(character?.default_aura);
+  const secondary =
+    explicitSecondaryAura !== undefined
+      ? validAura(explicitSecondaryAura)
+      : validAura(character?.secondary_aura);
+  const selections = explicitAura !== undefined
+    ? primary
+      ? [{ ...primary }, ...(secondary ? [{ ...secondary }] : [])]
+      : []
+    : primary
+      ? [{ ...primary }, ...(secondary ? [{ ...secondary }] : [])]
+      : oldAuraSelections.length
+        ? oldAuraSelections
+        : fallback
+          ? [fallback[0], ...(fallback[1] ? [fallback[1]] : [])]
+          : [];
+  return selections.filter(
+    (selection, index, all) =>
+      all.findIndex((item) => item.type === selection.type && item.color === selection.color) === index,
+  );
+}
 
 const frameCounts: Record<CharacterAnimationState, number> = {
   IDLE: 4,
@@ -65,13 +144,6 @@ function CompatibilityCanvas({ className }: { className: string }) {
       height="1"
     />
   );
-}
-
-function effectNames(effect: string | null | undefined) {
-  return (effect ?? '')
-    .split(',')
-    .map((item) => item.trim())
-    .filter((item) => item in effects);
 }
 
 function getSequencePosition(elapsed: number) {
@@ -105,6 +177,9 @@ export function CharacterRenderer({
   facing = 'RIGHT',
   animationSpeed = 1,
   autoSequence = false,
+  aura,
+  secondaryAura,
+  animate = true,
 }: {
   character: CharacterEvolutionData | null | undefined;
   className?: string;
@@ -113,13 +188,23 @@ export function CharacterRenderer({
   facing?: CharacterFacing;
   animationSpeed?: number;
   autoSequence?: boolean;
+  aura?: AuraSelection | null;
+  secondaryAura?: AuraSelection | null;
+  animate?: boolean;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const actorRef = useRef<HTMLDivElement>(null);
   const visualRef = useRef<HTMLDivElement>(null);
   const spriteRef = useRef<HTMLDivElement>(null);
+  const auraRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const auraClockRef = useRef<{ key: string; startedAt: number } | null>(null);
   const atlas = character ? atlases[character.id] : undefined;
   const sprite = character ? sprites[character.id] ?? noviceAdventurer : undefined;
+  const auraLayers = useMemo(
+    () => resolveAuras(character, aura, secondaryAura),
+    [aura, character, secondaryAura],
+  );
+  const auraKey = auraLayers.map(({ type, color }) => `${type}-${color}`).join('|');
 
   useEffect(() => {
     if (!atlas || !rootRef.current || !actorRef.current || !visualRef.current || !spriteRef.current) {
@@ -130,11 +215,16 @@ export function CharacterRenderer({
     const actor = actorRef.current;
     const visual = visualRef.current;
     const frame = spriteRef.current;
+    const auraFrames = auraRefs.current.filter((item): item is HTMLDivElement => item !== null);
     let active = true;
     let visible = true;
     const motionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     let reducedMotion = motionQuery?.matches ?? false;
     const startedAt = window.performance.now();
+    if (auraClockRef.current?.key !== auraKey) {
+      auraClockRef.current = { key: auraKey, startedAt };
+    }
+    const auraStartedAt = auraClockRef.current.startedAt;
     let requestId: number | null = null;
 
     const render = (state: CharacterAnimationState, frameIndex: number, offset: number, direction: CharacterFacing) => {
@@ -147,7 +237,20 @@ export function CharacterRenderer({
       root.dataset.facing = direction;
     };
 
-    const renderStatic = () => render(autoSequence ? 'IDLE' : animation, 0, autoSequence ? -travelPercent : 0, autoSequence ? 'RIGHT' : facing);
+    const renderAura = (frameIndex: number) => {
+      const col = Math.min(7, Math.max(0, frameIndex));
+      auraFrames.forEach((auraFrame, index) => {
+        const layer = auraLayers[index];
+        if (!layer) return;
+        auraFrame.style.backgroundImage = `url(${auraAtlases[layer.type]})`;
+        auraFrame.style.backgroundPosition = `${(col / 7) * 100}% ${(['blue', 'green', 'red', 'gold'].indexOf(layer.color) / 3) * 100}%`;
+      });
+    };
+
+    const renderStatic = () => {
+      render(autoSequence ? 'IDLE' : animation, 0, autoSequence ? -travelPercent : 0, autoSequence ? 'RIGHT' : facing);
+      renderAura(0);
+    };
     const stop = () => {
       if (requestId !== null) {
         window.cancelAnimationFrame(requestId);
@@ -155,7 +258,7 @@ export function CharacterRenderer({
       }
     };
     const start = () => {
-      if (active && requestId === null && document.visibilityState !== 'hidden' && visible && !reducedMotion) {
+      if (active && animate && requestId === null && document.visibilityState !== 'hidden' && visible && !reducedMotion) {
         requestId = window.requestAnimationFrame(tick);
       }
     };
@@ -176,6 +279,7 @@ export function CharacterRenderer({
         const frameIndex = animation === 'IDLE' ? idleFrame(elapsed) : Math.floor((elapsed / 1000) * frameRates[animation]) % frameCounts[animation];
         render(animation, frameIndex, 0, facing);
       }
+      renderAura(Math.floor(((time - auraStartedAt) / 1000) * 12) % 8);
       requestId = window.requestAnimationFrame(tick);
     };
 
@@ -209,6 +313,7 @@ export function CharacterRenderer({
     document.addEventListener('visibilitychange', onVisibilityChange);
     motionQuery?.addEventListener?.('change', onMotionChange);
     frame.style.backgroundImage = `url(${atlas})`;
+    auraLayers.forEach((layer) => preloadAura(auraAtlases[layer.type]));
     renderStatic();
     start();
     return () => {
@@ -218,7 +323,7 @@ export function CharacterRenderer({
       document.removeEventListener('visibilitychange', onVisibilityChange);
       motionQuery?.removeEventListener?.('change', onMotionChange);
     };
-  }, [animation, animationSpeed, atlas, autoSequence, facing]);
+  }, [animation, animationSpeed, animate, atlas, autoSequence, auraKey, auraLayers, facing]);
 
   if (!character) {
     return (
@@ -233,7 +338,6 @@ export function CharacterRenderer({
     );
   }
 
-  const activeEffects = effectNames(character.visual_effect);
   const style = { '--character-accent': character.theme_color } as CSSProperties;
   return (
     <div
@@ -248,14 +352,15 @@ export function CharacterRenderer({
     >
       <div ref={actorRef} className="ora-character__actor">
         <div ref={visualRef} className="ora-character__visual">
-          {activeEffects.map((effect) => (
-            <img
-              key={effect}
-              className={`ora-character__effect ora-character__effect--${effect}`}
-              src={effects[effect]}
-              alt=""
+          {auraLayers.map((layer, index) => (
+            <div
+              key={`${layer.type}-${layer.color}`}
+              ref={(element) => {
+                auraRefs.current[index] = element;
+              }}
+              className={`ora-character__aura ora-character__aura--${layer.type} ora-character__aura--${layer.color} ora-character__effect${layer.legacyClass ? ` ${layer.legacyClass}` : ''}`}
+              data-aura-id={`${layer.type}-${layer.color}`}
               aria-hidden="true"
-              draggable={false}
             />
           ))}
           {atlas ? (

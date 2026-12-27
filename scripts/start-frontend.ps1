@@ -1,3 +1,5 @@
+param([string]$BindHost = '127.0.0.1')
+
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $frontend = Join-Path $root 'frontend'
@@ -21,7 +23,7 @@ if (Test-Path $pidFile) {
 $node = (Get-Command node.exe -ErrorAction Stop).Source
 $vite = Join-Path $frontend 'node_modules\vite\bin\vite.js'
 if (!(Test-Path $vite)) { throw 'Frontend dependencies are missing. Run .\scripts\setup-dev.ps1 first.' }
-$process = Start-Process -FilePath $node -ArgumentList $vite,$frontend,'--host','127.0.0.1','--port','5173' -WorkingDirectory $frontend -PassThru
+$process = Start-Process -FilePath $node -ArgumentList $vite,$frontend,'--host',$BindHost,'--port','5173' -WorkingDirectory $frontend -PassThru
 $process.Id | Set-Content $pidFile
 for($attempt = 1; $attempt -le 20; $attempt++) {
   try {

@@ -1,5 +1,6 @@
 import type {
   ActivityData,
+  AuraSelection,
   AdminCharacterConfig,
   AdminDashboardData,
   AdminMappingData,
@@ -123,7 +124,12 @@ export const api = {
     ),
   characterCurrent: () => request<CharacterState>('/character/current'),
   wardrobe: () => request<CharacterState>('/character/wardrobe'),
-  equipCharacter: (payload: { mode: 'AUTO' | 'CUSTOM'; character_id?: string | null }) =>
+  equipCharacter: (payload: {
+    mode: 'AUTO' | 'CUSTOM';
+    character_id?: string | null;
+    aura?: AuraSelection | null;
+    secondary_aura?: AuraSelection | null;
+  }) =>
     request<CharacterState>('/character/equipment', {
       method: 'PUT',
       body: JSON.stringify(payload),

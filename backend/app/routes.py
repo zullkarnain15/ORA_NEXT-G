@@ -334,8 +334,19 @@ def character_equipment(
     participant: Participant = Depends(participant_dependency),
     session: Session = Depends(get_db_session),
 ):
+    fields = payload.model_fields_set
     return success(
-        request, equip_character(session, participant, payload.mode, payload.character_id)
+        request,
+        equip_character(
+            session,
+            participant,
+            payload.mode,
+            payload.character_id,
+            aura=payload.aura.model_dump() if payload.aura else None,
+            secondary_aura=payload.secondary_aura.model_dump() if payload.secondary_aura else None,
+            aura_requested="aura" in fields,
+            secondary_aura_requested="secondary_aura" in fields,
+        ),
     )
 
 

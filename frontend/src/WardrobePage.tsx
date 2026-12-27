@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from './api';
-import type { CharacterState } from './types';
+import type { AuraSelection, CharacterState } from './types';
 import { CharacterRenderer, type CharacterAnimationState } from './ui/CharacterRenderer';
 import { PixelButton, Status } from './ui/Pixel';
 
@@ -18,6 +18,7 @@ export function WardrobePage({
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [previewAnimation, setPreviewAnimation] = useState<CharacterAnimationState>('IDLE');
+  const [previewAura, setPreviewAura] = useState<AuraSelection | null | undefined>(undefined);
 
   useEffect(() => {
     let active = true;
@@ -26,6 +27,7 @@ export function WardrobePage({
       .then((result) => {
         if (!active) return;
         setCharacter(result.data);
+        setPreviewAura(result.data.equipped_aura);
         onCharacterChange(result.data);
       })
       .catch(() => {
@@ -39,13 +41,22 @@ export function WardrobePage({
     };
   }, [onCharacterChange]);
 
-  async function choose(mode: 'AUTO' | 'CUSTOM', characterId?: string) {
+  async function choose(
+    mode: 'AUTO' | 'CUSTOM',
+    characterId?: string,
+    selectedAura: AuraSelection | null | undefined = undefined,
+  ) {
     setBusy(true);
     setError('');
     setMessage('');
     try {
-      const result = await api.equipCharacter({ mode, character_id: characterId });
+      const result = await api.equipCharacter({
+        mode,
+        character_id: characterId,
+        ...(mode === 'CUSTOM' ? { aura: selectedAura } : {}),
+      });
       setCharacter(result.data);
+      setPreviewAura(result.data.equipped_aura);
       onCharacterChange(result.data);
       setMessage(mode === 'AUTO' ? 'Auto Evolution equipped.' : 'Character equipped.');
     } catch (reason) {
@@ -57,6 +68,9 @@ export function WardrobePage({
 
   if (loading) return <Status kind="loading">Loading wardrobe...</Status>;
   if (!character) return <Status kind="error">Unable to load your wardrobe.</Status>;
+
+  const previewSecondaryAura = character.mode === 'AUTO' ? character.secondary_aura : null;
+  const previewAuraId = previewAura ? `${previewAura.type}-${previewAura.color}` : 'none';
 
   return (
     <div className="wardrobe-page">
@@ -80,6 +94,8 @@ export function WardrobePage({
             character={character.current}
             label={`${character.current.name} character preview`}
             animation={previewAnimation}
+            aura={previewAura}
+            secondaryAura={previewSecondaryAura}
           />
         </div>
         <div className="wardrobe-preview-copy">
@@ -98,6 +114,74 @@ export function WardrobePage({
               {state}
             </PixelButton>
           ))}
+        </div>
+      </section>
+
+      <section className="wardrobe-auras ora-pixel-frame" aria-labelledby="wardrobe-aura-title">
+        <div className="wardrobe-section-heading">
+          <div>
+            <p className="orathia-eyebrow">AURA COLLECTION</p>
+            <h2 id="wardrobe-aura-title">ANIMATED AURAS</h2>
+            <p>Choose an unlocked effect for CUSTOM mode. AUTO follows your evolution tier.</p>
+          </div>
+          <span className="wardrobe-counter">{character.aura_catalog.filter((item) => item.unlocked).length} / {character.aura_catalog.length}</span>
+        </div>
+        <div className="wardrobe-aura-grid">
+          <article className={`wardrobe-aura-card ${previewAuraId === 'none' ? 'is-selected' : ''}`}>
+            <div className="wardrobe-aura-card-art">
+              <CharacterRenderer
+                character={character.current}
+                aura={null}
+                secondaryAura={null}
+                animate={false}
+                label="No Aura preview"
+              />
+            </div>
+            <div className="wardrobe-aura-card-copy">
+              <h3>NO AURA</h3>
+              <p>CUSTOM ONLY</p>
+            </div>
+            <PixelButton
+              secondary={previewAuraId !== 'none'}
+              disabled={busy || character.mode !== 'CUSTOM'}
+              onClick={() => void choose('CUSTOM', character.current.id, null)}
+            >
+              {character.mode !== 'CUSTOM' ? 'CUSTOM ONLY' : previewAuraId === 'none' ? 'EQUIPPED' : 'EQUIP'}
+            </PixelButton>
+          </article>
+          {character.aura_catalog.map((item) => {
+            const selected = previewAuraId === item.id;
+            return (
+              <article className={`wardrobe-aura-card ${item.unlocked ? '' : 'is-locked'} ${selected ? 'is-selected' : ''}`} key={item.id}>
+                <div className="wardrobe-aura-card-art">
+                  <CharacterRenderer
+                    character={character.current}
+                    aura={{ type: item.type, color: item.color }}
+                    secondaryAura={null}
+                    animate={false}
+                    label={`${item.label} aura preview`}
+                  />
+                </div>
+                <div className="wardrobe-aura-card-copy">
+                  <h3>{item.label}</h3>
+                  <p>{item.unlocked ? 'UNLOCKED' : item.locked_reason ?? 'LOCKED'}</p>
+                </div>
+                {item.unlocked ? (
+                  <PixelButton
+                    secondary={!selected}
+                    disabled={busy || character.mode !== 'CUSTOM'}
+                    onClick={() => void choose('CUSTOM', character.current.id, { type: item.type, color: item.color })}
+                  >
+                    {character.mode !== 'CUSTOM' ? 'CUSTOM ONLY' : selected ? 'EQUIPPED' : 'EQUIP'}
+                  </PixelButton>
+                ) : (
+                  <PixelButton secondary disabled aria-label={`${item.label} locked`}>
+                    LOCKED
+                  </PixelButton>
+                )}
+              </article>
+            );
+          })}
         </div>
       </section>
 
@@ -130,7 +214,13 @@ export function WardrobePage({
             return (
               <article className={`wardrobe-card ora-pixel-frame ${locked ? 'is-locked' : ''}`} key={item.id}>
                 <div className="wardrobe-card-art">
-                  <CharacterRenderer character={item} label={`${item.name} character`} />
+                  <CharacterRenderer
+                    character={item}
+                    label={`${item.name} character`}
+                    aura={item.default_aura}
+                    secondaryAura={item.secondary_aura}
+                    animate={false}
+                  />
                 </div>
                 <div className="wardrobe-card-copy">
                   <h3>{item.name}</h3>
@@ -145,7 +235,7 @@ export function WardrobePage({
                     EQUIPPED
                   </button>
                 ) : (
-                  <button type="button" className="pixel-button secondary" disabled={busy} onClick={() => void choose('CUSTOM', item.id)}>
+                  <button type="button" className="pixel-button secondary" disabled={busy} onClick={() => void choose('CUSTOM', item.id, character.equipped_aura)}>
                     EQUIP
                   </button>
                 )}

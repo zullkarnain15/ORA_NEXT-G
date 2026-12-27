@@ -24,6 +24,97 @@ from .models import (
 )
 from .services import DomainError, level_payload, utc_now
 
+AURA_TYPES = ("flame", "power", "shield", "orbit", "sparkle")
+AURA_COLORS = ("blue", "green", "red", "gold")
+DEFAULT_AURAS = {
+    "novice-adventurer": (("sparkle", "blue"), None),
+    "adventure-runner": (("power", "green"), None),
+    "crimson-guardian": (("flame", "red"), None),
+    "orathian-champion": (("flame", "gold"), ("sparkle", "gold")),
+}
+LEGACY_AURAS = {
+    "red-foot-aura": ("flame", "red"),
+    "gold-body-aura": ("flame", "gold"),
+    "star-glow": ("sparkle", "gold"),
+}
+
+
+def _aura_selection(aura_type: Any, aura_color: Any) -> dict[str, str] | None:
+    normalized_type = str(aura_type or "").strip().lower()
+    normalized_color = str(aura_color or "").strip().lower()
+    if normalized_type not in AURA_TYPES or normalized_color not in AURA_COLORS:
+        return None
+    return {"type": normalized_type, "color": normalized_color}
+
+
+def _aura_id(selection: dict[str, str] | None) -> str | None:
+    if not selection:
+        return None
+    return f"{selection['type']}-{selection['color']}"
+
+
+def _row_default_auras(
+    row: CharacterEvolution,
+) -> tuple[dict[str, str] | None, dict[str, str] | None]:
+    primary = _aura_selection(row.default_aura_type, row.default_aura_color)
+    secondary = _aura_selection(row.secondary_aura_type, row.secondary_aura_color)
+    if primary:
+        return primary, secondary
+    legacy = [
+        LEGACY_AURAS[item.strip()]
+        for item in (row.visual_effect or "").split(",")
+        if item.strip() in LEGACY_AURAS
+    ]
+    if legacy:
+        primary = {"type": legacy[0][0], "color": legacy[0][1]}
+        if secondary is None and len(legacy) > 1:
+            secondary = {"type": legacy[1][0], "color": legacy[1][1]}
+        return primary, secondary
+    fallback = DEFAULT_AURAS.get(row.stable_id, (None, None))
+    return (
+        {"type": fallback[0][0], "color": fallback[0][1]} if fallback[0] else None,
+        {"type": fallback[1][0], "color": fallback[1][1]} if fallback[1] else None,
+    )
+
+
+def _aura_label(aura_type: str, aura_color: str) -> str:
+    return f"{aura_color.title()} {aura_type.title()}"
+
+
+def _aura_catalog(
+    rows: list[CharacterEvolution], owned_rows: set[str], equipped: dict[str, str] | None
+) -> list[dict[str, Any]]:
+    unlocked_ids = _unlocked_aura_ids(rows, owned_rows)
+    equipped_id = _aura_id(equipped)
+    return [
+        {
+            "id": f"{aura_type}-{aura_color}",
+            "type": aura_type,
+            "color": aura_color,
+            "label": _aura_label(aura_type, aura_color),
+            "unlocked": f"{aura_type}-{aura_color}" in unlocked_ids,
+            "equipped": f"{aura_type}-{aura_color}" == equipped_id,
+            "locked_reason": None
+            if f"{aura_type}-{aura_color}" in unlocked_ids
+            else "Unlocks with its matching character evolution",
+        }
+        for aura_type in AURA_TYPES
+        for aura_color in AURA_COLORS
+    ]
+
+
+def _unlocked_aura_ids(rows: list[CharacterEvolution], owned_rows: set[str]) -> set[str]:
+    unlocked_ids: set[str] = set()
+    for row in rows:
+        if row.stable_id not in owned_rows:
+            continue
+        primary, secondary = _row_default_auras(row)
+        for selection in (primary, secondary):
+            aura_id = _aura_id(selection)
+            if aura_id:
+                unlocked_ids.add(aura_id)
+    return unlocked_ids
+
 
 def _version_rows(
     session: Session, status: str
@@ -57,6 +148,7 @@ def _active_rows(session: Session) -> tuple[CharacterEvolutionVersion, list[Char
 
 
 def evolution_row_payload(row: CharacterEvolution) -> dict[str, Any]:
+    default_aura, secondary_aura = _row_default_auras(row)
     return {
         "id": row.stable_id,
         "name": row.name,
@@ -64,6 +156,10 @@ def evolution_row_payload(row: CharacterEvolution) -> dict[str, Any]:
         "max_level": row.max_level,
         "theme_color": row.theme_color,
         "visual_effect": row.visual_effect,
+        "default_aura_type": default_aura["type"] if default_aura else None,
+        "default_aura_color": default_aura["color"] if default_aura else None,
+        "secondary_aura_type": secondary_aura["type"] if secondary_aura else None,
+        "secondary_aura_color": secondary_aura["color"] if secondary_aura else None,
         "sprite_asset": row.sprite_asset,
         "enabled": row.enabled,
         "sort_order": row.sort_order,
@@ -104,6 +200,21 @@ def validate_evolution_rows(rows: Iterable[dict[str, Any]]) -> list[dict[str, An
         for row in normalized
     ):
         raise DomainError("CHARACTER_CONFIG_INVALID", "Every character needs an ID and name.", 400)
+    for row in normalized:
+        for prefix in ("default_aura", "secondary_aura"):
+            aura_type = row.get(f"{prefix}_type")
+            aura_color = row.get(f"{prefix}_color")
+            if (aura_type is None) != (aura_color is None):
+                raise DomainError(
+                    "CHARACTER_CONFIG_INVALID",
+                    f"{prefix.replace('_', ' ').title()} type and color must be paired.",
+                    400,
+                )
+            if aura_type is not None and (
+                str(aura_type).strip().lower() not in AURA_TYPES
+                or str(aura_color).strip().lower() not in AURA_COLORS
+            ):
+                raise DomainError("CHARACTER_CONFIG_INVALID", "Aura type or color is invalid.", 400)
     normalized.sort(key=lambda row: (int(row["min_level"]), int(row.get("sort_order", 0))))
     if int(normalized[0]["min_level"]) != 1:
         raise DomainError(
@@ -200,12 +311,30 @@ def character_state(
         )
         if custom:
             equipped = custom
+    default_aura, default_secondary_aura = _row_default_auras(equipped)
+    aura_fallback = False
+    equipped_aura = default_aura
+    equipped_secondary_aura = default_secondary_aura
+    if setting.mode == "CUSTOM" and setting.aura_customized:
+        selected_aura = _aura_selection(setting.equipped_aura_type, setting.equipped_aura_color)
+        selected_secondary = _aura_selection(
+            setting.equipped_secondary_aura_type, setting.equipped_secondary_aura_color
+        )
+        unlocked_ids = _unlocked_aura_ids(rows, owned_rows)
+        if selected_aura and _aura_id(selected_aura) not in unlocked_ids:
+            aura_fallback = True
+        else:
+            equipped_aura = selected_aura
+            equipped_secondary_aura = selected_secondary
     collection = []
     for row in rows:
+        row_default_aura, row_secondary_aura = _row_default_auras(row)
         unlocked = row.stable_id in owned_rows
         collection.append(
             {
                 **evolution_row_payload(row),
+                "default_aura": row_default_aura,
+                "secondary_aura": row_secondary_aura,
                 "unlocked": unlocked,
                 "eligible": row.min_level <= level
                 and (row.max_level is None or row.max_level >= level),
@@ -219,16 +348,29 @@ def character_state(
         "mode": setting.mode,
         "current": {
             **evolution_row_payload(equipped),
+            "aura": equipped_aura,
+            "secondary_aura": equipped_secondary_aura,
+            "aura_fallback": aura_fallback,
             "fallback": equipped.stable_id
             != (setting.equipped_character_id if setting.mode == "CUSTOM" else auto.stable_id),
         },
         "collection": collection,
         "unlocked_count": len(owned_rows),
+        "equipped_aura": equipped_aura,
+        "secondary_aura": equipped_secondary_aura,
+        "aura_catalog": _aura_catalog(rows, owned_rows, equipped_aura),
     }
 
 
 def equip_character(
-    session: Session, participant: Participant, mode: str, character_id: str | None
+    session: Session,
+    participant: Participant,
+    mode: str,
+    character_id: str | None,
+    aura: dict[str, Any] | None = None,
+    secondary_aura: dict[str, Any] | None = None,
+    aura_requested: bool = False,
+    secondary_aura_requested: bool = False,
 ) -> dict[str, Any]:
     normalized_mode = mode.strip().upper()
     if normalized_mode not in {"AUTO", "CUSTOM"}:
@@ -241,6 +383,11 @@ def equip_character(
     setting.mode = normalized_mode
     if normalized_mode == "AUTO":
         setting.equipped_character_id = None
+        setting.aura_customized = False
+        setting.equipped_aura_type = None
+        setting.equipped_aura_color = None
+        setting.equipped_secondary_aura_type = None
+        setting.equipped_secondary_aura_color = None
     else:
         selected = next((row for row in state["collection"] if row["id"] == character_id), None)
         if not selected or not selected["unlocked"] or not selected["enabled"]:
@@ -248,6 +395,52 @@ def equip_character(
                 "CHARACTER_LOCKED", "This character is not unlocked or available.", 409
             )
         setting.equipped_character_id = str(character_id)
+        if aura_requested:
+            selected_aura = (
+                None
+                if aura is None
+                else _aura_selection(aura.get("type"), aura.get("color"))
+            )
+            if aura is not None and selected_aura is None:
+                raise DomainError("AURA_INVALID", "Aura type or color is invalid.", 400)
+            if selected_aura and not any(
+                item["unlocked"]
+                for item in state["aura_catalog"]
+                if item["id"] == _aura_id(selected_aura)
+            ):
+                raise DomainError("AURA_LOCKED", "This aura is not unlocked or available.", 409)
+            setting.aura_customized = True
+            setting.equipped_aura_type = selected_aura["type"] if selected_aura else None
+            setting.equipped_aura_color = selected_aura["color"] if selected_aura else None
+            if not secondary_aura_requested:
+                setting.equipped_secondary_aura_type = None
+                setting.equipped_secondary_aura_color = None
+        if secondary_aura_requested:
+            selected_secondary = (
+                None
+                if secondary_aura is None
+                else _aura_selection(secondary_aura.get("type"), secondary_aura.get("color"))
+            )
+            if secondary_aura is not None and selected_secondary is None:
+                raise DomainError("AURA_INVALID", "Secondary aura type or color is invalid.", 400)
+            if selected_secondary and not next(
+                (
+                    item["unlocked"]
+                    for item in state["aura_catalog"]
+                    if item["id"] == _aura_id(selected_secondary)
+                ),
+                False,
+            ):
+                raise DomainError(
+                    "AURA_LOCKED", "This secondary aura is not unlocked or available.", 409
+                )
+            setting.aura_customized = True
+            setting.equipped_secondary_aura_type = (
+                selected_secondary["type"] if selected_secondary else None
+            )
+            setting.equipped_secondary_aura_color = (
+                selected_secondary["color"] if selected_secondary else None
+            )
     session.commit()
     return character_state(session, participant)
 
@@ -285,6 +478,10 @@ def _draft(
                 max_level=row.max_level,
                 theme_color=row.theme_color,
                 visual_effect=row.visual_effect,
+                default_aura_type=row.default_aura_type,
+                default_aura_color=row.default_aura_color,
+                secondary_aura_type=row.secondary_aura_type,
+                secondary_aura_color=row.secondary_aura_color,
                 sprite_asset=row.sprite_asset,
                 enabled=row.enabled,
                 sort_order=row.sort_order,
@@ -312,6 +509,10 @@ def save_character_draft(
             "max_level": row.get("max_level"),
             "theme_color": str(row["theme_color"]).strip(),
             "visual_effect": row.get("visual_effect") or None,
+            "default_aura_type": row.get("default_aura_type") or None,
+            "default_aura_color": row.get("default_aura_color") or None,
+            "secondary_aura_type": row.get("secondary_aura_type") or None,
+            "secondary_aura_color": row.get("secondary_aura_color") or None,
             "sprite_asset": str(row["sprite_asset"]).strip(),
             "enabled": bool(row.get("enabled", True)),
             "sort_order": int(row.get("sort_order", 0)),

@@ -739,6 +739,10 @@ class CharacterEvolution(Base):
     max_level: Mapped[int | None] = mapped_column(Integer)
     theme_color: Mapped[str] = mapped_column(String(32), nullable=False)
     visual_effect: Mapped[str | None] = mapped_column(String(160))
+    default_aura_type: Mapped[str | None] = mapped_column(String(24))
+    default_aura_color: Mapped[str | None] = mapped_column(String(24))
+    secondary_aura_type: Mapped[str | None] = mapped_column(String(24))
+    secondary_aura_color: Mapped[str | None] = mapped_column(String(24))
     sprite_asset: Mapped[str] = mapped_column(String(240), nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
@@ -781,6 +785,11 @@ class CharacterSetting(Base):
     )
     mode: Mapped[str] = mapped_column(String(16), default="AUTO", nullable=False)
     equipped_character_id: Mapped[str | None] = mapped_column(String(80))
+    aura_customized: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    equipped_aura_type: Mapped[str | None] = mapped_column(String(24))
+    equipped_aura_color: Mapped[str | None] = mapped_column(String(24))
+    equipped_secondary_aura_type: Mapped[str | None] = mapped_column(String(24))
+    equipped_secondary_aura_color: Mapped[str | None] = mapped_column(String(24))
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
     )

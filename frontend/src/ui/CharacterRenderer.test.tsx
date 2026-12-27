@@ -40,4 +40,46 @@ describe('CharacterRenderer', () => {
     const { container } = render(<CharacterRenderer character={undefined} />);
     expect(container.firstElementChild).toHaveAttribute('aria-hidden', 'true');
   });
+
+  it('uses the supplied default aura when legacy aura data is absent', () => {
+    render(
+      <CharacterRenderer
+        character={{
+          id: 'novice-adventurer',
+          name: 'Novice Adventurer',
+          min_level: 1,
+          max_level: 9,
+          theme_color: '#4D9DE0',
+          visual_effect: null,
+          sprite_asset: 'characters/v1/novice-adventurer.png',
+          enabled: true,
+          sort_order: 0,
+        }}
+        animate={false}
+      />,
+    );
+    expect(document.querySelector('[data-aura-id="sparkle-blue"]')).toBeInTheDocument();
+  });
+
+  it('supports explicit no-aura custom previews without falling back to defaults', () => {
+    render(
+      <CharacterRenderer
+        character={{
+          id: 'orathian-champion',
+          name: 'Orathian Champion',
+          min_level: 50,
+          max_level: null,
+          theme_color: '#F6C65B',
+          visual_effect: null,
+          sprite_asset: 'characters/v1/orathian-champion.png',
+          enabled: true,
+          sort_order: 3,
+        }}
+        aura={null}
+        secondaryAura={null}
+        animate={false}
+      />,
+    );
+    expect(document.querySelector('.ora-character__aura')).not.toBeInTheDocument();
+  });
 });

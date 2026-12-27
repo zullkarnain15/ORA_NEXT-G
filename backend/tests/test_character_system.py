@@ -45,3 +45,17 @@ def test_duplicate_ids_are_rejected_without_touching_data():
     rows[1]["id"] = rows[0]["id"]
     with pytest.raises(DomainError, match="unique"):
         validate_evolution_rows(rows)
+
+
+def test_invalid_aura_configuration_is_rejected():
+    rows = base_rows()
+    rows[0] = {**rows[0], "default_aura_type": "laser", "default_aura_color": "blue"}
+    with pytest.raises(DomainError, match="Aura"):
+        validate_evolution_rows(rows)
+
+
+def test_aura_configuration_requires_a_paired_type_and_color():
+    rows = base_rows()
+    rows[0] = {**rows[0], "default_aura_type": "sparkle"}
+    with pytest.raises(DomainError, match="type and color"):
+        validate_evolution_rows(rows)
