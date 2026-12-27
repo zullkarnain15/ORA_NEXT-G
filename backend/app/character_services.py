@@ -143,7 +143,12 @@ def _sync_aura_ownership(
 ) -> tuple[list[AuraCatalog], set[str], bool]:
     catalog_rows = list(
         session.scalars(
-            select(AuraCatalog).order_by(AuraCatalog.category, AuraCatalog.aura_id)
+            select(AuraCatalog).order_by(
+                AuraCatalog.cosmetic_slot,
+                AuraCatalog.display_order,
+                AuraCatalog.category,
+                AuraCatalog.aura_id,
+            )
         ).all()
     )
     owned_ids = set(
