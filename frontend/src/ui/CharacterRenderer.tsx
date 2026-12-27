@@ -257,7 +257,10 @@ export function CharacterRenderer({
         if (!layer) return;
         auraFrame.style.backgroundImage = `url(${auraAtlases[layer.type]})`;
         auraFrame.style.backgroundPosition = `${(col / 7) * 100}% ${(['blue', 'green', 'red', 'gold'].indexOf(layer.color) / 3) * 100}%`;
-        auraFrame.style.transform = `translateX(${localOffsetForFacing(auraOpticalOffsetsPx[layer.type], direction)}px)`;
+        const offset = layer.type === 'power'
+          ? `${localOffsetForFacing(6, direction)}%`
+          : `${localOffsetForFacing(auraOpticalOffsetsPx[layer.type], direction)}px`;
+        auraFrame.style.transform = `translateX(${offset})`;
       });
     };
 

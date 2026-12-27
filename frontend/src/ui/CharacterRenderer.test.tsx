@@ -83,7 +83,7 @@ describe('CharacterRenderer', () => {
       transform: 'translateX(-5px)',
     });
     expect(document.querySelector('[data-aura-id="power-blue"]')).toHaveStyle({
-      transform: 'translateX(4px)',
+      transform: 'translateX(6%)',
     });
   });
 
