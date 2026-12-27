@@ -1960,6 +1960,9 @@
   max-width: 100%;
   width: 100%;
 }
+.wardrobe-title-option .ora-title--standalone.ora-title--text {
+  font-size: clamp(9px, 2.1vw, 12px);
+}
 .wardrobe-title-option strong,
 .wardrobe-title-option small {
   overflow-wrap: anywhere;

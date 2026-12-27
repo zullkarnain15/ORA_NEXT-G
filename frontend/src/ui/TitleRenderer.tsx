@@ -72,7 +72,7 @@ export function TitleRenderer({
           style={{
             ...textStyle,
             left: `${(safe.x / 768) * 100}%`,
-            top: `${(safe.y / 160) * 100}%`,
+            top: `${(Math.min(160 - safe.height, safe.y + 8) / 160) * 100}%`,
             width: `${(safe.width / 768) * 100}%`,
             height: `${(safe.height / 160) * 100}%`,
           }}

@@ -128,6 +128,7 @@
   align-items: center;
   background: rgb(9 21 15 / 0.7);
   border: 1px solid rgb(224 168 58 / 0.72);
+  font-size: clamp(10px, 2.3vw, 13px);
   min-height: 20px;
   padding: 4px 8px;
 }
@@ -137,13 +138,14 @@
   background-position: center;
   background-repeat: no-repeat;
   background-size: contain;
+  container-type: inline-size;
   position: relative;
 }
 
 .ora-title__nameplate-text {
   align-items: center;
   display: flex;
-  font-size: 28%;
+  font-size: clamp(8px, 6cqw, 16px);
   justify-content: center;
   line-height: 1;
   overflow: hidden;
@@ -163,6 +165,12 @@
   width: min(100%, 220px);
 }
 
+.ora-title--hud.ora-title--text {
+  font-size: clamp(10px, 2.8vw, 13px);
+  max-width: min(100%, 280px);
+  width: fit-content;
+}
+
 .ora-title--character {
   bottom: 0;
   font-size: clamp(7px, 1.8vw, 11px);
@@ -176,6 +184,11 @@
 
 .ora-title--character.ora-title--nameplate {
   width: min(92%, 150px);
+}
+
+.ora-title--character.ora-title--text {
+  font-size: clamp(7px, 1.5vw, 9px);
+  width: min(96%, 180px);
 }
 
 .ora-avatar-portrait {

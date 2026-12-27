@@ -1,4 +1,4 @@
-/* global URL, console */
+/* global URL, console, document, window */
 
 import { chromium } from 'playwright';
 import fs from 'node:fs/promises';
