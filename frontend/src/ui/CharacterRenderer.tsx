@@ -129,7 +129,7 @@ const frameRates: Record<CharacterAnimationState, number> = {
 
 const sequenceDurationMs = { IDLE: 3000, WALK: 3000, RUN: 4000 } as const;
 const travelPercent = 12;
-const characterOpticalOffsetPx = -3;
+const characterOpticalOffsetPx = -5;
 const auraOpticalOffsetsPx: Record<AuraType, number> = {
   flame: 0,
   power: 4,

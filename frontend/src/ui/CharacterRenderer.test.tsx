@@ -80,7 +80,7 @@ describe('CharacterRenderer', () => {
       />,
     );
     expect(document.querySelector('.ora-character__sprite')).toHaveStyle({
-      transform: 'translateX(-3px)',
+      transform: 'translateX(-5px)',
     });
     expect(document.querySelector('[data-aura-id="power-blue"]')).toHaveStyle({
       transform: 'translateX(4px)',
