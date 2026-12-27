@@ -295,6 +295,7 @@ class AdminQuestRequest(BaseModel):
     target_value: float
     unit: str
     reward_xp: int
+    reward_title_id: str | None = None
     period_type: str = "daily"
     starts_at: str | None = None
     ends_at: str | None = None
@@ -307,11 +308,59 @@ class AdminQuestUpdateRequest(BaseModel):
     target_value: float | None = None
     unit: str | None = None
     reward_xp: int | None = None
+    reward_title_id: str | None = None
     period_type: str | None = None
     starts_at: str | None = None
     ends_at: str | None = None
     active: bool | None = None
     archived: bool | None = None
+
+
+class TitleEquipmentRequest(BaseModel):
+    title_id: str | None = None
+
+
+class AdminTitleRequest(BaseModel):
+    title_id: str
+    name: str
+    description: str | None = None
+    family: str
+    display_type: str
+    rarity: str
+    nameplate_asset_ref: str | None = None
+    nameplate_text_safe_area: dict | None = None
+    text_color: str | None = None
+    text_gradient: dict | None = None
+    text_outline: dict | None = None
+    glow_config: dict | None = None
+    ornament: str | None = None
+    unlock_method: str = "LEVEL"
+    unlock_config: dict | None = None
+    enabled: bool = True
+    sort_order: int = 0
+
+
+class AdminTitleUpdateRequest(BaseModel):
+    name: str | None = None
+    description: str | None = None
+    family: str | None = None
+    display_type: str | None = None
+    rarity: str | None = None
+    nameplate_asset_ref: str | None = None
+    nameplate_text_safe_area: dict | None = None
+    text_color: str | None = None
+    text_gradient: dict | None = None
+    text_outline: dict | None = None
+    glow_config: dict | None = None
+    ornament: str | None = None
+    unlock_method: str | None = None
+    unlock_config: dict | None = None
+    enabled: bool | None = None
+    sort_order: int | None = None
+
+
+class AdminTitleGrantRequest(BaseModel):
+    participant_query: str
 
 
 class AdminDivisionRequest(BaseModel):

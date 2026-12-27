@@ -15,6 +15,7 @@ import {
 import { Panel, PixelButton, PixelDialog, Status } from './ui/Pixel';
 import { CharacterRenderer } from './ui/CharacterRenderer';
 import { AuraManagement } from './AuraManagement';
+import { TitleManagement } from './TitleManagement';
 import { AURA_COLORS, AURA_TYPES } from './types';
 import {
   STRAVA_ACTIVE_JOB_STORAGE_KEY,
@@ -32,6 +33,7 @@ import type {
   AdminCharacterConfig,
   AdminParticipant,
   AdminSessionData,
+  AdminTitle,
   ActivityData,
   CharacterEvolutionData,
 } from './types';
@@ -50,6 +52,7 @@ type Tab =
   | 'master-data'
   | 'characters'
   | 'aura-management'
+  | 'title-management'
   | 'admin-users'
   | 'audit';
 
@@ -867,6 +870,7 @@ function AdminConsole({
   const [quests, setQuests] = useState<
     Awaited<ReturnType<typeof api.adminQuests>>['data']['items']
   >([]);
+  const [titleCatalog, setTitleCatalog] = useState<AdminTitle[]>([]);
   const [events, setEvents] = useState<
     Awaited<ReturnType<typeof api.adminEvents>>['data']['items']
   >([]);
@@ -944,6 +948,7 @@ function AdminConsole({
   const [questTarget, setQuestTarget] = useState('1');
   const [questUnit, setQuestUnit] = useState('km');
   const [questRewardXp, setQuestRewardXp] = useState('10');
+  const [questRewardTitleId, setQuestRewardTitleId] = useState('');
   const [questPeriod, setQuestPeriod] = useState('daily');
   const [questStartDate, setQuestStartDate] = useState('');
   const [questEndDate, setQuestEndDate] = useState('');
@@ -1060,6 +1065,7 @@ function AdminConsole({
         rows,
         importRows,
         questRows,
+        titleRows,
         eventRows,
         masterRows,
         logs,
@@ -1104,6 +1110,7 @@ function AdminConsole({
           questActiveFilter,
           questArchivedFilter,
         ),
+        api.adminTitles(),
         api.adminEvents(),
         api.adminMasterData(),
         api.adminAudit(),
@@ -1148,6 +1155,7 @@ function AdminConsole({
       setActivityTotal(rows.data.total);
       setActivityImports(importRows.data.items);
       setQuests(questRows.data.items);
+      setTitleCatalog(titleRows.data.items);
       setEvents(eventRows.data.items);
       setMasterData(masterRows.data);
       setAudit(logs.data.items);
@@ -1745,6 +1753,7 @@ function AdminConsole({
         target_value: Number(questTarget),
         unit: questUnit,
         reward_xp: Number(questRewardXp),
+        reward_title_id: questRewardTitleId || null,
         period_type: questPeriod,
         starts_at: jakartaIso(questStartDate, '00:00'),
         ends_at: jakartaIso(questEndDate, '23:59', true),
@@ -1752,6 +1761,7 @@ function AdminConsole({
       setQuestName('');
       setQuestStartDate('');
       setQuestEndDate('');
+      setQuestRewardTitleId('');
       await load();
     } catch (reason) {
       setError(messageOf(reason));
@@ -2096,6 +2106,7 @@ function AdminConsole({
     ['master-data', 'MASTER DATA'],
     ['characters', 'CHARACTERS'],
     ['aura-management', 'AURA MANAGEMENT'],
+    ['title-management', 'TITLE MASTER'],
     ['admin-users', 'ADMIN USERS'],
     ['audit', 'AUDIT'],
   ];
@@ -4386,6 +4397,19 @@ function AdminConsole({
                       onChange={(event) => setQuestRewardXp(event.target.value)}
                       required
                     />
+                    <label htmlFor="quest-reward-title">TITLE REWARD</label>
+                    <select
+                      id="quest-reward-title"
+                      value={questRewardTitleId}
+                      onChange={(event) => setQuestRewardTitleId(event.target.value)}
+                    >
+                      <option value="">NO TITLE REWARD</option>
+                      {titleCatalog.map((title) => (
+                        <option key={title.title_id} value={title.title_id}>
+                          {title.name} · {title.unlock_method}
+                        </option>
+                      ))}
+                    </select>
                     <label htmlFor="quest-period">PERIOD</label>
                     <select
                       id="quest-period"
@@ -4429,6 +4453,7 @@ function AdminConsole({
                     </span>
                     <span>
                       {quest.reward_xp} XP - {quest.period_type}
+                      {quest.reward_title_id ? ` · TITLE REWARD` : ''}
                       {quest.starts_at
                         ? ` - ${new Date(quest.starts_at).toLocaleDateString('id-ID')}`
                         : ''}
@@ -5009,6 +5034,11 @@ function AdminConsole({
             {tab === 'aura-management' && (
               <AuraManagement
                 canWrite={session.permissions.includes('aura.write')}
+              />
+            )}
+            {tab === 'title-management' && (
+              <TitleManagement
+                canWrite={session.permissions.includes('title.write')}
               />
             )}
             {tab === 'audit' && (

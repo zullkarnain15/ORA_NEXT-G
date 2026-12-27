@@ -6,11 +6,13 @@ import type {
   AuraType,
   HeadEffectType,
   CharacterEvolutionData,
+  TitleData,
 } from '../types';
 import adventureRunner from '../assets/orathia/characters/v1/adventure-runner.png';
 import crimsonGuardian from '../assets/orathia/characters/v1/crimson-guardian.png';
 import noviceAdventurer from '../assets/orathia/characters/v1/novice-adventurer.png';
 import orathianChampion from '../assets/orathia/characters/v1/orathian-champion.png';
+import { TitleRenderer } from './TitleRenderer';
 import adventureRunnerAtlas from '../assets/orathia/characters/v2/atlases/adventure-runner.webp';
 import crimsonGuardianAtlas from '../assets/orathia/characters/v2/atlases/crimson-guardian.webp';
 import noviceAdventurerAtlas from '../assets/orathia/characters/v2/atlases/novice-adventurer.webp';
@@ -317,6 +319,7 @@ export function CharacterRenderer({
   secondaryAura,
   stormAura,
   headEffect,
+  title,
   animate = true,
 }: {
   character: CharacterEvolutionData | null | undefined;
@@ -330,6 +333,7 @@ export function CharacterRenderer({
   secondaryAura?: AuraSelection | null;
   stormAura?: AuraSelection | null;
   headEffect?: AuraSelection | null;
+  title?: TitleData | null;
   animate?: boolean;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -664,6 +668,7 @@ export function CharacterRenderer({
           {className.includes('orathia-phaser') && <span className="orathia-runner-fallback" aria-hidden="true" />}
         </div>
       </div>
+      {title && <TitleRenderer title={title} mode="character" />}
     </div>
   );
 }

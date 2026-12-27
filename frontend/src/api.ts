@@ -17,6 +17,9 @@ import type {
   QuestData,
   ReadinessData,
   RunFeatureFlags,
+  AdminTitle,
+  TitleData,
+  TitleState,
   VersionData,
 } from './types';
 import { ApiError } from './types';
@@ -112,6 +115,8 @@ export const api = {
     request<{
       participant: ParticipantData;
       requires_nickname_activation: boolean;
+      character: CharacterState;
+      title: TitleState;
     }>('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ nik, pin }),
@@ -120,11 +125,18 @@ export const api = {
   logout: () =>
     request<{ logged_out: boolean }>('/auth/logout', { method: 'POST' }),
   me: () =>
-    request<{ participant: ParticipantData; stats: ParticipantStats; character: CharacterState }>(
+    request<{ participant: ParticipantData; stats: ParticipantStats; character: CharacterState; title: TitleState }>(
       '/auth/me',
     ),
   characterCurrent: () => request<CharacterState>('/character/current'),
   wardrobe: () => request<CharacterState>('/character/wardrobe'),
+  titles: () => request<TitleState>('/titles'),
+  equipTitle: (titleId: string | null) =>
+    request<TitleState>('/titles/equip', {
+      method: 'PUT',
+      body: JSON.stringify({ title_id: titleId }),
+      headers: { 'Content-Type': 'application/json' },
+    }),
   equipCharacter: (payload: {
     mode: 'AUTO' | 'CUSTOM';
     character_id?: string | null;
@@ -399,6 +411,38 @@ export const api = {
       `/admin/auras/${encodeURIComponent(auraId)}/preview${
         characterId ? `?character_id=${encodeURIComponent(characterId)}` : ''
       }`,
+    ),
+  adminTitles: (filters: { q?: string; family?: string; display_type?: string; active?: string } = {}) => {
+    const params = new URLSearchParams();
+    Object.entries(filters).forEach(([key, value]) => {
+      if (value) params.set(key, value);
+    });
+    return request<{ items: AdminTitle[]; total: number }>(`/admin/titles?${params.toString()}`);
+  },
+  adminTitleCreate: (payload: Partial<AdminTitle> & { title_id: string; name: string; family: string; display_type: string; rarity: string }) =>
+    request<{ title: AdminTitle }>('/admin/titles', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminTitleUpdate: (titleId: string, payload: Partial<AdminTitle>) =>
+    request<{ title: AdminTitle }>(`/admin/titles/${encodeURIComponent(titleId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminTitleOwners: (titleId: string, query = '') =>
+    request<{ items: Array<{ participant_id: string; nik: string; nickname: string | null; unlocked_at: string; unlock_source: string }> }>(
+      `/admin/titles/${encodeURIComponent(titleId)}/owners?q=${encodeURIComponent(query)}`,
+    ),
+  adminTitleGrant: (titleId: string, participantQuery: string) =>
+    request<{ status: string; title: TitleData; participant: { id: string; nik: string; nickname: string | null } }>(
+      `/admin/titles/${encodeURIComponent(titleId)}/grant`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ participant_query: participantQuery }),
+        headers: { 'Content-Type': 'application/json' },
+      },
     ),
   adminCreateLevel: (payload: {
     level: number;
@@ -909,6 +953,7 @@ export const api = {
         target_value: number;
         unit: string;
         reward_xp: number;
+        reward_title_id?: string | null;
         period_type: string;
         starts_at: string | null;
         ends_at: string | null;
@@ -924,6 +969,7 @@ export const api = {
     target_value: number;
     unit: string;
     reward_xp: number;
+    reward_title_id?: string | null;
     period_type: string;
     starts_at?: string;
     ends_at?: string;
@@ -941,6 +987,7 @@ export const api = {
       target_value?: number;
       unit?: string;
       reward_xp?: number;
+      reward_title_id?: string | null;
       period_type?: string;
       starts_at?: string;
       ends_at?: string;

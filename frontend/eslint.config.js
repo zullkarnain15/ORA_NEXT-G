@@ -12,6 +12,7 @@ export default [
       parser: tsParser,
       globals: {
         document: 'readonly',
+        URLSearchParams: 'readonly',
         fetch: 'readonly',
         Response: 'readonly',
         window: 'readonly',

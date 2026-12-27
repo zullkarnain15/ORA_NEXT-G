@@ -33,6 +33,7 @@ import homeCityPromenade from './assets/orathia/environments/home-city-promenade
 import { OrathiaCard, OrathiaCardHeading, OrathiaStat } from './ui/Orathia';
 import { QuestMissionCard } from './ui/QuestMissionCard';
 import { CharacterRenderer } from './ui/CharacterRenderer';
+import { PlayerIdentityHUD } from './ui/PlayerIdentityHUD';
 import { WardrobePage } from './WardrobePage';
 import type {
   ActivityData,
@@ -43,6 +44,7 @@ import type {
   ParticipantStats,
   QuestData,
   RunFeatureFlags,
+  TitleState,
 } from './types';
 import './prototype/prototype.css';
 import './styles/orathia-tokens.css';
@@ -53,6 +55,7 @@ type Session = {
   participant: ParticipantData;
   stats: ParticipantStats;
   character?: CharacterState;
+  title?: TitleState;
 };
 type RunFeatureState = {
   flags: RunFeatureFlags | null;
@@ -512,7 +515,7 @@ function Home({
   session: Session;
   featureState: RunFeatureState;
 }) {
-  const { participant, stats } = session;
+  const { participant, stats, title } = session;
   const [latest, setLatest] = useState<ActivityData | null>(null);
   const [quests, setQuests] = useState<QuestData[]>([]);
   useEffect(() => {
@@ -530,12 +533,12 @@ function Home({
     <div className="orathia-home">
       <OrathiaCard className="orathia-hero-card">
         <div className="orathia-hero-copy">
-          <OrathiaCardHeading eyebrow="WELCOME BACK">
-            {participant.nickname || participant.nik}
-          </OrathiaCardHeading>
-          <p className="orathia-division">
-            {participant.division || 'Division pending'}
-          </p>
+          <PlayerIdentityHUD
+            participant={participant}
+            stats={stats}
+            title={title}
+            evolutionId={session.character?.current.id}
+          />
         </div>
         <div className="orathia-promenade" aria-hidden="true">
           <img src={homeCityPromenade} alt="" />
@@ -547,6 +550,7 @@ function Home({
             aura={session.character?.primary_aura ?? session.character?.equipped_aura}
             secondaryAura={session.character?.secondary_aura}
             headEffect={session.character?.head_accessory ?? session.character?.equipped_head_effect}
+            title={title?.active_title}
           />
         </div>
       </OrathiaCard>
@@ -1545,12 +1549,15 @@ function ProfilePage({
       >
         {error && <Status kind="error">{error}</Status>}
         {message && <Status kind="empty">{message}</Status>}
+        <PlayerIdentityHUD
+          participant={session.participant}
+          stats={session.stats}
+          title={session.title}
+          evolutionId={session.character?.current.id}
+          showNik
+        />
+        <p className="you-profile-guild">GUILD: {session.participant.guild || '—'}</p>
         <div className="you-profile-stage">
-          <div className="you-profile-copy">
-            <p>NIK: {session.participant.nik}</p>
-            <p>Division: {session.participant.division || '—'}</p>
-            <p>Guild: {session.participant.guild || '—'}</p>
-          </div>
           <CharacterRenderer
             className="you-profile-character you-profile-runner"
             character={session.character?.current}
@@ -1559,6 +1566,7 @@ function ProfilePage({
             aura={session.character?.primary_aura ?? session.character?.equipped_aura}
             secondaryAura={session.character?.secondary_aura}
             headEffect={session.character?.head_accessory ?? session.character?.equipped_head_effect}
+            title={session.title?.active_title}
           />
         </div>
         <form onSubmit={(event) => void save(event)}>
@@ -1636,6 +1644,9 @@ export default function Application() {
   );
   const updateCharacter = useCallback((character: CharacterState) => {
     setSession((current) => (current ? { ...current, character } : current));
+  }, []);
+  const updateTitle = useCallback((title: TitleState) => {
+    setSession((current) => (current ? { ...current, title } : current));
   }, []);
   function logout() {
     void api.logout().finally(() => {
@@ -1736,6 +1747,8 @@ export default function Application() {
                 <WardrobePage
                   initialCharacter={session.character}
                   onCharacterChange={updateCharacter}
+                  initialTitle={session.title}
+                  onTitleChange={updateTitle}
                 />
               </Screen>
             ) : (

@@ -8,6 +8,8 @@ import type {
   AuraType,
   CharacterState,
   CosmeticColor,
+  TitleData,
+  TitleState,
 } from './types';
 import { AURA_COLORS, COSMETIC_COLORS } from './types';
 import auraFlameAtlas from './assets/orathia/auras/v2/aura-flame-atlas.png';
@@ -28,10 +30,12 @@ import {
   type CharacterAnimationState,
 } from './ui/CharacterRenderer';
 import { PixelButton, Status } from './ui/Pixel';
+import { TitleRenderer } from './ui/TitleRenderer';
 
 type AuraSlot = 'primary' | 'secondary' | 'head';
 type AuraFilter = 'all' | CosmeticColor;
 type SheetTarget = AuraSlot | null;
+type TitleFilter = 'all' | 'owned' | 'locked';
 
 const auraAtlases: Record<Exclude<AuraType, 'shield'>, string> = {
   flame: auraFlameAtlas,
@@ -190,9 +194,13 @@ function AuraOptionTile({
 export function WardrobePage({
   initialCharacter,
   onCharacterChange,
+  initialTitle,
+  onTitleChange = () => undefined,
 }: {
   initialCharacter?: CharacterState;
   onCharacterChange: (character: CharacterState) => void;
+  initialTitle?: TitleState;
+  onTitleChange?: (title: TitleState) => void;
 }) {
   const initialPrimaryAura =
     initialCharacter?.primary_aura ??
@@ -208,6 +216,14 @@ export function WardrobePage({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [titleState, setTitleState] = useState<TitleState | undefined>(initialTitle);
+  const [previewTitle, setPreviewTitle] = useState<TitleData | null | undefined>(
+    initialTitle?.active_title ?? null,
+  );
+  const [titleSheetOpen, setTitleSheetOpen] = useState(false);
+  const [titleFilter, setTitleFilter] = useState<TitleFilter>('all');
+  const [titleFamilyFilter, setTitleFamilyFilter] = useState('ALL');
+  const [titleSnapshot, setTitleSnapshot] = useState<TitleData | null>(null);
   const [previewAnimation, setPreviewAnimation] =
     useState<CharacterAnimationState>('IDLE');
   const [previewCharacterId, setPreviewCharacterId] = useState(
@@ -263,6 +279,29 @@ export function WardrobePage({
   }, [onCharacterChange]);
 
   useEffect(() => {
+    let active = true;
+    const request = api.titles?.();
+    if (!request) {
+      return () => {
+        active = false;
+      };
+    }
+    void request
+      .then((result) => {
+        if (!active) return;
+        setTitleState(result.data);
+        setPreviewTitle(result.data.active_title);
+        onTitleChange(result.data);
+      })
+      .catch(() => {
+        if (active) setError('Unable to load your title collection.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [onTitleChange]);
+
+  useEffect(() => {
     if (!sheetTarget) return undefined;
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key !== 'Escape') return;
@@ -295,6 +334,12 @@ export function WardrobePage({
     return previewHeadEffect === undefined
       ? (character?.head_accessory ?? character?.equipped_head_effect ?? null)
       : previewHeadEffect;
+  }
+
+  function currentTitle() {
+    return previewTitle === undefined
+      ? (titleState?.active_title ?? null)
+      : previewTitle;
   }
 
   function selectedCharacter() {
@@ -390,6 +435,40 @@ export function WardrobePage({
     if (sheetTarget === 'head') setPreviewHeadEffect(option);
   }
 
+  function openTitleSheet() {
+    if (busy || character?.mode !== 'CUSTOM') return;
+    setTitleSnapshot(currentTitle());
+    setTitleFilter('all');
+    setTitleFamilyFilter('ALL');
+    setTitleSheetOpen(true);
+  }
+
+  function cancelTitleSheet() {
+    setPreviewTitle(titleSnapshot);
+    setTitleSheetOpen(false);
+    setTitleSnapshot(null);
+  }
+
+  async function confirmTitleSheet() {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const result = await api.equipTitle(currentTitle()?.title_id ?? null);
+      setTitleState(result.data);
+      setPreviewTitle(result.data.active_title);
+      onTitleChange(result.data);
+      setMessage(result.data.active_title ? 'Title equipped.' : 'Title unequipped.');
+      setTitleSheetOpen(false);
+      setTitleSnapshot(null);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Unable to equip title.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (loading) return <Status kind="loading">Loading wardrobe...</Status>;
   if (!character)
     return <Status kind="error">Unable to load your wardrobe.</Status>;
@@ -455,6 +534,7 @@ export function WardrobePage({
             aura={primaryAura}
             secondaryAura={previewSecondary}
             headEffect={headEffect}
+            title={currentTitle()}
           />
         </div>
         <div className="wardrobe-preview-copy">
@@ -485,6 +565,34 @@ export function WardrobePage({
               {state}
             </PixelButton>
           ))}
+        </div>
+      </section>
+
+      <section className="wardrobe-title-section ora-pixel-frame" aria-labelledby="wardrobe-title-heading">
+        <div className="wardrobe-section-heading">
+          <div>
+            <p className="orathia-eyebrow">RPG IDENTITY</p>
+            <h2 id="wardrobe-title-heading">TITLE COLLECTION</h2>
+            <p>Static titles appear in your identity HUD and below your character&apos;s feet.</p>
+          </div>
+          <span className="wardrobe-counter">{titleState?.owned_count ?? 0} / {titleState?.catalog.length ?? 0}</span>
+        </div>
+        <div className="wardrobe-title-card">
+          <div className="wardrobe-title-preview">
+            {currentTitle() ? <TitleRenderer title={currentTitle()} mode="standalone" /> : <span className="wardrobe-title-none">NO ACTIVE TITLE</span>}
+          </div>
+          <div className="wardrobe-title-copy">
+            <span className="wardrobe-aura-slot-label">ACTIVE TITLE</span>
+            <strong>{currentTitle()?.name ?? 'NO TITLE EQUIPPED'}</strong>
+            <small>{character.mode === 'AUTO' ? 'AVAILABLE IN CUSTOM MODE' : currentTitle()?.rarity ?? 'OPTIONAL'}</small>
+          </div>
+          <PixelButton secondary disabled={busy || character.mode !== 'CUSTOM' || !titleState} onClick={openTitleSheet}>
+            {character.mode === 'CUSTOM' ? 'CHANGE TITLE' : 'CUSTOM ONLY'}
+          </PixelButton>
+        </div>
+        <div className="wardrobe-upcoming-grid" aria-label="Upcoming cosmetic categories">
+          <span>WINGS <small>UPCOMING</small></span>
+          <span>AVATAR FRAME <small>UPCOMING</small></span>
         </div>
       </section>
 
@@ -741,6 +849,49 @@ export function WardrobePage({
               >
                 {busy ? 'SAVING...' : 'CONFIRM SELECTION'}
               </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {titleSheetOpen && titleState && (
+        <div className="wardrobe-sheet-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) cancelTitleSheet(); }}>
+          <section className="wardrobe-aura-sheet wardrobe-title-sheet" role="dialog" aria-modal="true" aria-labelledby="wardrobe-title-sheet-heading">
+            <div className="wardrobe-sheet-handle" aria-hidden="true" />
+            <div className="wardrobe-sheet-heading">
+              <div>
+                <p className="orathia-eyebrow">TITLE SLOT</p>
+                <h2 id="wardrobe-title-sheet-heading">CHANGE TITLE</h2>
+                <p>Titles are static and use the same active identity everywhere.</p>
+              </div>
+              <button type="button" className="wardrobe-sheet-close" onClick={cancelTitleSheet} aria-label="Close title selector">×</button>
+            </div>
+            <div className="wardrobe-aura-filters" role="group" aria-label="Title ownership filter">
+              {(['all', 'owned', 'locked'] as TitleFilter[]).map((filter) => (
+                <button key={filter} type="button" className={titleFilter === filter ? 'is-active' : ''} aria-pressed={titleFilter === filter} onClick={() => setTitleFilter(filter)}>{filter.toUpperCase()}</button>
+              ))}
+            </div>
+            <div className="wardrobe-title-family-filters" role="group" aria-label="Title family filter">
+              {['ALL', 'CLASSIC', 'ROYAL', 'ELEMENTAL'].map((family) => (
+                <button key={family} type="button" className={titleFamilyFilter === family ? 'is-active' : ''} aria-pressed={titleFamilyFilter === family} onClick={() => setTitleFamilyFilter(family)}>{family}</button>
+              ))}
+            </div>
+            <div className="wardrobe-aura-sheet-scroll">
+              <div className="wardrobe-title-grid">
+                <button type="button" className={`wardrobe-title-option${currentTitle() === null ? ' is-selected' : ''}${!currentTitle() ? ' is-equipped' : ''}`} onClick={() => setPreviewTitle(null)} aria-pressed={currentTitle() === null}>
+                  <span className="wardrobe-title-none">NO TITLE</span><small>{currentTitle() === null ? 'SELECTED' : 'UNEQUIP'}</small>
+                </button>
+                {titleState.catalog.filter((item) => (titleFilter === 'all' || (titleFilter === 'owned' ? item.unlocked : !item.unlocked)) && (titleFamilyFilter === 'ALL' || item.family === titleFamilyFilter)).map((item) => (
+                  <button key={item.title_id} type="button" className={`wardrobe-title-option${currentTitle()?.title_id === item.title_id ? ' is-selected' : ''}${item.equipped ? ' is-equipped' : ''}${!item.unlocked ? ' is-locked' : ''}`} disabled={!item.unlocked || item.enabled === false} onClick={() => setPreviewTitle(item)} aria-label={`${item.name}, ${item.unlocked ? 'UNLOCKED' : 'LOCKED'}`} aria-pressed={currentTitle()?.title_id === item.title_id}>
+                    <TitleRenderer title={item} mode="standalone" />
+                    <strong>{item.name}</strong><small>{item.equipped ? 'EQUIPPED' : item.unlocked ? 'UNLOCKED' : item.locked_reason ?? 'LOCKED'}</small>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="wardrobe-sheet-actions">
+              <button type="button" className="pixel-button secondary" disabled={busy} onClick={cancelTitleSheet}>CANCEL</button>
+              <button type="button" className="pixel-button" disabled={busy} onClick={() => void confirmTitleSheet()}>{busy ? 'SAVING...' : 'CONFIRM SELECTION'}</button>
             </div>
           </section>
         </div>

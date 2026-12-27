@@ -109,6 +109,147 @@
   transform-origin: center center;
 }
 
+.ora-title {
+  box-sizing: border-box;
+  display: inline-flex;
+  font-family: OraPixel, monospace;
+  font-weight: 800;
+  justify-content: center;
+  line-height: 1;
+  max-width: 100%;
+  overflow: hidden;
+  pointer-events: none;
+  text-align: center;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.ora-title--text {
+  align-items: center;
+  background: rgb(9 21 15 / 0.7);
+  border: 1px solid rgb(224 168 58 / 0.72);
+  min-height: 20px;
+  padding: 4px 8px;
+}
+
+.ora-title--nameplate {
+  aspect-ratio: 768 / 160;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+  position: relative;
+}
+
+.ora-title__nameplate-text {
+  align-items: center;
+  display: flex;
+  font-size: 28%;
+  justify-content: center;
+  line-height: 1;
+  overflow: hidden;
+  position: absolute;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.ora-title--hud {
+  align-self: flex-start;
+  font-size: clamp(11px, 3vw, 15px);
+  max-width: min(100%, 220px);
+  min-height: 18px;
+}
+
+.ora-title--hud.ora-title--nameplate {
+  width: min(100%, 220px);
+}
+
+.ora-title--character {
+  bottom: 0;
+  font-size: clamp(7px, 1.8vw, 11px);
+  left: 50%;
+  max-width: 88%;
+  position: absolute;
+  transform: translateX(-50%) translateY(10%);
+  width: min(90%, 150px);
+  z-index: 5;
+}
+
+.ora-title--character.ora-title--nameplate {
+  width: min(92%, 150px);
+}
+
+.ora-avatar-portrait {
+  aspect-ratio: 1;
+  background: var(--orathia-raised, #2e594a);
+  border: 2px solid var(--orathia-achievement, #f6c65b);
+  box-shadow: inset 0 0 0 2px var(--orathia-background, #142e2a);
+  display: block;
+  flex: 0 0 auto;
+  image-rendering: pixelated;
+  overflow: hidden;
+  width: clamp(64px, 20vw, 96px);
+}
+
+.ora-avatar-portrait img {
+  display: block;
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
+}
+
+.ora-player-identity {
+  align-items: center;
+  background: rgb(9 21 15 / 0.58);
+  border: 1px solid rgb(67 198 180 / 0.72);
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px;
+}
+
+.ora-player-identity__body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ora-player-identity__nickname {
+  color: var(--orathia-text, #fff3db);
+  font-size: clamp(16px, 4.5vw, 22px);
+  overflow-wrap: anywhere;
+}
+
+.ora-player-identity__division,
+.ora-player-identity__nik,
+.ora-player-identity__body small {
+  color: var(--orathia-cream-muted, #cdbf9a);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.ora-player-identity__level-row {
+  color: var(--orathia-achievement, #f6c65b);
+  display: flex;
+  font-size: 11px;
+  font-weight: 800;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.ora-player-identity__xp-track {
+  background: var(--orathia-background, #142e2a);
+  border: 1px solid var(--orathia-achievement, #f6c65b);
+  height: 10px;
+  padding: 1px;
+}
+
+.ora-player-identity__xp-track span {
+  background: var(--orathia-progress, #8dda78);
+  display: block;
+  height: 100%;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ora-character img {
     animation: none;

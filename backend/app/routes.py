@@ -111,6 +111,9 @@ from .schemas import (
     AdminStravaAthleteCreate,
     AdminStravaSchedulerRequest,
     AdminStravaSyncRequest,
+    AdminTitleGrantRequest,
+    AdminTitleRequest,
+    AdminTitleUpdateRequest,
     AdminUserCreateRequest,
     AdminUserUpdateRequest,
     AdminXpAdjustmentRequest,
@@ -119,6 +122,7 @@ from .schemas import (
     LoginRequest,
     NicknameRequest,
     StravaIngestionRequest,
+    TitleEquipmentRequest,
 )
 from .security import hash_qr_token
 from .services import (
@@ -148,6 +152,15 @@ from .strava_control import (
     request_browser_control,
     request_configured_control,
     request_control,
+)
+from .title_services import (
+    create_title,
+    equip_title,
+    list_admin_titles,
+    list_title_owners,
+    manual_grant_title,
+    title_state,
+    update_title,
 )
 
 router = APIRouter(prefix="/api/v1")
@@ -266,6 +279,8 @@ def auth_login(
         samesite="lax",
         path="/",
     )
+    titles = title_state(session, participant)
+    session.commit()
     return success(
         request,
         {
@@ -273,6 +288,7 @@ def auth_login(
             "requires_nickname_activation": not bool(participant.nickname),
             "expires_in_seconds": settings.session_ttl_seconds,
             "character": character_state(session, participant, persist=True),
+            "title": titles,
         },
     )
 
@@ -290,12 +306,15 @@ def auth_me(
     participant: Participant = Depends(participant_dependency),
     session: Session = Depends(get_db_session),
 ):
+    titles = title_state(session, participant)
+    session.commit()
     return success(
         request,
         {
             "participant": participant_context(session, participant),
             "stats": stats_payload(session, participant),
             "character": character_state(session, participant, persist=True),
+            "title": titles,
         },
     )
 
@@ -327,6 +346,27 @@ def character_wardrobe(
     session: Session = Depends(get_db_session),
 ):
     return success(request, character_state(session, participant, persist=True))
+
+
+@router.get("/titles")
+def get_titles(
+    request: Request,
+    participant: Participant = Depends(participant_dependency),
+    session: Session = Depends(get_db_session),
+):
+    state = title_state(session, participant)
+    session.commit()
+    return success(request, state)
+
+
+@router.put("/titles/equip")
+def put_title_equipment(
+    request: Request,
+    payload: TitleEquipmentRequest,
+    participant: Participant = Depends(participant_dependency),
+    session: Session = Depends(get_db_session),
+):
+    return success(request, equip_title(session, participant, payload.title_id))
 
 
 @router.put("/character/equipment")
@@ -968,6 +1008,77 @@ def admin_preview_aura(
 ):
     require_permission(session, admin_token_from_request(request), "aura.read")
     return success(request, preview_aura(session, aura_id, character_id))
+
+
+@router.get("/admin/titles")
+def admin_get_titles(
+    request: Request,
+    q: str = "",
+    family: str = "ALL",
+    display_type: str = "ALL",
+    active: str = "ALL",
+    session: Session = Depends(get_db_session),
+):
+    require_permission(session, admin_token_from_request(request), "title.read")
+    return success(
+        request,
+        list_admin_titles(
+            session, query=q, family=family, display_type=display_type, active=active
+        ),
+    )
+
+
+@router.post("/admin/titles")
+def admin_create_title(
+    request: Request,
+    payload: AdminTitleRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "title.write")
+    return success(request, {"title": create_title(session, principal, payload.model_dump())})
+
+
+@router.patch("/admin/titles/{title_id}")
+def admin_update_title(
+    request: Request,
+    title_id: str,
+    payload: AdminTitleUpdateRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "title.write")
+    return success(
+        request,
+        {
+            "title": update_title(
+                session, principal, title_id, payload.model_dump(exclude_unset=True)
+            )
+        },
+    )
+
+
+@router.get("/admin/titles/{title_id}/owners")
+def admin_title_owners(
+    request: Request,
+    title_id: str,
+    q: str = "",
+    session: Session = Depends(get_db_session),
+):
+    require_permission(session, admin_token_from_request(request), "title.read")
+    return success(request, {"items": list_title_owners(session, title_id, q)})
+
+
+@router.post("/admin/titles/{title_id}/grant")
+def admin_grant_title(
+    request: Request,
+    title_id: str,
+    payload: AdminTitleGrantRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "title.write")
+    return success(
+        request,
+        manual_grant_title(session, principal, title_id, payload.participant_query),
+    )
 
 
 @router.post("/admin/levels")
@@ -2343,6 +2454,7 @@ def admin_get_quests(
                     "target_value": float(row.target_value),
                     "unit": row.unit,
                     "reward_xp": row.reward_xp,
+                    "reward_title_id": row.reward_title_id,
                     "period_type": row.period_type,
                     "starts_at": row.starts_at.isoformat() if row.starts_at else None,
                     "ends_at": row.ends_at.isoformat() if row.ends_at else None,
@@ -2360,12 +2472,18 @@ def admin_create_quest(
     request: Request, payload: AdminQuestRequest, session: Session = Depends(get_db_session)
 ):
     principal = require_permission(session, admin_token_from_request(request), "quests.write")
+    if payload.reward_title_id:
+        from .models import TitleCatalog
+
+        if not session.get(TitleCatalog, payload.reward_title_id):
+            raise DomainError("TITLE_NOT_FOUND", "Quest reward title not found.", 404)
     quest = Quest(
         name=payload.name,
         quest_type=payload.quest_type,
         target_value=payload.target_value,
         unit=payload.unit,
         reward_xp=payload.reward_xp,
+        reward_title_id=payload.reward_title_id,
         period_type=payload.period_type,
         starts_at=parse_datetime(payload.starts_at) if payload.starts_at else None,
         ends_at=parse_datetime(payload.ends_at) if payload.ends_at else None,
@@ -2404,6 +2522,13 @@ def admin_update_quest(
             if values[field] < 0:
                 raise DomainError("INVALID_QUEST", "Quest target and reward must be non-negative.")
             setattr(quest, field, values[field])
+    if "reward_title_id" in values:
+        if values["reward_title_id"]:
+            from .models import TitleCatalog
+
+            if not session.get(TitleCatalog, values["reward_title_id"]):
+                raise DomainError("TITLE_NOT_FOUND", "Quest reward title not found.", 404)
+        quest.reward_title_id = values["reward_title_id"]
     for field in ("starts_at", "ends_at"):
         if field in values:
             setattr(quest, field, parse_datetime(values[field]) if values[field] else None)

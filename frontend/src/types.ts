@@ -34,6 +34,50 @@ export interface ParticipantData {
   guild: string | null;
 }
 
+export type TitleFamily = 'CLASSIC' | 'ROYAL' | 'ELEMENTAL';
+export type TitleDisplayType = 'TEXT' | 'NAMEPLATE';
+export type TitleRarity =
+  | 'COMMON'
+  | 'UNCOMMON'
+  | 'RARE'
+  | 'EPIC'
+  | 'LEGENDARY'
+  | 'MYTHIC';
+export type TitleUnlockMethod = 'LEVEL' | 'QUEST_REWARD' | 'MANUAL_GRANT';
+
+export interface TitleData {
+  id: string;
+  title_id: string;
+  name: string;
+  description?: string | null;
+  family: string;
+  display_type: TitleDisplayType;
+  rarity: string;
+  nameplate_asset_ref?: string | null;
+  nameplate_text_safe_area?: { x: number; y: number; width: number; height: number } | null;
+  text_color?: string | null;
+  text_gradient?: { angleDeg?: number; colors?: string[] } | null;
+  text_outline?: { color?: string; width?: number } | null;
+  glow_config?: { enabled?: boolean; color?: string; blur?: number } | null;
+  ornament?: string | null;
+  unlock_method: TitleUnlockMethod | string;
+  unlock_config?: { minimum_level?: number } | null;
+  required_level?: number | null;
+  enabled: boolean;
+  sort_order: number;
+  unlocked: boolean;
+  equipped: boolean;
+  locked_reason?: string | null;
+  owner_count?: number;
+}
+
+export interface TitleState {
+  active_title: TitleData | null;
+  catalog: TitleData[];
+  owned_count: number;
+  level: number;
+}
+
 export interface CharacterEvolutionData {
   id: string;
   name: string;
@@ -130,6 +174,7 @@ export interface ParticipantStats {
   total_xp: number;
   current_level: number;
   current_level_name: string;
+  current_level_xp: number;
   next_level_xp: number | null;
   total_activities: number;
   total_distance_km: number;
@@ -143,6 +188,7 @@ export interface QuestData {
   target_value: number;
   unit: string;
   reward_xp: number;
+  reward_title_id?: string | null;
   period_type: string;
   starts_at: string | null;
   ends_at: string | null;
@@ -294,6 +340,10 @@ export interface AdminAura {
   unlocked?: boolean;
   equipped?: boolean;
   locked_reason?: string | null;
+}
+
+export interface AdminTitle extends TitleData {
+  owner_count: number;
 }
 
 export interface AdminParticipant {

@@ -180,6 +180,9 @@ class Quest(TimestampMixin, Base):
     target_value: Mapped[Decimal] = mapped_column(Numeric(12, 3), nullable=False)
     unit: Mapped[str] = mapped_column(String(24), nullable=False)
     reward_xp: Mapped[int] = mapped_column(Integer, nullable=False)
+    reward_title_id: Mapped[str | None] = mapped_column(
+        String(120), ForeignKey("title_catalog.title_id", ondelete="RESTRICT")
+    )
     period_type: Mapped[str] = mapped_column(String(24), nullable=False)
     starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -806,6 +809,65 @@ class AuraCatalog(Base):
     display_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
+    )
+
+
+class TitleCatalog(TimestampMixin, Base):
+    """Central catalog for static TEXT and NAMEPLATE participant titles."""
+
+    __tablename__ = "title_catalog"
+
+    title_id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    family: Mapped[str] = mapped_column(String(32), nullable=False)
+    display_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    rarity: Mapped[str] = mapped_column(String(32), nullable=False)
+    nameplate_asset_ref: Mapped[str | None] = mapped_column(String(240))
+    nameplate_text_safe_area: Mapped[dict[str, int] | None] = mapped_column(JSON)
+    text_color: Mapped[str | None] = mapped_column(String(32))
+    text_gradient: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    text_outline: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    glow_config: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    ornament: Mapped[str | None] = mapped_column(String(120))
+    unlock_method: Mapped[str] = mapped_column(String(32), default="LEVEL", nullable=False)
+    unlock_config: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+
+class TitleOwnership(Base):
+    __tablename__ = "title_ownerships"
+    __table_args__ = (
+        UniqueConstraint("participant_id", "title_id", name="uq_title_ownership"),
+        Index("ix_title_ownership_participant", "participant_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    participant_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("participants.id", ondelete="RESTRICT"), nullable=False
+    )
+    title_id: Mapped[str] = mapped_column(
+        String(120), ForeignKey("title_catalog.title_id", ondelete="RESTRICT"), nullable=False
+    )
+    unlocked_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    unlock_source: Mapped[str] = mapped_column(String(32), default="LEVEL", nullable=False)
+    reward_reference: Mapped[str | None] = mapped_column(String(200))
+
+
+class ParticipantTitleSetting(Base):
+    __tablename__ = "participant_title_settings"
+
+    participant_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("participants.id", ondelete="RESTRICT"), primary_key=True
+    )
+    active_title_id: Mapped[str | None] = mapped_column(
+        String(120), ForeignKey("title_catalog.title_id", ondelete="RESTRICT")
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
