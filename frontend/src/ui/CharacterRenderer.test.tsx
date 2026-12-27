@@ -116,6 +116,40 @@ describe('CharacterRenderer', () => {
     expect(document.querySelector('.ora-character__aura--shield')).toBeInTheDocument();
   });
 
+  it('renders supplied head effects in a separate animated layer above the sprite', () => {
+    render(
+      <CharacterRenderer
+        character={{
+          id: 'orathian-champion',
+          name: 'Orathian Champion',
+          min_level: 50,
+          max_level: null,
+          theme_color: '#F6C65B',
+          visual_effect: null,
+          sprite_asset: 'characters/v1/orathian-champion.png',
+          enabled: true,
+          sort_order: 3,
+        }}
+        headEffect={{
+          aura_id: 'halo-blue',
+          type: 'halo',
+          color: 'blue',
+          animation_fps: 12,
+          animation_loop: true,
+          display_scale: 0.45,
+          offset_y: -60,
+        }}
+        animate={false}
+      />,
+    );
+    expect(document.querySelector('[data-head-effect-id="halo-blue"]')).toHaveStyle({
+      display: 'block',
+      backgroundSize: '600% 400%',
+      transform: 'translate(0px, -60px) scale(0.45)',
+    });
+    expect(document.querySelector('.ora-character__head-effect')).toBeInTheDocument();
+  });
+
   it('supports explicit no-aura custom previews without falling back to defaults', () => {
     render(
       <CharacterRenderer

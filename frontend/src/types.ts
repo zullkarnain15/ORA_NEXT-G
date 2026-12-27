@@ -59,9 +59,13 @@ export const AURA_COLORS = ['blue', 'green', 'red', 'gold'] as const;
 
 export type AuraType = (typeof AURA_TYPES)[number];
 export type AuraColor = (typeof AURA_COLORS)[number];
+export const HEAD_EFFECT_TYPES = ['halo', 'crown'] as const;
+export type HeadEffectType = (typeof HEAD_EFFECT_TYPES)[number];
+export type CosmeticType = AuraType | HeadEffectType;
+export type CosmeticSlot = 'BODY_AURA' | 'HEAD_EFFECT';
 
 export interface AuraSelection {
-  type: AuraType;
+  type: CosmeticType;
   color: AuraColor;
   aura_id?: string;
   name?: string;
@@ -86,6 +90,8 @@ export interface AuraOption extends AuraSelection {
   unlock_condition?: string;
   auto_equip_priority?: number;
   asset_ref?: string | null;
+  slot?: CosmeticSlot;
+  display_order?: number;
   unlocked: boolean;
   equipped: boolean;
   locked_reason?: string | null;
@@ -100,8 +106,11 @@ export interface CharacterState {
   unlocked_count: number;
   equipped_aura: AuraSelection | null;
   secondary_aura: AuraSelection | null;
+  equipped_head_effect?: AuraSelection | null;
   aura_catalog: AuraOption[];
+  head_effect_catalog?: AuraOption[];
   aura_unlocked_count?: number;
+  head_effect_unlocked_count?: number;
 }
 
 export interface ParticipantStats {
@@ -246,7 +255,7 @@ export interface AdminCharacterConfig {
 export interface AdminAura {
   id: string;
   aura_id: string;
-  type: AuraType;
+  type: CosmeticType;
   color: AuraColor;
   label: string;
   name: string;
@@ -265,6 +274,8 @@ export interface AdminAura {
   offset_y: number;
   render_layer: 'behind-character' | 'above-character';
   asset_ref: string | null;
+  slot: CosmeticSlot;
+  display_order: number;
   unlocked?: boolean;
   equipped?: boolean;
   locked_reason?: string | null;

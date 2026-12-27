@@ -346,8 +346,10 @@ def character_equipment(
             payload.character_id,
             aura=payload.aura.model_dump() if payload.aura else None,
             secondary_aura=payload.secondary_aura.model_dump() if payload.secondary_aura else None,
+            head_effect_id=payload.head_effect_id,
             aura_requested="aura" in fields,
             secondary_aura_requested="secondary_aura" in fields,
+            head_effect_requested="head_effect_id" in fields,
         ),
     )
 
@@ -917,6 +919,7 @@ def admin_get_auras(
     category: str = "ALL",
     rarity: str = "ALL",
     active: str = "ALL",
+    slot: str = "ALL",
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
     session: Session = Depends(get_db_session),
@@ -930,6 +933,7 @@ def admin_get_auras(
             category=category,
             rarity=rarity,
             active=active,
+            slot=slot,
             limit=limit,
             offset=offset,
         ),

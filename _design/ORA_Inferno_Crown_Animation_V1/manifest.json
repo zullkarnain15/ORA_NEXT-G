@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "category": "CROWN",
+  "frameWidth": 256,
+  "frameHeight": 256,
+  "columns": 6,
+  "rows": 4,
+  "frameCount": 24,
+  "fps": 12,
+  "loop": true,
+  "playback": "row-major",
+  "pivot": {
+    "x": 0.5,
+    "y": 0.797
+  },
+  "anchor": "head_top",
+  "animation": "flame turbulence, sweeping gold glint, rising embers and twinkling stars",
+  "auras": [
+    {
+      "id": "crown-inferno",
+      "name": "Inferno Crown",
+      "asset": "sprites/crown-inferno.png",
+      "preview": "previews/crown-inferno.gif"
+    }
+  ]
+}

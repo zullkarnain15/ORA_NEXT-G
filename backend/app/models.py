@@ -796,6 +796,8 @@ class AuraCatalog(Base):
         String(32), default="behind-character", nullable=False
     )
     asset_ref: Mapped[str | None] = mapped_column(String(240))
+    cosmetic_slot: Mapped[str] = mapped_column(String(32), default="BODY_AURA", nullable=False)
+    display_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False
     )
@@ -854,6 +856,8 @@ class CharacterSetting(Base):
     equipped_aura_color: Mapped[str | None] = mapped_column(String(24))
     equipped_secondary_aura_type: Mapped[str | None] = mapped_column(String(24))
     equipped_secondary_aura_color: Mapped[str | None] = mapped_column(String(24))
+    head_effect_customized: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    equipped_head_effect_id: Mapped[str | None] = mapped_column(String(120))
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
     )

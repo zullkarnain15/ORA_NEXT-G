@@ -44,6 +44,7 @@ class CharacterEquipmentRequest(BaseModel):
     character_id: str | None = None
     aura: AuraSelectionRequest | None = None
     secondary_aura: AuraSelectionRequest | None = None
+    head_effect_id: str | None = None
 
 
 class GPSPointRequest(BaseModel):
@@ -241,6 +242,8 @@ class AdminAuraUpdateRequest(BaseModel):
     offset_x: float | None = Field(default=None, ge=-200, le=200)
     offset_y: float | None = Field(default=None, ge=-200, le=200)
     render_layer: str | None = None
+    slot: str | None = Field(default=None, min_length=1, max_length=32)
+    display_order: int | None = Field(default=None, ge=-100000, le=100000)
     reset_visual_settings: bool = False
 
 

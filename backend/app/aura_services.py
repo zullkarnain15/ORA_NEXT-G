@@ -14,6 +14,7 @@ from .services import DomainError, utc_now
 
 UNLOCK_CONDITIONS = ("MINIMUM_LEVEL",)
 RENDER_LAYERS = ("behind-character", "above-character")
+COSMETIC_SLOTS = ("BODY_AURA", "HEAD_EFFECT")
 
 
 def _number(value: Decimal | int | float | None, default: float = 0) -> float:
@@ -45,6 +46,8 @@ def aura_payload(
         "offset_y": _number(row.offset_y),
         "render_layer": row.render_layer,
         "asset_ref": row.asset_ref,
+        "slot": row.cosmetic_slot,
+        "display_order": row.display_order,
         "unlocked": unlocked,
         "equipped": equipped,
         "locked_reason": None
@@ -75,6 +78,7 @@ def list_auras(
     category: str = "ALL",
     rarity: str = "ALL",
     active: str = "ALL",
+    slot: str = "ALL",
     limit: int = 50,
     offset: int = 0,
 ) -> dict[str, Any]:
@@ -94,10 +98,18 @@ def list_auras(
         filters.append(AuraCatalog.rarity == rarity.upper())
     if active.upper() in {"ACTIVE", "INACTIVE"}:
         filters.append(AuraCatalog.active.is_(active.upper() == "ACTIVE"))
+    if slot.upper() in COSMETIC_SLOTS:
+        filters.append(AuraCatalog.cosmetic_slot == slot.upper())
     statement = (
         select(AuraCatalog)
         .where(*filters)
-        .order_by(AuraCatalog.category, AuraCatalog.auto_equip_priority, AuraCatalog.aura_id)
+        .order_by(
+            AuraCatalog.cosmetic_slot,
+            AuraCatalog.display_order,
+            AuraCatalog.category,
+            AuraCatalog.auto_equip_priority,
+            AuraCatalog.aura_id,
+        )
     )
     total = session.scalar(select(func.count()).select_from(statement.subquery())) or 0
     rows = session.scalars(statement.offset(offset).limit(limit)).all()
@@ -117,6 +129,17 @@ def get_aura(session: Session, aura_id: str) -> AuraCatalog:
 
 
 def _defaults_for(row: AuraCatalog) -> dict[str, Any]:
+    if row.cosmetic_slot == "HEAD_EFFECT":
+        is_crown = row.aura_type == "crown"
+        return {
+            "animation_fps": 12,
+            "animation_loop": True,
+            "display_scale": Decimal("0.42" if is_crown else "0.45"),
+            "opacity": Decimal("1.000"),
+            "offset_x": Decimal("0.00"),
+            "offset_y": Decimal("-58.00" if is_crown else "-60.00"),
+            "render_layer": "above-character",
+        }
     return {
         "animation_fps": 12,
         "animation_loop": True,
@@ -159,12 +182,17 @@ def update_aura(
     rarity = str(payload.get("rarity", row.rarity)).strip().upper()
     if not name or not category or not rarity:
         raise DomainError("AURA_METADATA_INVALID", "Name, category and rarity are required.", 422)
+    cosmetic_slot = str(payload.get("slot", row.cosmetic_slot)).strip().upper()
+    if cosmetic_slot not in COSMETIC_SLOTS:
+        raise DomainError("AURA_SLOT_INVALID", "Cosmetic slot is invalid.", 422)
     row.name = name
     row.description = payload.get("description", row.description)
     row.category = category
     row.rarity = rarity
     row.active = bool(payload.get("active", row.active))
     row.auto_equip_priority = int(payload.get("auto_equip_priority", row.auto_equip_priority))
+    row.cosmetic_slot = cosmetic_slot
+    row.display_order = int(payload.get("display_order", row.display_order))
     row.unlock_condition = unlock_condition
     row.required_level = int(required_level) if required_level is not None else None
     if payload.get("reset_visual_settings"):

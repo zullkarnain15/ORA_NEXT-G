@@ -1378,6 +1378,13 @@
   padding: 10px 12px 12px;
   width: 100%;
 }
+.wardrobe-aura-sheet.is-head-effect-sheet {
+  height: auto;
+  max-height: calc(100dvh - 24px - env(safe-area-inset-bottom));
+}
+.wardrobe-aura-sheet.is-head-effect-sheet .wardrobe-aura-sheet-scroll {
+  max-height: min(42dvh, 340px);
+}
 .wardrobe-sheet-handle {
   background: var(--orathia-cream-muted);
   border-radius: 999px;

@@ -130,6 +130,7 @@ export const api = {
     character_id?: string | null;
     aura?: AuraSelection | null;
     secondary_aura?: AuraSelection | null;
+    head_effect_id?: string | null;
   }) =>
     request<CharacterState>('/character/equipment', {
       method: 'PUT',
@@ -358,7 +359,13 @@ export const api = {
         created_at: string;
       }>;
     }>('/admin/characters/audit'),
-  adminAuras: (filters: { q?: string; category?: string; rarity?: string; active?: string } = {}) => {
+  adminAuras: (filters: {
+    q?: string;
+    category?: string;
+    rarity?: string;
+    active?: string;
+    slot?: string;
+  } = {}) => {
     const params = new globalThis.URLSearchParams();
     Object.entries(filters).forEach(([key, value]) => {
       if (value) params.set(key, value);

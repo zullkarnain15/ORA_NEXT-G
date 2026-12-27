@@ -83,6 +83,23 @@
   z-index: 3;
 }
 
+/* Head-effect cells are square source frames. The 4:3 layer keeps their
+   original aspect ratio while the parent follows the animated character. */
+.ora-character__head-effect {
+  position: absolute;
+  top: 0;
+  left: -16.6667%;
+  width: 133.3334%;
+  height: 100%;
+  z-index: 4;
+  display: none;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
+  user-select: none;
+  transform-origin: center center;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ora-character img {
     animation: none;

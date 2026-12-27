@@ -4,6 +4,7 @@ import type {
   AuraColor,
   AuraSelection,
   AuraType,
+  HeadEffectType,
   CharacterEvolutionData,
 } from '../types';
 import adventureRunner from '../assets/orathia/characters/v1/adventure-runner.png';
@@ -22,6 +23,9 @@ import circleShieldBlueAtlas from '../assets/orathia/auras/v2/circle-shield-blue
 import circleShieldGoldAtlas from '../assets/orathia/auras/v2/circle-shield-gold.png';
 import circleShieldGreenAtlas from '../assets/orathia/auras/v2/circle-shield-green.png';
 import circleShieldRedAtlas from '../assets/orathia/auras/v2/circle-shield-red.png';
+import haloBlueAtlas from '../assets/orathia/head-effects/halo-blue.png';
+import haloGoldAtlas from '../assets/orathia/head-effects/halo-gold.png';
+import infernoCrownAtlas from '../assets/orathia/head-effects/crown-inferno.png';
 
 export type CharacterAnimationState = 'IDLE' | 'WALK' | 'RUN';
 export type CharacterFacing = 'LEFT' | 'RIGHT';
@@ -54,15 +58,33 @@ const circleShieldAtlases: Record<AuraColor, string> = {
   gold: circleShieldGoldAtlas,
 };
 
+const headEffectAtlases: Record<HeadEffectType, string> = {
+  halo: haloBlueAtlas,
+  crown: infernoCrownAtlas,
+};
+
 type AuraAtlas = {
   url: string;
   columns: number;
   rows: number;
   frameCount: number;
   colorRows: boolean;
+  headEffect?: boolean;
 };
 
 function auraAtlasFor(layer: AuraSelection): AuraAtlas {
+  if (layer.type === 'halo' || layer.type === 'crown') {
+    return {
+      url: layer.type === 'halo' && layer.color === 'gold'
+        ? haloGoldAtlas
+        : headEffectAtlases[layer.type],
+      columns: 6,
+      rows: 4,
+      frameCount: 24,
+      colorRows: false,
+      headEffect: true,
+    };
+  }
   if (layer.type === 'shield') {
     return {
       url: circleShieldAtlases[layer.color],
@@ -70,6 +92,7 @@ function auraAtlasFor(layer: AuraSelection): AuraAtlas {
       rows: 4,
       frameCount: 24,
       colorRows: false,
+      headEffect: false,
     };
   }
   return {
@@ -78,6 +101,7 @@ function auraAtlasFor(layer: AuraSelection): AuraAtlas {
     rows: 4,
     frameCount: 8,
     colorRows: true,
+    headEffect: false,
   };
 }
 
@@ -106,10 +130,21 @@ function preloadAura(url: string) {
   image.src = url;
 }
 
-function validAura(value: AuraSelection | null | undefined): AuraSelection | null {
+function validBodyAura(value: AuraSelection | null | undefined): AuraSelection | null {
   if (
     !value ||
     (value.type !== 'shield' && !(value.type in auraAtlases)) ||
+    !['blue', 'green', 'red', 'gold'].includes(value.color)
+  ) {
+    return null;
+  }
+  return value;
+}
+
+function validHeadEffect(value: AuraSelection | null | undefined): AuraSelection | null {
+  if (
+    !value ||
+    (value.type !== 'halo' && value.type !== 'crown') ||
     !['blue', 'green', 'red', 'gold'].includes(value.color)
   ) {
     return null;
@@ -133,12 +168,12 @@ function resolveAuras(
   const fallback = defaultAuras[character?.id ?? ''];
   const primary =
     explicitAura !== undefined
-      ? validAura(explicitAura)
-      : validAura(character?.aura) ?? validAura(character?.default_aura);
+      ? validBodyAura(explicitAura)
+      : validBodyAura(character?.aura) ?? validBodyAura(character?.default_aura);
   const secondary =
     explicitSecondaryAura !== undefined
-      ? validAura(explicitSecondaryAura)
-      : validAura(character?.secondary_aura);
+      ? validBodyAura(explicitSecondaryAura)
+      : validBodyAura(character?.secondary_aura);
   const selections = explicitAura !== undefined
     ? primary
       ? [{ ...primary }, ...(secondary ? [{ ...secondary }] : [])]
@@ -226,6 +261,7 @@ export function CharacterRenderer({
   autoSequence = false,
   aura,
   secondaryAura,
+  headEffect,
   animate = true,
 }: {
   character: CharacterEvolutionData | null | undefined;
@@ -237,6 +273,7 @@ export function CharacterRenderer({
   autoSequence?: boolean;
   aura?: AuraSelection | null;
   secondaryAura?: AuraSelection | null;
+  headEffect?: AuraSelection | null;
   animate?: boolean;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -244,6 +281,7 @@ export function CharacterRenderer({
   const visualRef = useRef<HTMLDivElement>(null);
   const spriteRef = useRef<HTMLDivElement>(null);
   const auraRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const headEffectRef = useRef<HTMLDivElement>(null);
   const auraClockRef = useRef<{ key: string; startedAt: number } | null>(null);
   const atlas = character ? atlases[character.id] : undefined;
   const sprite = character ? sprites[character.id] ?? noviceAdventurer : undefined;
@@ -251,11 +289,23 @@ export function CharacterRenderer({
     () => resolveAuras(character, aura, secondaryAura),
     [aura, character, secondaryAura],
   );
+  const headEffectLayer = validHeadEffect(headEffect);
   const auraKey = auraLayers
     .map(({ type, color, animation_fps, animation_loop, display_scale, opacity, offset_x, offset_y, render_layer }) =>
       `${type}-${color}-${animation_fps ?? 12}-${animation_loop ?? true}-${display_scale ?? 1}-${opacity ?? 1}-${offset_x ?? 0}-${offset_y ?? 0}-${render_layer ?? ''}`,
     )
     .join('|');
+  const headEffectKey = headEffectLayer
+    ? [
+        headEffectLayer.aura_id ?? `${headEffectLayer.type}-${headEffectLayer.color}`,
+        headEffectLayer.animation_fps ?? 12,
+        headEffectLayer.animation_loop ?? true,
+        headEffectLayer.display_scale ?? 1,
+        headEffectLayer.opacity ?? 1,
+        headEffectLayer.offset_x ?? 0,
+        headEffectLayer.offset_y ?? 0,
+      ].join('-')
+    : 'none';
 
   useEffect(() => {
     if (!atlas || !rootRef.current || !actorRef.current || !visualRef.current || !spriteRef.current) {
@@ -266,14 +316,16 @@ export function CharacterRenderer({
     const actor = actorRef.current;
     const visual = visualRef.current;
     const frame = spriteRef.current;
+    const headFrame = headEffectRef.current;
     const auraFrames = auraRefs.current.filter((item): item is HTMLDivElement => item !== null);
     let active = true;
     let visible = true;
     const motionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     let reducedMotion = motionQuery?.matches ?? false;
     const startedAt = window.performance.now();
-    if (auraClockRef.current?.key !== auraKey) {
-      auraClockRef.current = { key: auraKey, startedAt };
+    const animationKey = `${auraKey}|head:${headEffectKey}`;
+    if (auraClockRef.current?.key !== animationKey) {
+      auraClockRef.current = { key: animationKey, startedAt };
     }
     const auraStartedAt = auraClockRef.current.startedAt;
     let requestId: number | null = null;
@@ -322,10 +374,35 @@ export function CharacterRenderer({
       });
     };
 
+    const renderHeadEffect = (elapsedMs: number) => {
+      if (!headFrame || !headEffectLayer) {
+        if (headFrame) headFrame.style.display = 'none';
+        return;
+      }
+      const atlasDefinition = auraAtlasFor(headEffectLayer);
+      const fps = Math.max(1, Math.min(60, headEffectLayer.animation_fps ?? 12));
+      const frameIndex = Math.floor((Math.max(0, elapsedMs) / 1000) * fps);
+      const atlasFrame = headEffectLayer.animation_loop
+        ? frameIndex % atlasDefinition.frameCount
+        : Math.min(frameIndex, atlasDefinition.frameCount - 1);
+      const col = atlasFrame % atlasDefinition.columns;
+      const row = Math.floor(atlasFrame / atlasDefinition.columns);
+      headFrame.style.display = 'block';
+      headFrame.style.backgroundImage = `url(${atlasDefinition.url})`;
+      headFrame.style.backgroundSize = `${atlasDefinition.columns * 100}% ${atlasDefinition.rows * 100}%`;
+      headFrame.style.backgroundPosition = `${(col / (atlasDefinition.columns - 1)) * 100}% ${(row / (atlasDefinition.rows - 1)) * 100}%`;
+      const offsetX = Number(headEffectLayer.offset_x ?? 0);
+      const offsetY = Number(headEffectLayer.offset_y ?? 0);
+      const displayScale = Number(headEffectLayer.display_scale ?? 1);
+      headFrame.style.transform = `translate(${offsetX}px, ${offsetY}px) scale(${displayScale})`;
+      headFrame.style.opacity = String(headEffectLayer.opacity ?? 1);
+    };
+
     const renderStatic = () => {
       const direction = autoSequence ? 'RIGHT' : facing;
       render(autoSequence ? 'IDLE' : animation, 0, autoSequence ? -travelPercent : 0, direction);
       renderAura(0, direction);
+      renderHeadEffect(0);
     };
     const stop = () => {
       if (requestId !== null) {
@@ -358,6 +435,7 @@ export function CharacterRenderer({
         render(animation, frameIndex, 0, facing);
       }
       renderAura(time - auraStartedAt, direction);
+      renderHeadEffect(time - auraStartedAt);
       requestId = window.requestAnimationFrame(tick);
     };
 
@@ -392,6 +470,7 @@ export function CharacterRenderer({
     motionQuery?.addEventListener?.('change', onMotionChange);
     frame.style.backgroundImage = `url(${atlas})`;
     auraLayers.forEach((layer) => preloadAura(auraAtlasFor(layer).url));
+    if (headEffectLayer) preloadAura(auraAtlasFor(headEffectLayer).url);
     renderStatic();
     start();
     return () => {
@@ -401,7 +480,7 @@ export function CharacterRenderer({
       document.removeEventListener('visibilitychange', onVisibilityChange);
       motionQuery?.removeEventListener?.('change', onMotionChange);
     };
-  }, [animation, animationSpeed, animate, atlas, autoSequence, auraKey, auraLayers, facing]);
+  }, [animation, animationSpeed, animate, atlas, autoSequence, auraKey, auraLayers, facing, headEffectKey, headEffectLayer]);
 
   if (!character) {
     return (
@@ -441,6 +520,12 @@ export function CharacterRenderer({
               aria-hidden="true"
             />
           ))}
+          <div
+            ref={headEffectRef}
+            className="ora-character__head-effect"
+            data-head-effect-id={headEffectLayer?.aura_id ?? 'none'}
+            aria-hidden="true"
+          />
           {atlas ? (
             <div ref={spriteRef} className="ora-character__sprite" aria-hidden="true" />
           ) : (

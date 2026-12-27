@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "category": "HALO",
+  "frameWidth": 256,
+  "frameHeight": 256,
+  "columns": 6,
+  "rows": 4,
+  "frameCount": 24,
+  "fps": 12,
+  "loop": true,
+  "playback": "row-major",
+  "pivot": {
+    "x": 0.5,
+    "y": 0.55
+  },
+  "anchor": "above_head",
+  "animation": "periodic glow, orbiting light, twinkling rising particles and subtle hover",
+  "auras": [
+    {
+      "id": "halo-blue",
+      "name": "Celestial Blue Halo",
+      "asset": "sprites/halo-blue.png",
+      "preview": "previews/halo-blue.gif"
+    },
+    {
+      "id": "halo-gold",
+      "name": "Divine Gold Halo",
+      "asset": "sprites/halo-gold.png",
+      "preview": "previews/halo-gold.gif"
+    }
+  ]
+}

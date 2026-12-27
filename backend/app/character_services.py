@@ -362,6 +362,8 @@ def character_state(
     catalog_rows, owned_aura_ids, aura_changed = _sync_aura_ownership(
         session, participant, level, unlock_all=local_uat_unlock_all
     )
+    body_catalog_rows = [row for row in catalog_rows if row.cosmetic_slot == "BODY_AURA"]
+    head_effect_rows = [row for row in catalog_rows if row.cosmetic_slot == "HEAD_EFFECT"]
     changed = aura_changed
     for row in rows:
         if (
@@ -402,8 +404,9 @@ def character_state(
     default_aura, default_secondary_aura = _row_default_auras(equipped)
     default_aura_id = _aura_id(default_aura)
     default_secondary_id = _aura_id(default_secondary_aura)
-    auto_aura_row = _auto_aura(catalog_rows, owned_aura_ids, default_aura_id)
+    auto_aura_row = _auto_aura(body_catalog_rows, owned_aura_ids, default_aura_id)
     catalog_by_id = {row.aura_id: row for row in catalog_rows}
+    body_catalog_by_id = {row.aura_id: row for row in body_catalog_rows}
     aura_fallback = False
     equipped_aura = _catalog_selection(auto_aura_row) or default_aura
     equipped_secondary_aura = _catalog_selection(
@@ -422,9 +425,9 @@ def character_state(
                 setting.equipped_secondary_aura_type, setting.equipped_secondary_aura_color
             )
         )
-        selected_aura_row = catalog_by_id.get(selected_aura_id) if selected_aura_id else None
+        selected_aura_row = body_catalog_by_id.get(selected_aura_id) if selected_aura_id else None
         selected_secondary_row = (
-            catalog_by_id.get(selected_secondary_id) if selected_secondary_id else None
+            body_catalog_by_id.get(selected_secondary_id) if selected_secondary_id else None
         )
         if selected_aura_id is None:
             equipped_aura = None
@@ -446,6 +449,25 @@ def character_state(
             aura_fallback = True
         else:
             equipped_secondary_aura = _catalog_selection(selected_secondary_row)
+    equipped_head_effect = None
+    head_effect_fallback = False
+    if setting.mode == "CUSTOM" and setting.head_effect_customized:
+        selected_head_effect = (
+            catalog_by_id.get(setting.equipped_head_effect_id)
+            if setting.equipped_head_effect_id
+            else None
+        )
+        if setting.equipped_head_effect_id is None:
+            equipped_head_effect = None
+        elif (
+            selected_head_effect is None
+            or not selected_head_effect.active
+            or selected_head_effect.cosmetic_slot != "HEAD_EFFECT"
+            or selected_head_effect.aura_id not in owned_aura_ids
+        ):
+            head_effect_fallback = True
+        else:
+            equipped_head_effect = _catalog_selection(selected_head_effect)
     collection = []
     for row in rows:
         row_default_aura, row_secondary_aura = _row_default_auras(row)
@@ -470,7 +492,9 @@ def character_state(
             **evolution_row_payload(equipped),
             "aura": equipped_aura,
             "secondary_aura": equipped_secondary_aura,
+            "head_effect": equipped_head_effect,
             "aura_fallback": aura_fallback,
+            "head_effect_fallback": head_effect_fallback,
             "fallback": equipped.stable_id
             != (setting.equipped_character_id if setting.mode == "CUSTOM" else auto.stable_id),
         },
@@ -478,10 +502,19 @@ def character_state(
         "unlocked_count": len(owned_rows),
         "equipped_aura": equipped_aura,
         "secondary_aura": equipped_secondary_aura,
+        "equipped_head_effect": equipped_head_effect,
         "aura_unlocked_count": sum(
-            1 for row in catalog_rows if row.active and row.aura_id in owned_aura_ids
+            1
+            for row in body_catalog_rows
+            if row.active and row.aura_id in owned_aura_ids
         ),
-        "aura_catalog": _aura_catalog(catalog_rows, owned_aura_ids, equipped_aura),
+        "head_effect_unlocked_count": sum(
+            1 for row in head_effect_rows if row.active and row.aura_id in owned_aura_ids
+        ),
+        "aura_catalog": _aura_catalog(body_catalog_rows, owned_aura_ids, equipped_aura),
+        "head_effect_catalog": _aura_catalog(
+            head_effect_rows, owned_aura_ids, equipped_head_effect
+        ),
     }
 
 
@@ -492,8 +525,10 @@ def equip_character(
     character_id: str | None,
     aura: dict[str, Any] | None = None,
     secondary_aura: dict[str, Any] | None = None,
+    head_effect_id: str | None = None,
     aura_requested: bool = False,
     secondary_aura_requested: bool = False,
+    head_effect_requested: bool = False,
 ) -> dict[str, Any]:
     normalized_mode = mode.strip().upper()
     if normalized_mode not in {"AUTO", "CUSTOM"}:
@@ -511,6 +546,8 @@ def equip_character(
         setting.equipped_aura_color = None
         setting.equipped_secondary_aura_type = None
         setting.equipped_secondary_aura_color = None
+        setting.head_effect_customized = False
+        setting.equipped_head_effect_id = None
     else:
         selected = next((row for row in state["collection"] if row["id"] == character_id), None)
         if not selected or not selected["unlocked"] or not selected["enabled"]:
@@ -561,6 +598,30 @@ def equip_character(
             )
             setting.equipped_secondary_aura_color = (
                 selected_secondary["color"] if selected_secondary else None
+            )
+        if head_effect_requested:
+            selected_head_effect = (
+                session.get(AuraCatalog, head_effect_id) if head_effect_id else None
+            )
+            if selected_head_effect and (
+                selected_head_effect.cosmetic_slot != "HEAD_EFFECT"
+                or not selected_head_effect.active
+                or not any(
+                    item["id"] == selected_head_effect.aura_id
+                    and item["unlocked"]
+                    for item in state["head_effect_catalog"]
+                )
+            ):
+                raise DomainError(
+                    "HEAD_EFFECT_LOCKED",
+                    "This head effect is not unlocked or available.",
+                    409,
+                )
+            if head_effect_id and selected_head_effect is None:
+                raise DomainError("HEAD_EFFECT_NOT_FOUND", "This head effect was not found.", 404)
+            setting.head_effect_customized = True
+            setting.equipped_head_effect_id = (
+                selected_head_effect.aura_id if selected_head_effect else None
             )
     session.commit()
     return character_state(session, participant)
