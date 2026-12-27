@@ -61,6 +61,32 @@ describe('CharacterRenderer', () => {
     expect(document.querySelector('[data-aura-id="sparkle-blue"]')).toBeInTheDocument();
   });
 
+  it('keeps the character and aura optical anchors aligned', () => {
+    render(
+      <CharacterRenderer
+        character={{
+          id: 'adventure-runner',
+          name: 'Adventure Runner',
+          min_level: 10,
+          max_level: 49,
+          theme_color: '#43C6B4',
+          visual_effect: null,
+          sprite_asset: 'characters/v1/adventure-runner.png',
+          enabled: true,
+          sort_order: 1,
+        }}
+        aura={{ type: 'power', color: 'blue' }}
+        animate={false}
+      />,
+    );
+    expect(document.querySelector('.ora-character__sprite')).toHaveStyle({
+      transform: 'translateX(-3px)',
+    });
+    expect(document.querySelector('[data-aura-id="power-blue"]')).toHaveStyle({
+      transform: 'translateX(4px)',
+    });
+  });
+
   it('supports explicit no-aura custom previews without falling back to defaults', () => {
     render(
       <CharacterRenderer

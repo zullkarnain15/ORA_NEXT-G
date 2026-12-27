@@ -129,6 +129,18 @@ const frameRates: Record<CharacterAnimationState, number> = {
 
 const sequenceDurationMs = { IDLE: 3000, WALK: 3000, RUN: 4000 } as const;
 const travelPercent = 12;
+const characterOpticalOffsetPx = -3;
+const auraOpticalOffsetsPx: Record<AuraType, number> = {
+  flame: 0,
+  power: 4,
+  shield: 2,
+  orbit: 4,
+  sparkle: 2,
+};
+
+function localOffsetForFacing(offset: number, direction: CharacterFacing) {
+  return direction === 'LEFT' ? -offset : offset;
+}
 
 export function idleFrame(elapsedMs: number) {
   return elapsedMs % 2800 >= 2650 ? 2 : 0;
@@ -231,25 +243,28 @@ export function CharacterRenderer({
       const row = state === 'IDLE' ? 0 : state === 'WALK' ? 1 : 2;
       const col = Math.min(frameCounts[state] - 1, Math.max(0, frameIndex));
       frame.style.backgroundPosition = `${(col / 5) * 100}% ${(row / 2) * 100}%`;
+      frame.style.transform = `translateX(${localOffsetForFacing(characterOpticalOffsetPx, direction)}px)`;
       visual.style.transform = direction === 'LEFT' ? 'scaleX(-1)' : 'scaleX(1)';
       actor.style.transform = `translateX(${offset}%)`;
       root.dataset.animationState = state;
       root.dataset.facing = direction;
     };
 
-    const renderAura = (frameIndex: number) => {
+    const renderAura = (frameIndex: number, direction: CharacterFacing) => {
       const col = Math.min(7, Math.max(0, frameIndex));
       auraFrames.forEach((auraFrame, index) => {
         const layer = auraLayers[index];
         if (!layer) return;
         auraFrame.style.backgroundImage = `url(${auraAtlases[layer.type]})`;
         auraFrame.style.backgroundPosition = `${(col / 7) * 100}% ${(['blue', 'green', 'red', 'gold'].indexOf(layer.color) / 3) * 100}%`;
+        auraFrame.style.transform = `translateX(${localOffsetForFacing(auraOpticalOffsetsPx[layer.type], direction)}px)`;
       });
     };
 
     const renderStatic = () => {
-      render(autoSequence ? 'IDLE' : animation, 0, autoSequence ? -travelPercent : 0, autoSequence ? 'RIGHT' : facing);
-      renderAura(0);
+      const direction = autoSequence ? 'RIGHT' : facing;
+      render(autoSequence ? 'IDLE' : animation, 0, autoSequence ? -travelPercent : 0, direction);
+      renderAura(0, direction);
     };
     const stop = () => {
       if (requestId !== null) {
@@ -269,17 +284,19 @@ export function CharacterRenderer({
         renderStatic();
         return;
       }
+      let direction = facing;
       if (autoSequence) {
         const sequence = getSequencePosition(time - startedAt);
         const elapsed = Math.max(0, time - startedAt);
         const frameIndex = sequence.state === 'IDLE' ? idleFrame(elapsed % 10000) : Math.floor((elapsed / 1000) * frameRates[sequence.state]) % frameCounts[sequence.state];
+        direction = sequence.facing;
         render(sequence.state, frameIndex, sequence.offset, sequence.facing);
       } else {
         const elapsed = Math.max(0, time - startedAt) * Math.max(0.1, animationSpeed);
         const frameIndex = animation === 'IDLE' ? idleFrame(elapsed) : Math.floor((elapsed / 1000) * frameRates[animation]) % frameCounts[animation];
         render(animation, frameIndex, 0, facing);
       }
-      renderAura(Math.floor(((time - auraStartedAt) / 1000) * 12) % 8);
+      renderAura(Math.floor(((time - auraStartedAt) / 1000) * 12) % 8, direction);
       requestId = window.requestAnimationFrame(tick);
     };
 
