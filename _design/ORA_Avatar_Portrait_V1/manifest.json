@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "pack": "ORA_Avatar_Portrait_V1",
+  "sourcePack": "ORA_Character_Animation_V2.zip",
+  "display": "static",
+  "width": 256,
+  "height": 256,
+  "defaultPortrait": "novice-adventurer",
+  "selection": "existing-character-evolution",
+  "avatarFrameSystem": "upcoming",
+  "portraits": [
+    {
+      "evolutionId": "novice-adventurer",
+      "label": "Novice Adventurer",
+      "path": "portraits/novice-adventurer.png",
+      "width": 256,
+      "height": 256,
+      "format": "png-rgba",
+      "sourceFrame": "frames/novice-adventurer/idle/01.png"
+    },
+    {
+      "evolutionId": "adventure-runner",
+      "label": "Adventure Runner",
+      "path": "portraits/adventure-runner.png",
+      "width": 256,
+      "height": 256,
+      "format": "png-rgba",
+      "sourceFrame": "frames/adventure-runner/idle/01.png"
+    },
+    {
+      "evolutionId": "crimson-guardian",
+      "label": "Crimson Guardian",
+      "path": "portraits/crimson-guardian.png",
+      "width": 256,
+      "height": 256,
+      "format": "png-rgba",
+      "sourceFrame": "frames/crimson-guardian/idle/01.png"
+    },
+    {
+      "evolutionId": "orathian-champion",
+      "label": "Orathian Champion",
+      "path": "portraits/orathian-champion.png",
+      "width": 256,
+      "height": 256,
+      "format": "png-rgba",
+      "sourceFrame": "frames/orathian-champion/idle/01.png"
+    }
+  ]
+}

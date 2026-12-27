@@ -1,0 +1,178 @@
+{
+  "schemaVersion": 1,
+  "displayType": "TEXT",
+  "animation": "none",
+  "rarityColors": {
+    "COMMON": "#9CA3AF",
+    "UNCOMMON": "#22C55E",
+    "RARE": "#3B82F6",
+    "EPIC": "#A855F7",
+    "LEGENDARY": "#EAB308",
+    "MYTHIC": "#EF4444"
+  },
+  "presets": [
+    {
+      "id": "classic-bronze",
+      "family": "classic",
+      "label": "Bronze",
+      "solidColor": "#EABF98",
+      "gradient": {
+        "angleDeg": 180,
+        "colors": [
+          "#FFF0D7",
+          "#CD8B58"
+        ]
+      },
+      "outlineColor": "#151019",
+      "glowColor": "#EABF98",
+      "glowEnabledByDefault": false,
+      "ornament": null,
+      "animation": "none"
+    },
+    {
+      "id": "classic-silver",
+      "family": "classic",
+      "label": "Silver",
+      "solidColor": "#E2E8F0",
+      "gradient": {
+        "angleDeg": 180,
+        "colors": [
+          "#FFFFFF",
+          "#AAB8CC"
+        ]
+      },
+      "outlineColor": "#151019",
+      "glowColor": "#E2E8F0",
+      "glowEnabledByDefault": false,
+      "ornament": null,
+      "animation": "none"
+    },
+    {
+      "id": "classic-gold",
+      "family": "classic",
+      "label": "Gold",
+      "solidColor": "#FFD700",
+      "gradient": {
+        "angleDeg": 180,
+        "colors": [
+          "#FFF5AB",
+          "#F5B800"
+        ]
+      },
+      "outlineColor": "#151019",
+      "glowColor": "#FFD700",
+      "glowEnabledByDefault": false,
+      "ornament": null,
+      "animation": "none"
+    },
+    {
+      "id": "royal-emerald",
+      "family": "royal",
+      "label": "Royal Emerald",
+      "solidColor": "#6EE7B7",
+      "gradient": {
+        "angleDeg": 180,
+        "colors": [
+          "#E0FFEB",
+          "#34D399"
+        ]
+      },
+      "outlineColor": "#151019",
+      "glowColor": "#6EE7B7",
+      "glowEnabledByDefault": false,
+      "ornament": null,
+      "animation": "none"
+    },
+    {
+      "id": "royal-imperial-gold",
+      "family": "royal",
+      "label": "Imperial Gold",
+      "solidColor": "#FCD34D",
+      "gradient": {
+        "angleDeg": 180,
+        "colors": [
+          "#FFF7B0",
+          "#FBBF24"
+        ]
+      },
+      "outlineColor": "#151019",
+      "glowColor": "#FCD34D",
+      "glowEnabledByDefault": false,
+      "ornament": null,
+      "animation": "none"
+    },
+    {
+      "id": "royal-amethyst",
+      "family": "royal",
+      "label": "Royal Amethyst",
+      "solidColor": "#E9D5FF",
+      "gradient": {
+        "angleDeg": 180,
+        "colors": [
+          "#F8E7FF",
+          "#C084FC"
+        ]
+      },
+      "outlineColor": "#151019",
+      "glowColor": "#E9D5FF",
+      "glowEnabledByDefault": false,
+      "ornament": null,
+      "animation": "none"
+    },
+    {
+      "id": "elemental-inferno",
+      "family": "elemental",
+      "label": "Inferno",
+      "solidColor": "#FFB74D",
+      "gradient": {
+        "angleDeg": 180,
+        "colors": [
+          "#FFF29B",
+          "#FF9D17",
+          "#FF552D"
+        ]
+      },
+      "outlineColor": "#151019",
+      "glowColor": "#FFB74D",
+      "glowEnabledByDefault": false,
+      "ornament": null,
+      "animation": "none"
+    },
+    {
+      "id": "elemental-frost",
+      "family": "elemental",
+      "label": "Frost",
+      "solidColor": "#67E8F9",
+      "gradient": {
+        "angleDeg": 180,
+        "colors": [
+          "#FFFFFF",
+          "#22D3EE"
+        ]
+      },
+      "outlineColor": "#151019",
+      "glowColor": "#67E8F9",
+      "glowEnabledByDefault": false,
+      "ornament": null,
+      "animation": "none"
+    },
+    {
+      "id": "elemental-thunder",
+      "family": "elemental",
+      "label": "Thunder",
+      "solidColor": "#D8B4FE",
+      "gradient": {
+        "angleDeg": 180,
+        "colors": [
+          "#F2DAFF",
+          "#A78BFA"
+        ]
+      },
+      "outlineColor": "#151019",
+      "glowColor": "#D8B4FE",
+      "glowEnabledByDefault": false,
+      "ornament": null,
+      "animation": "none"
+    }
+  ]
+}
