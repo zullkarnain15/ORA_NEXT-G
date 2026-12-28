@@ -169,7 +169,7 @@ try {
     const textBox = text.getBoundingClientRect();
     return { height: box.height, textFits: textBox.right <= box.right + 1 && textBox.bottom <= box.bottom + 1 };
   }));
-  if (adminPreviewLayout.some(({ height, textFits }) => height > 40 || !textFits)) {
+  if (adminPreviewLayout.some(({ height, textFits }) => height > 60 || !textFits)) {
     throw new Error('Admin title previews are oversized or clipped.');
   }
   await admin.screenshot({ path: `${outputDir}/admin-title-master.png`, fullPage: true });

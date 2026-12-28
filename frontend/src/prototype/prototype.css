@@ -61,7 +61,7 @@
 }
 .admin-aura-row {
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr) auto auto;
+  grid-template-columns: 48px minmax(0, 1fr) auto auto;
   gap: 10px;
   align-items: center;
   min-height: 68px;
@@ -183,7 +183,7 @@
 }
 @media (max-width: 620px) {
   .admin-aura-row {
-    grid-template-columns: 150px minmax(0, 1fr) auto;
+    grid-template-columns: 44px minmax(0, 1fr) auto;
   }
   .admin-aura-row .admin-status {
     grid-column: 2;
@@ -2033,6 +2033,47 @@
   gap: 8px;
   margin-top: 14px;
   padding-top: 14px;
+}
+.admin-title-management .admin-aura-row {
+  grid-template-areas:
+    'preview preview preview'
+    'copy status actions';
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  row-gap: 10px;
+}
+.admin-title-management .admin-title-row-preview {
+  grid-area: preview;
+  height: 54px;
+}
+.admin-title-management .admin-title-row-preview .ora-title {
+  max-height: 54px;
+  width: min(100%, 260px);
+}
+.admin-title-management .admin-title-row-preview .ora-title__nameplate-text {
+  font-size: clamp(8px, 0.65vw, 10px) !important;
+}
+.admin-title-management .admin-aura-row-copy {
+  grid-area: copy;
+}
+.admin-title-management .admin-aura-row > .admin-status {
+  grid-area: status;
+  align-self: center;
+}
+.admin-title-management .admin-aura-row-actions {
+  grid-area: actions;
+  align-self: center;
+}
+@media (max-width: 620px) {
+  .admin-title-management .admin-aura-row {
+    grid-template-areas:
+      'preview preview'
+      'copy status'
+      'actions actions';
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .admin-title-management .admin-aura-row-actions {
+    justify-self: stretch;
+  }
 }
 @media (max-width: 380px) {
   .you-page .you-profile-stage {
