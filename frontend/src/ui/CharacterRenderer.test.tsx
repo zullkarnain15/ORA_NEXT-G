@@ -103,37 +103,54 @@ describe('CharacterRenderer', () => {
   });
 
   it('renders an equipped wing atlas behind the character', () => {
-    render(
-      <CharacterRenderer
-        animate={false}
-        wings={{
-          type: 'wings',
-          color: 'default',
-          aura_id: 'guardian_wings',
-          animation_fps: 10,
-          animation_loop: true,
-        }}
-        character={{
-          id: 'novice-adventurer',
-          name: 'Novice Adventurer',
-          min_level: 1,
-          max_level: 9,
-          theme_color: '#4D9DE0',
-          visual_effect: null,
-          sprite_asset: 'characters/v1/novice-adventurer.png',
-          enabled: true,
-          sort_order: 0,
-        }}
-      />,
-    );
-    const wings = document.querySelector('.ora-character__wings');
-    expect(wings).toHaveAttribute('data-wings-id', 'guardian_wings');
-    expect(wings).toHaveStyle({
-      display: 'block',
-      backgroundSize: '400% 300%',
-      backgroundPosition: '0% 0%',
-      zIndex: '0',
-    });
+    const originalRect = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = () => ({
+      width: 100,
+      height: 133,
+      top: 0,
+      right: 100,
+      bottom: 133,
+      left: 0,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as ReturnType<HTMLElement['getBoundingClientRect']>);
+    try {
+      render(
+        <CharacterRenderer
+          animate={false}
+          wings={{
+            type: 'wings',
+            color: 'default',
+            aura_id: 'guardian_wings',
+            animation_fps: 10,
+            animation_loop: true,
+          }}
+          character={{
+            id: 'novice-adventurer',
+            name: 'Novice Adventurer',
+            min_level: 1,
+            max_level: 9,
+            theme_color: '#4D9DE0',
+            visual_effect: null,
+            sprite_asset: 'characters/v1/novice-adventurer.png',
+            enabled: true,
+            sort_order: 0,
+          }}
+        />,
+      );
+      const wings = document.querySelector('.ora-character__wings');
+      expect(wings).toHaveAttribute('data-wings-id', 'guardian_wings');
+      expect(wings).toHaveStyle({
+        display: 'block',
+        backgroundSize: '400% 300%',
+        backgroundPosition: '0% 0%',
+        zIndex: '0',
+      });
+      expect((wings as HTMLElement).style.left).not.toBe('0px');
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = originalRect;
+    }
   });
 
   it('keeps an empty visual slot when character data is not available', () => {
@@ -184,10 +201,10 @@ describe('CharacterRenderer', () => {
       transform: 'translateX(calc(-1.83% - 5px))',
     });
     expect(document.querySelector('[data-aura-id="power-blue"]')).toHaveStyle({
-      transform: 'translateX(6%)',
+      transform: 'translateX(calc(4.17% - 5px))',
     });
     expect(document.querySelector('[data-aura-id="shield-blue"]')).toHaveStyle({
-      transform: 'translateX(calc(6% - 2px))',
+      transform: 'translateX(calc(4.17% - 7px))',
     });
   });
 
@@ -250,7 +267,7 @@ describe('CharacterRenderer', () => {
       height: '118%',
       top: '-18%',
       zIndex: '0',
-      transform: 'translate(calc(6% + 0px), 0px)',
+      transform: 'translate(calc(4.17% - 5px), 0px)',
     });
     expect(document.querySelector('.ora-character__aura--storm')).toBeInTheDocument();
   });

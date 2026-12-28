@@ -485,12 +485,14 @@ export function CharacterRenderer({
     }
     const auraStartedAt = auraClockRef.current.startedAt;
     let requestId: number | null = null;
+    let frameOpticalOffsetPercent = 0;
+    const opticalOffsetPx = localOffsetForFacing(characterOpticalOffsetPx, frontVisualDirection);
 
     const render = (state: CharacterAnimationState, frameIndex: number, offset: number, direction: CharacterFacing) => {
       const row = state === 'IDLE' ? 0 : state === 'WALK' ? 1 : 2;
       const col = Math.min(frameCounts[state] - 1, Math.max(0, frameIndex));
       const frameOffsetPercent = spriteFrameOffsetPercent(character!.id, state, col);
-      const opticalOffsetPx = localOffsetForFacing(characterOpticalOffsetPx, frontVisualDirection);
+      frameOpticalOffsetPercent = frameOffsetPercent;
       frame.style.backgroundPosition = `${(col / 5) * 100}% ${(row / 2) * 100}%`;
       frame.style.transform = `translateX(calc(${frameOffsetPercent}% ${opticalOffsetPx >= 0 ? '+' : '-'} ${Math.abs(opticalOffsetPx)}px))`;
       visual.style.transform = 'scaleX(1)';
@@ -521,16 +523,14 @@ export function CharacterRenderer({
         auraFrame.style.backgroundImage = `url(${atlasDefinition.url})`;
         auraFrame.style.backgroundSize = `${atlasDefinition.columns * 100}% ${atlasDefinition.rows * 100}%`;
         auraFrame.style.backgroundPosition = `${(col / (atlasDefinition.columns - 1)) * 100}% ${(row / (atlasDefinition.rows - 1)) * 100}%`;
-        const offsetPercent = localOffsetForFacing(auraOpticalOffsetPercent, direction);
+        const offsetPercent = localOffsetForFacing(auraOpticalOffsetPercent, direction) + frameOpticalOffsetPercent;
         const shieldNudge = layer.type === 'shield' ? (direction === 'LEFT' ? 2 : -2) : 0;
-        const offsetX = Number(layer.offset_x ?? 0) + shieldNudge;
+        const offsetX = Number(layer.offset_x ?? 0) + shieldNudge + opticalOffsetPx;
         const offsetY = Number(layer.offset_y ?? 0);
         const displayScale = Number(layer.display_scale ?? 1);
         auraFrame.style.transform =
           offsetY === 0 && displayScale === 1 && (layer.offset_x ?? 0) === 0
-            ? shieldNudge
-              ? `translateX(calc(${offsetPercent}% ${shieldNudge > 0 ? '+' : '-'} 2px))`
-              : `translateX(${offsetPercent}%)`
+            ? `translateX(calc(${offsetPercent}% ${offsetX >= 0 ? '+' : '-'} ${Math.abs(offsetX)}px))`
             : `translate(calc(${offsetPercent}% ${offsetX >= 0 ? '+' : '-'} ${Math.abs(offsetX)}px), ${offsetY}px) scale(${displayScale})`;
         auraFrame.style.opacity = String(layer.opacity ?? 1);
         auraFrame.style.zIndex = layer.render_layer === 'above-character' ? '3' : '1';
@@ -581,7 +581,7 @@ export function CharacterRenderer({
       stormFrame.style.backgroundImage = `url(${atlasDefinition.url})`;
       stormFrame.style.backgroundSize = `${atlasDefinition.columns * 100}% ${atlasDefinition.rows * 100}%`;
       stormFrame.style.backgroundPosition = `${(col / (atlasDefinition.columns - 1)) * 100}% ${(row / (atlasDefinition.rows - 1)) * 100}%`;
-      const offsetX = Number(stormAuraLayer.offset_x ?? 0);
+      const offsetX = Number(stormAuraLayer.offset_x ?? 0) + opticalOffsetPx;
       const offsetY = Number(stormAuraLayer.offset_y ?? 0);
       const displayWidth = Math.min(
         1.2,
@@ -597,7 +597,8 @@ export function CharacterRenderer({
       stormFrame.style.top = `${(1 - displayHeight) * 100}%`;
       stormFrame.style.right = 'auto';
       stormFrame.style.bottom = 'auto';
-      stormFrame.style.transform = `translate(calc(${localOffsetForFacing(auraOpticalOffsetPercent, direction)}% ${offsetX >= 0 ? '+' : '-'} ${Math.abs(offsetX)}px), ${offsetY}px)`;
+      const offsetPercent = localOffsetForFacing(auraOpticalOffsetPercent, direction) + frameOpticalOffsetPercent;
+      stormFrame.style.transform = `translate(calc(${offsetPercent}% ${offsetX >= 0 ? '+' : '-'} ${Math.abs(offsetX)}px), ${offsetY}px)`;
       stormFrame.style.opacity = String(stormAuraLayer.opacity ?? 0.5);
       stormFrame.style.zIndex = '0';
     };
@@ -629,7 +630,10 @@ export function CharacterRenderer({
         * Number(wingsLayer.display_width ?? 1);
       const width = 352 * scale;
       const height = 352 * scale * Number(wingsLayer.display_height ?? 1);
-      const targetX = hostWidth / 2 + Number(wingsLayer.offset_x ?? 0);
+      const targetX = hostWidth / 2
+        + (frameOpticalOffsetPercent / 100) * hostWidth
+        + opticalOffsetPx
+        + Number(wingsLayer.offset_x ?? 0);
       const targetY = bounds.height * 0.41 + Number(wingsLayer.offset_y ?? 0);
       wingsFrame.style.display = 'block';
       wingsFrame.style.width = `${width}px`;
