@@ -2049,6 +2049,11 @@
   max-height: 54px;
   width: min(100%, 260px);
 }
+.admin-title-management .admin-title-row-preview .ora-title--nameplate {
+  height: 46px;
+  max-height: none;
+  width: min(100%, 220px);
+}
 .admin-title-management .admin-title-row-preview .ora-title__nameplate-text {
   font-size: clamp(8px, 0.65vw, 10px) !important;
 }
@@ -2073,6 +2078,10 @@
   }
   .admin-title-management .admin-aura-row-actions {
     justify-self: stretch;
+  }
+  .admin-title-management .admin-title-row-preview .ora-title--nameplate {
+    height: 38px;
+    width: min(100%, 180px);
   }
 }
 @media (max-width: 380px) {

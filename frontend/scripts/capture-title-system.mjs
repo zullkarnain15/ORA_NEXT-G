@@ -165,11 +165,15 @@ try {
   const adminPreviewLayout = await admin.locator('.admin-title-row-preview .ora-title').evaluateAll((nodes) => nodes.map((node) => {
     const box = node.getBoundingClientRect();
     const text = node.querySelector('.ora-title__nameplate-text');
-    if (!text) return { height: box.height, textFits: true };
+    if (!text) return { height: box.height, textFits: true, isNameplate: false };
     const textBox = text.getBoundingClientRect();
-    return { height: box.height, textFits: textBox.right <= box.right + 1 && textBox.bottom <= box.bottom + 1 };
+    return {
+      height: box.height,
+      textFits: textBox.right <= box.right + 1 && textBox.bottom <= box.bottom + 1,
+      isNameplate: node.classList.contains('ora-title--nameplate'),
+    };
   }));
-  if (adminPreviewLayout.some(({ height, textFits }) => height > 60 || !textFits)) {
+  if (adminPreviewLayout.some(({ height, textFits, isNameplate }) => height > 60 || !textFits || (isNameplate && height < 40))) {
     throw new Error('Admin title previews are oversized or clipped.');
   }
   await admin.screenshot({ path: `${outputDir}/admin-title-master.png`, fullPage: true });
