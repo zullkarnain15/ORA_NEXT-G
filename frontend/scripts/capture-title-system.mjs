@@ -175,7 +175,7 @@ try {
       isNameplate: node.classList.contains('ora-title--nameplate'),
     };
   }));
-  if (adminPreviewLayout.some(({ height, textFits, isNameplate }) => height > 30 || !textFits || (isNameplate && height > 20))) {
+  if (adminPreviewLayout.some(({ height, textFits, isNameplate }) => height > 45 || !textFits || (isNameplate && height < 28))) {
     throw new Error('Admin title previews are oversized or clipped.');
   }
   await admin.screenshot({ path: `${outputDir}/admin-title-master.png`, fullPage: true });

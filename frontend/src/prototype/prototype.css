@@ -2043,21 +2043,21 @@
 }
 .admin-title-management .admin-title-row-preview {
   grid-area: preview;
-  height: 24px;
+  height: 40px;
 }
 .admin-title-management .admin-title-row-preview .ora-title {
-  max-height: 24px;
+  max-height: 40px;
   width: min(100%, 260px);
 }
 .admin-title-management .admin-title-row-preview .ora-title--nameplate {
-  height: 16px;
+  height: 32px;
   max-height: none;
-  width: min(100%, 77px);
+  width: min(100%, 154px);
   background-size: 100% 100%;
 }
 .admin-title-management .admin-title-row-preview .ora-title__nameplate-text {
-  display: none;
-  font-size: clamp(3px, 0.25vw, 4px) !important;
+  display: flex;
+  font-size: clamp(5px, 0.4vw, 6px) !important;
 }
 .admin-title-management .admin-aura-row-copy {
   grid-area: copy;
@@ -2082,8 +2082,8 @@
     justify-self: stretch;
   }
   .admin-title-management .admin-title-row-preview .ora-title--nameplate {
-    height: 16px;
-    width: min(100%, 77px);
+    height: 32px;
+    width: min(100%, 154px);
   }
 }
 @media (max-width: 380px) {
