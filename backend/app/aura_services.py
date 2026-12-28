@@ -7,9 +7,11 @@ from typing import Any
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
+from sqlalchemy.dialects.postgresql import insert
+from uuid import uuid4
 
 from .admin_services import _audit
-from .models import AuraCatalog, CharacterEvolution, CharacterEvolutionVersion
+from .models import AuraCatalog, AuraOwnership, CharacterEvolution, CharacterEvolutionVersion, Participant
 from .services import DomainError, utc_now
 
 UNLOCK_CONDITIONS = ("MINIMUM_LEVEL",)
@@ -128,6 +130,37 @@ def get_aura(session: Session, aura_id: str) -> AuraCatalog:
     if not row:
         raise DomainError("AURA_NOT_FOUND", "Aura was not found.", 404)
     return row
+
+
+def manual_grant_aura(session: Session, principal: dict, aura_id: str, participant_query: str) -> dict:
+    aura = get_aura(session, aura_id)
+    if not aura.active:
+        raise DomainError("AURA_INACTIVE", "This cosmetic is inactive.", 409)
+    query = participant_query.strip()
+    if not query:
+        raise DomainError("PARTICIPANT_REQUIRED", "Enter a participant NIK or nickname.", 422)
+    participants = session.scalars(
+        select(Participant).where(
+            Participant.status == "active",
+            or_(Participant.nik == query, func.lower(Participant.nickname) == query.lower()),
+        ).limit(2)
+    ).all()
+    if not participants:
+        raise DomainError("PARTICIPANT_NOT_FOUND", "Participant NIK or nickname was not found.", 404)
+    if len(participants) > 1:
+        raise DomainError("PARTICIPANT_AMBIGUOUS", "Multiple participants match; use NIK.", 409)
+    participant = participants[0]
+    inserted = session.execute(
+        insert(AuraOwnership).values(
+            id=uuid4(), participant_id=participant.id, aura_id=aura.aura_id,
+            source="MANUAL_GRANT", unlocked_at=utc_now(),
+        ).on_conflict_do_nothing(constraint="uq_aura_ownership").returning(AuraOwnership.id)
+    ).scalar_one_or_none()
+    status = "GRANTED" if inserted else "ALREADY_OWNED"
+    _audit(session, principal, "aura.grant", "aura", aura.aura_id, status, participant_id=participant.id)
+    session.commit()
+    return {"status": status, "aura": aura_payload(aura, unlocked=True),
+            "participant": {"nik": participant.nik, "nickname": participant.nickname}}
 
 
 def _defaults_for(row: AuraCatalog) -> dict[str, Any]:

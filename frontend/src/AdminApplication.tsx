@@ -3448,7 +3448,7 @@ function AdminConsole({
                       aria-label="Strava athletes"
                     >
                       <div className="admin-table-head" role="row">
-                        <span role="columnheader">ATHLETE</span>
+                        <span role="columnheader">NAMA STRAVA</span>
                         <span role="columnheader">ATHLETE ID</span>
                         <span role="columnheader">SOURCE</span>
                         <span role="columnheader">PARTICIPANT</span>
@@ -3464,7 +3464,7 @@ function AdminConsole({
                           key={athlete.athlete_id}
                         >
                           <strong role="cell">
-                            {athlete.athlete_name || 'Unknown athlete'}
+                            {athlete.athlete_name || '—'}
                           </strong>
                           <span role="cell">{athlete.athlete_id}</span>
                           <span role="cell">
@@ -3762,11 +3762,12 @@ function AdminConsole({
                       {stravaHistoryTotal} ACTIVITIES
                     </div>
                     <div
-                      className="admin-table admin-strava-table"
+                      className="admin-table admin-strava-table admin-strava-history-table"
                       role="table"
                       aria-label="Strava activity history"
                     >
                       <div className="admin-table-head" role="row">
+                        <span role="columnheader">NAMA STRAVA</span>
                         <span role="columnheader">ATHLETE ID</span>
                         <span role="columnheader">ACTIVITY</span>
                         <span role="columnheader">PARTICIPANT</span>
@@ -3780,6 +3781,7 @@ function AdminConsole({
                           role="row"
                           key={item.id}
                         >
+                          <span role="cell">{item.athlete_name || '—'}</span>
                           <span role="cell">{item.athlete_id || '—'}</span>
                           <strong role="cell">{item.activity_id}</strong>
                           <span role="cell">

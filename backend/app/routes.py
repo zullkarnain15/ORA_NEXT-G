@@ -46,7 +46,7 @@ from .admin_services import (
     update_guild,
     update_participant,
 )
-from .aura_services import list_auras, preview_aura, update_aura
+from .aura_services import list_auras, manual_grant_aura, preview_aura, update_aura
 from .character_services import (
     admin_character_config,
     apply_character_draft,
@@ -1496,6 +1496,17 @@ def admin_preview_aura(
 ):
     require_permission(session, admin_token_from_request(request), "aura.read")
     return success(request, preview_aura(session, aura_id, character_id))
+
+
+@router.post("/admin/auras/{aura_id}/grant")
+def admin_grant_aura(
+    request: Request,
+    aura_id: str,
+    payload: AdminTitleGrantRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "aura.write")
+    return success(request, manual_grant_aura(session, principal, aura_id, payload.participant_query))
 
 
 @router.get("/admin/titles")

@@ -625,7 +625,7 @@ export function CharacterRenderer({
         : Math.min(frameIndex, 11);
       const col = atlasFrame % 4;
       const row = Math.floor(atlasFrame / 4);
-      const bounds = root.getBoundingClientRect();
+      const bounds = visual.getBoundingClientRect();
       // The sprite cell includes transparent padding; the visible character is approximately 80% of its host width.
       const visibleCharacterHeight = bounds.width ? bounds.width * 0.8 : bounds.height * 0.6;
       const hostWidth = bounds.width || visibleCharacterHeight * 1.25;
@@ -638,7 +638,7 @@ export function CharacterRenderer({
         + (frameOpticalOffsetPercent / 100) * hostWidth
         + opticalOffsetPx
         + Number(wingsLayer.offset_x ?? 0);
-      const targetY = bounds.height * 0.41 + Number(wingsLayer.offset_y ?? 0);
+      const targetY = bounds.height * 0.41 + 12 + Number(wingsLayer.offset_y ?? 0);
       wingsFrame.style.display = 'block';
       wingsFrame.style.width = `${width}px`;
       wingsFrame.style.height = `${height}px`;

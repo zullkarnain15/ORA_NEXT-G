@@ -444,6 +444,11 @@ export const api = {
       body: JSON.stringify(payload),
       headers: { 'Content-Type': 'application/json' },
     }),
+  adminAuraGrant: (auraId: string, participantQuery: string) =>
+    request<{ status: 'GRANTED' | 'ALREADY_OWNED'; aura: AdminAura; participant: { nik: string; nickname: string | null } }>(
+      `/admin/auras/${encodeURIComponent(auraId)}/grant`,
+      { method: 'POST', body: JSON.stringify({ participant_query: participantQuery }), headers: { 'Content-Type': 'application/json' } },
+    ),
   adminAuraPreview: (auraId: string, characterId?: string) =>
     request<{
       aura: AdminAura;

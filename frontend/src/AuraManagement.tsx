@@ -97,6 +97,7 @@ export function AuraManagement({ canWrite }: { canWrite: boolean }) {
   const [draft, setDraft] = useState<AdminAura | null>(null);
   const [preview, setPreview] = useState<{ aura: AdminAura; characters: AdminCharacterConfig[]; selected_character: AdminCharacterConfig | null } | null>(null);
   const [previewCharacterId, setPreviewCharacterId] = useState('');
+  const [grantQuery, setGrantQuery] = useState('');
   const [busy, setBusy] = useState('');
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
 
@@ -125,6 +126,7 @@ export function AuraManagement({ canWrite }: { canWrite: boolean }) {
   function edit(aura: AdminAura) {
     setSelected(aura);
     setDraft({ ...aura });
+    setGrantQuery('');
     setPreview(null);
     setFeedback(null);
   }
@@ -194,6 +196,24 @@ export function AuraManagement({ canWrite }: { canWrite: boolean }) {
     setFeedback(null);
   }
 
+  async function grant() {
+    if (!selected || !grantQuery.trim() || !canWrite || busy) return;
+    setBusy('grant');
+    setFeedback(null);
+    try {
+      const result = await api.adminAuraGrant(selected.id, grantQuery.trim());
+      const participant = result.data.participant.nickname || result.data.participant.nik;
+      setFeedback({ kind: 'success', message: result.data.status === 'GRANTED'
+        ? `${selected.name} granted to ${participant}.`
+        : `${participant} already owns ${selected.name}.` });
+      setGrantQuery('');
+    } catch (reason) {
+      setFeedback({ kind: 'error', message: reason instanceof Error ? reason.message : 'Unable to grant cosmetic.' });
+    } finally {
+      setBusy('');
+    }
+  }
+
   const previewCharacter = preview?.selected_character;
   return (
     <section className="admin-aura-management" aria-labelledby="aura-management-title">
@@ -229,6 +249,7 @@ export function AuraManagement({ canWrite }: { canWrite: boolean }) {
         </Panel>
         <div className="admin-aura-side">
           {draft && (
+            <>
             <Panel title={`EDIT · ${draft.name}`} icon="level.png">
               <form className="admin-aura-editor" onSubmit={(event: FormEvent<HTMLFormElement>) => { event.preventDefault(); void save(); }}>
                 <div className="admin-aura-editor-heading"><AuraThumb aura={draft} /><div><strong>{draft.id}</strong><span>Type/color and asset identity are fixed.</span></div></div>
@@ -247,6 +268,14 @@ export function AuraManagement({ canWrite }: { canWrite: boolean }) {
                 <div className="admin-aura-editor-actions"><PixelButton secondary onClick={cancelEdit} disabled={Boolean(busy)}>CANCEL</PixelButton><PixelButton secondary onClick={resetVisuals} disabled={!canWrite || Boolean(busy)}>RESET VISUALS</PixelButton><PixelButton onClick={() => void save()} disabled={!canWrite || Boolean(busy)}>{busy === 'save' ? 'SAVING...' : 'SAVE AURA'}</PixelButton></div>
               </form>
             </Panel>
+            <Panel title={`MANUAL GRANT · ${selected?.name ?? draft.name}`} icon="adventure.png">
+              <div className="admin-title-grant">
+                <label>NIK OR NICKNAME<input value={grantQuery} onChange={(event) => setGrantQuery(event.target.value)} placeholder="Participant lookup" disabled={!canWrite || Boolean(busy)} /></label>
+                <button className="admin-button" type="button" disabled={!canWrite || !selected?.active || !grantQuery.trim() || Boolean(busy)} onClick={() => void grant()}>{busy === 'grant' ? 'GRANTING...' : 'GRANT COSMETIC'}</button>
+                <p className="admin-field-hint">Grants ownership; the participant chooses when to equip it.</p>
+              </div>
+            </Panel>
+            </>
           )}
           {preview && (
             <Panel title="LIVE AURA PREVIEW" icon="adventure.png">

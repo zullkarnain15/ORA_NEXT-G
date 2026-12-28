@@ -1353,6 +1353,13 @@ def list_strava_activity_history(
     ).all()
     for row in pending:
         raw = row.payload
+        athlete = session.scalar(
+            select(StravaAthlete).where(StravaAthlete.athlete_id == row.athlete_id)
+        )
+        raw_name = (raw.get("athlete_name") or raw.get("athlete")) if isinstance(raw, dict) else None
+        athlete_name = athlete.athlete_name if athlete and athlete.athlete_name else (
+            raw_name.strip() if isinstance(raw_name, str) and raw_name.strip() else None
+        )
         mapping = session.scalar(
             select(StravaAthleteMapping).where(
                 StravaAthleteMapping.athlete_id == row.athlete_id,
@@ -1366,7 +1373,7 @@ def list_strava_activity_history(
                 "id": str(row.id),
                 "athlete_id": row.athlete_id,
                 "activity_id": row.activity_id,
-                "athlete_name": raw.get("athlete") if isinstance(raw, dict) else None,
+                "athlete_name": athlete_name,
                 "participant_nik": summary.get("nik") if summary else None,
                 "participant_nickname": summary.get("nickname") if summary else None,
                 "guild": summary.get("guild") if summary else None,

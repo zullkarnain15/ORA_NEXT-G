@@ -153,6 +153,21 @@ describe('CharacterRenderer', () => {
     }
   });
 
+  it('sizes wings against the character visual when a halo shrinks the actor', () => {
+    const originalRect = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      const width = this.classList.contains('ora-character__visual') ? 82 : 100;
+      return { width, height: width * 4 / 3, top: 0, left: 0, right: width, bottom: width * 4 / 3, x: 0, y: 0, toJSON: () => ({}) } as ReturnType<HTMLElement['getBoundingClientRect']>;
+    };
+    try {
+      render(<CharacterRenderer animate={false} character={{ id: 'novice-adventurer', name: 'Novice', min_level: 1, max_level: 9, theme_color: '#fff', visual_effect: null, sprite_asset: '', enabled: true, sort_order: 0 }} wings={{ type: 'wings', color: 'default', aura_id: 'guardian_wings' }} headEffect={{ type: 'halo', color: 'blue', aura_id: 'halo-blue' }} />);
+      const wings = document.querySelector('.ora-character__wings') as HTMLElement;
+      expect(parseFloat(wings.style.width)).toBeCloseTo(352 * (82 * 0.8 * 1.6 * 0.8 / 278), 2);
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = originalRect;
+    }
+  });
+
   it('keeps an empty visual slot when character data is not available', () => {
     const { container } = render(<CharacterRenderer character={undefined} />);
     expect(container.firstElementChild).toHaveAttribute('aria-hidden', 'true');
