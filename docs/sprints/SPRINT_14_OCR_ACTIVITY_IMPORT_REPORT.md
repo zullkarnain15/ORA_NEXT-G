@@ -24,10 +24,10 @@ The supplied Strava map and no-map screenshots are not committed because they co
 - Frontend: `npm run lint`, `npm run typecheck`, `npm run build` — PASS.
 - Backend: Ruff and focused parser/legacy contract tests — PASS.
 - Full backend test command could not complete integration cases because no disposable `ORA_TEST_DATABASE_URL` PostgreSQL instance is configured; those tests fail at fixture setup, not in assertions.
-- Actual screenshot OCR could not be executed on this workstation because the local `tesseract` executable is not installed. Runtime is intentionally fail-closed with a clear configuration error; install Tesseract or set `ORA_OCR_TESSERACT_COMMAND` before UAT.
+- Actual OCR was executed against both supplied JPEGs with local Tesseract 5.4.0. Both layouts returned the expected athlete, title, date, time, distance, duration, and pace. Measured wall time was 506 ms (map layout) and 513 ms (no-map layout). Peak RAM was not measured in this pass.
 
 ## Known limitations before UAT
 
-- Desktop/mobile rendered screenshots and actual OCR processing time/peak RAM are not measured yet because the backend service, PostgreSQL UAT database, and Tesseract runtime are unavailable in this workspace.
+- Desktop/mobile rendered screenshots and OCR peak RAM are not measured yet.
 - `OCR_SUBMISSION_ENABLED` remains disabled by default and must be enabled through Admin Center configuration for UAT.
 - The reference JPEGs remain local test inputs only and are not production data or repository fixtures.
