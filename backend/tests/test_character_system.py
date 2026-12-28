@@ -50,8 +50,13 @@ def base_rows():
     ]
 
 
-def test_cosmetic_equipment_uses_exactly_three_authoritative_slots():
-    assert COSMETIC_SLOTS == ("PRIMARY_AURA", "SECONDARY_AURA", "HEAD_ACCESSORY")
+def test_cosmetic_equipment_uses_four_authoritative_slots():
+    assert COSMETIC_SLOTS == (
+        "PRIMARY_AURA",
+        "SECONDARY_AURA",
+        "HEAD_ACCESSORY",
+        "WINGS",
+    )
 
 
 def test_evolution_boundaries_are_inclusive_and_unlimited_last():
@@ -178,6 +183,37 @@ def test_storm_aura_payload_exposes_independent_v4_dimensions():
     assert payload["display_width"] == 1.1
     assert payload["display_height"] == 1.18
     assert payload["opacity"] == 0.5
+
+
+def test_wings_payload_preserves_independent_dimensions_and_slot():
+    wings = AuraCatalog(
+        aura_id="guardian_wings",
+        aura_type="wings",
+        aura_color="default",
+        name="Guardian Wings",
+        category="WINGS",
+        rarity="RARE",
+        active=True,
+        auto_equip_priority=0,
+        unlock_condition="MINIMUM_LEVEL",
+        required_level=1,
+        animation_fps=10,
+        animation_loop=True,
+        display_scale=1,
+        display_width=1.1,
+        display_height=0.95,
+        opacity=0.9,
+        offset_x=2,
+        offset_y=-3,
+        render_layer="behind-character",
+        cosmetic_slot="WINGS",
+    )
+    payload = aura_payload(wings, unlocked=True, equipped=True)
+    assert payload["type"] == "wings"
+    assert payload["color"] == "default"
+    assert payload["slot"] == "WINGS"
+    assert payload["display_width"] == 1.1
+    assert payload["display_height"] == 0.95
 
 
 def test_auto_aura_uses_priority_and_is_deterministic():

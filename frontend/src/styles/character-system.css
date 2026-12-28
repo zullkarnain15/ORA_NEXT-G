@@ -54,6 +54,16 @@
   pointer-events: none;
 }
 
+.ora-character__wings {
+  position: absolute;
+  display: none;
+  z-index: 0;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
+  user-select: none;
+}
+
 .ora-character__static-sprite {
   inset: 0;
   z-index: 2;

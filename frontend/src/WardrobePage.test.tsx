@@ -11,15 +11,18 @@ vi.mock('./ui/CharacterRenderer', () => ({
     aura,
     secondaryAura,
     headEffect,
+    wings,
   }: {
     aura?: { type: string; color: string } | null;
     secondaryAura?: { type: string; color: string } | null;
     headEffect?: { type: string; color: string } | null;
+    wings?: { type: string; color: string } | null;
   }) => (
     <div data-testid="character-preview">
       {aura ? `${aura.type}-${aura.color}` : 'none'}|
       {secondaryAura ? `${secondaryAura.type}-${secondaryAura.color}` : 'none'}|
-      {headEffect ? `${headEffect.type}-${headEffect.color}` : 'none'}
+      {headEffect ? `${headEffect.type}-${headEffect.color}` : 'none'}|
+      {wings ? `${wings.type}-${wings.color}` : 'none'}
     </div>
   ),
 }));
@@ -69,6 +72,8 @@ const wardrobeState: CharacterState = {
   equipped_aura: { type: 'power', color: 'green', aura_id: 'power-green' },
   secondary_aura: { type: 'sparkle', color: 'blue', aura_id: 'sparkle-blue' },
   equipped_storm_aura: null,
+  wings: null,
+  equipped_wings: null,
   primary_aura_catalog: [
     {
       id: 'power-green',
@@ -142,6 +147,18 @@ const wardrobeState: CharacterState = {
       slot: 'HEAD_ACCESSORY',
     },
   ],
+  wings_catalog: [
+    {
+      id: 'guardian_wings',
+      aura_id: 'guardian_wings',
+      type: 'wings',
+      color: 'default',
+      label: 'Guardian Wings',
+      unlocked: true,
+      equipped: false,
+      slot: 'WINGS',
+    },
+  ],
 };
 
 const mockedApi = vi.mocked(api);
@@ -179,7 +196,7 @@ describe('Wardrobe compact aura selector', () => {
       screen.getByRole('button', { name: /Green Power, EQUIPPED/i }),
     );
     expect(screen.getByTestId('character-preview')).toHaveTextContent(
-      'power-green|sparkle-blue|none',
+      'power-green|sparkle-blue|none|none',
     );
     fireEvent.click(screen.getByRole('button', { name: 'CANCEL' }));
 
@@ -187,7 +204,7 @@ describe('Wardrobe compact aura selector', () => {
       screen.queryByRole('dialog', { name: 'CHANGE PRIMARY AURA' }),
     ).not.toBeInTheDocument();
     expect(screen.getByTestId('character-preview')).toHaveTextContent(
-      'power-green|sparkle-blue|none',
+      'power-green|sparkle-blue|none|none',
     );
     expect(screen.getAllByText('BLUE SPARKLE')[0]).toBeInTheDocument();
     expect(mockedApi.equipCharacter).not.toHaveBeenCalled();
@@ -217,6 +234,7 @@ describe('Wardrobe compact aura selector', () => {
       primary_aura_id: 'power-green',
       secondary_aura_id: 'orbit-green',
       head_accessory_id: null,
+      wings_id: null,
     });
   });
 
@@ -257,6 +275,32 @@ describe('Wardrobe compact aura selector', () => {
       primary_aura_id: 'storm-inferno-tempest',
       secondary_aura_id: 'sparkle-blue',
       head_accessory_id: null,
+      wings_id: null,
+    });
+  });
+
+  it('previews and persists a selected wing set independently', async () => {
+    render(
+      <MemoryRouter>
+        <WardrobePage onCharacterChange={vi.fn()} />
+      </MemoryRouter>,
+    );
+    await screen.findByText('CUSTOMIZE LOOK');
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'CHANGE' })[3]);
+    expect(screen.getByRole('dialog', { name: 'CHANGE WINGS' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Guardian Wings, UNLOCKED/i }));
+    expect(screen.getByTestId('character-preview')).toHaveTextContent('power-green|sparkle-blue|none|wings-default');
+    fireEvent.click(screen.getByRole('button', { name: 'CONFIRM SELECTION' }));
+
+    await waitFor(() => expect(mockedApi.equipCharacter).toHaveBeenCalledTimes(1));
+    expect(mockedApi.equipCharacter).toHaveBeenCalledWith({
+      mode: 'CUSTOM',
+      character_id: 'adventure-runner',
+      primary_aura_id: 'power-green',
+      secondary_aura_id: 'sparkle-blue',
+      head_accessory_id: null,
+      wings_id: 'guardian_wings',
     });
   });
 });

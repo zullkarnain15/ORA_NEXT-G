@@ -396,6 +396,7 @@ def character_equipment(
             primary_aura_id=payload.primary_aura_id,
             secondary_aura_id=payload.secondary_aura_id,
             head_accessory_id=payload.head_accessory_id,
+            wings_id=payload.wings_id,
             aura=payload.aura.model_dump() if payload.aura else None,
             secondary_aura=payload.secondary_aura.model_dump() if payload.secondary_aura else None,
             head_effect_id=payload.head_effect_id,
@@ -403,6 +404,7 @@ def character_equipment(
             primary_aura_requested="primary_aura_id" in fields or "aura" in fields,
             secondary_aura_requested="secondary_aura_id" in fields or "secondary_aura" in fields,
             head_accessory_requested="head_accessory_id" in fields or "head_effect_id" in fields,
+            wings_requested="wings_id" in fields,
             storm_aura_requested="storm_aura_id" in fields,
         ),
     )

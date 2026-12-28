@@ -14,7 +14,7 @@ from .services import DomainError, utc_now
 
 UNLOCK_CONDITIONS = ("MINIMUM_LEVEL",)
 RENDER_LAYERS = ("behind-character", "above-character")
-COSMETIC_SLOTS = ("PRIMARY_AURA", "SECONDARY_AURA", "HEAD_ACCESSORY")
+COSMETIC_SLOTS = ("PRIMARY_AURA", "SECONDARY_AURA", "HEAD_ACCESSORY", "WINGS")
 
 
 def _number(value: Decimal | int | float | None, default: float = 0) -> float:
@@ -131,6 +131,18 @@ def get_aura(session: Session, aura_id: str) -> AuraCatalog:
 
 
 def _defaults_for(row: AuraCatalog) -> dict[str, Any]:
+    if row.cosmetic_slot == "WINGS":
+        return {
+            "animation_fps": 10,
+            "animation_loop": True,
+            "display_scale": Decimal("1.00"),
+            "display_width": Decimal("1.00"),
+            "display_height": Decimal("1.00"),
+            "opacity": Decimal("1.000"),
+            "offset_x": Decimal("0.00"),
+            "offset_y": Decimal("0.00"),
+            "render_layer": "behind-character",
+        }
     if row.cosmetic_slot == "HEAD_ACCESSORY":
         is_crown = row.aura_type == "crown"
         return {
@@ -187,6 +199,8 @@ def update_aura(
     cosmetic_slot = str(payload.get("slot", row.cosmetic_slot)).strip().upper()
     if cosmetic_slot not in COSMETIC_SLOTS:
         raise DomainError("AURA_SLOT_INVALID", "Cosmetic slot is invalid.", 422)
+    if cosmetic_slot == "WINGS":
+        render_layer = "behind-character"
     fps = int(payload.get("animation_fps", row.animation_fps))
     scale = float(payload.get("display_scale", row.display_scale))
     width = float(payload.get("display_width", row.display_width))
@@ -207,7 +221,12 @@ def update_aura(
                 "Storm Aura height must be between 1.00 and 1.40.",
                 422,
             )
-    if row.aura_type != "storm" and not 0.25 <= scale <= 3:
+    if row.cosmetic_slot == "WINGS":
+        if not 0.25 <= width <= 3:
+            raise DomainError("WINGS_WIDTH_INVALID", "Wings width must be between 0.25 and 3.", 422)
+        if not 0.25 <= height <= 3:
+            raise DomainError("WINGS_HEIGHT_INVALID", "Wings height must be between 0.25 and 3.", 422)
+    elif row.aura_type != "storm" and not 0.25 <= scale <= 3:
         raise DomainError("AURA_SCALE_INVALID", "Display scale must be between 0.25 and 3.", 422)
     if not 0 <= opacity <= 1:
         raise DomainError("AURA_OPACITY_INVALID", "Opacity must be between 0 and 1.", 422)

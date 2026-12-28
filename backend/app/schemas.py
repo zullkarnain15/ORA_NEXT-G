@@ -45,6 +45,7 @@ class CharacterEquipmentRequest(BaseModel):
     primary_aura_id: str | None = None
     secondary_aura_id: str | None = None
     head_accessory_id: str | None = None
+    wings_id: str | None = None
     aura: AuraSelectionRequest | None = None
     secondary_aura: AuraSelectionRequest | None = None
     head_effect_id: str | None = None

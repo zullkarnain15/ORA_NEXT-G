@@ -380,6 +380,7 @@ def character_state(
     head_accessory_rows = [
         row for row in catalog_rows if row.cosmetic_slot == "HEAD_ACCESSORY"
     ]
+    wings_rows = [row for row in catalog_rows if row.cosmetic_slot == "WINGS"]
     storm_aura_rows = [row for row in primary_catalog_rows if row.aura_type == "storm"]
     changed = aura_changed
     for row in rows:
@@ -424,6 +425,7 @@ def character_state(
     catalog_by_id = {row.aura_id: row for row in catalog_rows}
     primary_catalog_by_id = {row.aura_id: row for row in primary_catalog_rows}
     secondary_catalog_by_id = {row.aura_id: row for row in secondary_catalog_rows}
+    wings_catalog_by_id = {row.aura_id: row for row in wings_rows}
     if default_secondary_id is None and default_aura_id in secondary_catalog_by_id:
         default_secondary_id = default_aura_id
     auto_aura_row = _auto_aura(primary_catalog_rows, owned_aura_ids, default_aura_id)
@@ -508,6 +510,25 @@ def character_state(
             head_effect_fallback = True
         else:
             equipped_head_effect = _catalog_selection(selected_head_effect)
+    equipped_wings = None
+    wings_fallback = False
+    if setting.mode == "CUSTOM" and setting.wings_customized:
+        selected_wings = (
+            wings_catalog_by_id.get(setting.equipped_wings_id)
+            if setting.equipped_wings_id
+            else None
+        )
+        if setting.equipped_wings_id is None:
+            equipped_wings = None
+        elif (
+            selected_wings is None
+            or not selected_wings.active
+            or selected_wings.cosmetic_slot != "WINGS"
+            or selected_wings.aura_id not in owned_aura_ids
+        ):
+            wings_fallback = True
+        else:
+            equipped_wings = _catalog_selection(selected_wings)
     equipped_storm_aura = (
         equipped_aura if equipped_aura and equipped_aura["type"] == "storm" else None
     )
@@ -539,9 +560,11 @@ def character_state(
             "secondary_aura": equipped_secondary_aura,
             "head_effect": equipped_head_effect,
             "head_accessory": equipped_head_effect,
+            "wings": equipped_wings,
             "storm_aura": equipped_storm_aura,
             "aura_fallback": aura_fallback,
             "head_effect_fallback": head_effect_fallback,
+            "wings_fallback": wings_fallback,
             "storm_aura_fallback": storm_aura_fallback,
             "fallback": equipped.stable_id
             != (setting.equipped_character_id if setting.mode == "CUSTOM" else auto.stable_id),
@@ -553,6 +576,8 @@ def character_state(
         "secondary_aura": equipped_secondary_aura,
         "equipped_head_effect": equipped_head_effect,
         "head_accessory": equipped_head_effect,
+        "wings": equipped_wings,
+        "equipped_wings": equipped_wings,
         "equipped_storm_aura": equipped_storm_aura,
         "aura_unlocked_count": sum(
             1
@@ -566,6 +591,9 @@ def character_state(
         ),
         "head_effect_unlocked_count": sum(
             1 for row in head_accessory_rows if row.active and row.aura_id in owned_aura_ids
+        ),
+        "wings_unlocked_count": sum(
+            1 for row in wings_rows if row.active and row.aura_id in owned_aura_ids
         ),
         "storm_aura_unlocked_count": sum(
             1 for row in storm_aura_rows if row.active and row.aura_id in owned_aura_ids
@@ -583,6 +611,7 @@ def character_state(
         "head_effect_catalog": _aura_catalog(
             head_accessory_rows, owned_aura_ids, equipped_head_effect
         ),
+        "wings_catalog": _aura_catalog(wings_rows, owned_aura_ids, equipped_wings),
         "storm_aura_catalog": _aura_catalog(
             storm_aura_rows, owned_aura_ids, equipped_storm_aura
         ),
@@ -605,8 +634,10 @@ def equip_character(
     primary_aura_id: str | None = None,
     secondary_aura_id: str | None = None,
     head_accessory_id: str | None = None,
+    wings_id: str | None = None,
     primary_aura_requested: bool = False,
     head_accessory_requested: bool = False,
+    wings_requested: bool = False,
 ) -> dict[str, Any]:
     normalized_mode = mode.strip().upper()
     if normalized_mode not in {"AUTO", "CUSTOM"}:
@@ -628,6 +659,8 @@ def equip_character(
         setting.equipped_head_effect_id = None
         setting.storm_aura_customized = False
         setting.equipped_storm_aura_id = None
+        setting.wings_customized = False
+        setting.equipped_wings_id = None
     else:
         selected = next((row for row in state["collection"] if row["id"] == character_id), None)
         if not selected or not selected["unlocked"] or not selected["enabled"]:
@@ -646,6 +679,7 @@ def equip_character(
                     "PRIMARY_AURA": "primary_aura_catalog",
                     "SECONDARY_AURA": "secondary_aura_catalog",
                     "HEAD_ACCESSORY": "head_accessory_catalog",
+                    "WINGS": "wings_catalog",
                 }[slot],
                 [],
             )
@@ -724,6 +758,10 @@ def equip_character(
             setting.equipped_head_effect_id = (
                 selected_head_effect.aura_id if selected_head_effect else None
             )
+        if wings_requested:
+            selected_wings = selected_row(wings_id, "WINGS", label="WINGS")
+            setting.wings_customized = True
+            setting.equipped_wings_id = selected_wings.aura_id if selected_wings else None
         if storm_aura_requested and not primary_aura_requested and not aura_requested:
             store_primary(
                 selected_row(storm_aura_id, "PRIMARY_AURA", label="PRIMARY_AURA")

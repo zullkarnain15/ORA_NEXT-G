@@ -102,6 +102,40 @@ describe('CharacterRenderer', () => {
     });
   });
 
+  it('renders an equipped wing atlas behind the character', () => {
+    render(
+      <CharacterRenderer
+        animate={false}
+        wings={{
+          type: 'wings',
+          color: 'default',
+          aura_id: 'guardian_wings',
+          animation_fps: 10,
+          animation_loop: true,
+        }}
+        character={{
+          id: 'novice-adventurer',
+          name: 'Novice Adventurer',
+          min_level: 1,
+          max_level: 9,
+          theme_color: '#4D9DE0',
+          visual_effect: null,
+          sprite_asset: 'characters/v1/novice-adventurer.png',
+          enabled: true,
+          sort_order: 0,
+        }}
+      />,
+    );
+    const wings = document.querySelector('.ora-character__wings');
+    expect(wings).toHaveAttribute('data-wings-id', 'guardian_wings');
+    expect(wings).toHaveStyle({
+      display: 'block',
+      backgroundSize: '400% 300%',
+      backgroundPosition: '0% 0%',
+      zIndex: '0',
+    });
+  });
+
   it('keeps an empty visual slot when character data is not available', () => {
     const { container } = render(<CharacterRenderer character={undefined} />);
     expect(container.firstElementChild).toHaveAttribute('aria-hidden', 'true');

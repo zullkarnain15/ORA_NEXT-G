@@ -944,6 +944,8 @@ class CharacterSetting(Base):
     equipped_head_effect_id: Mapped[str | None] = mapped_column(String(120))
     storm_aura_customized: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     equipped_storm_aura_id: Mapped[str | None] = mapped_column(String(120))
+    wings_customized: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    equipped_wings_id: Mapped[str | None] = mapped_column(String(120))
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
     )

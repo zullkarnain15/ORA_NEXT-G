@@ -16,6 +16,10 @@ import haloGoldAtlas from './assets/orathia/head-effects/halo-gold.png';
 import infernoCrownAtlas from './assets/orathia/head-effects/crown-inferno.png';
 import stormAstralAtlas from './assets/orathia/auras/v4/storm-astral-tempest.png';
 import stormEmeraldAtlas from './assets/orathia/auras/v4/storm-emerald-tempest.png';
+import guardianWingsAtlas from './assets/orathia/wings/v1/guardian-wings.png';
+import emeraldElementalWingsAtlas from './assets/orathia/wings/v1/emerald-elemental-wings.png';
+import frostElementalWingsAtlas from './assets/orathia/wings/v1/frost-elemental-wings.png';
+import divineSeraphimWingsAtlas from './assets/orathia/wings/v1/divine-seraphim-wings.png';
 
 const atlasByType: Record<string, Record<string, string> | string> = {
   flame: auraFlameAtlas,
@@ -41,18 +45,27 @@ const atlasByType: Record<string, Record<string, string> | string> = {
   },
 };
 
+const wingsAtlases: Record<string, string> = {
+  guardian_wings: guardianWingsAtlas,
+  emerald_elemental_wings: emeraldElementalWingsAtlas,
+  frost_elemental_wings: frostElementalWingsAtlas,
+  divine_seraphim_wings: divineSeraphimWingsAtlas,
+};
+
 function thumbnailStyle(aura: AdminAura) {
-  const atlas = atlasByType[aura.type];
+  const atlas = aura.type === 'wings' ? wingsAtlases[aura.id] : atlasByType[aura.type];
   const url = typeof atlas === 'string' ? atlas : atlas[aura.color];
   const colorIndex = ['blue', 'green', 'red', 'gold'].indexOf(aura.color);
   return {
     backgroundImage: `url(${url})`,
-    backgroundSize: aura.type === 'storm'
+    backgroundSize: aura.type === 'wings'
+      ? '400% 300%'
+      : aura.type === 'storm'
       ? '400% 200%'
       : aura.type === 'shield' || aura.slot === 'HEAD_ACCESSORY'
         ? '600% 400%'
         : '800% 400%',
-    backgroundPosition: aura.type === 'storm' || aura.type === 'shield' || aura.slot === 'HEAD_ACCESSORY'
+    backgroundPosition: aura.type === 'wings' || aura.type === 'storm' || aura.type === 'shield' || aura.slot === 'HEAD_ACCESSORY'
       ? '0% 0%'
       : `0% ${(colorIndex / 3) * 100}%`,
   };
@@ -60,7 +73,7 @@ function thumbnailStyle(aura: AdminAura) {
 
 function visualDefaults(aura: AdminAura) {
   return {
-    animation_fps: aura.type === 'storm' ? 10 : 12,
+    animation_fps: aura.type === 'storm' || aura.type === 'wings' ? 10 : 12,
     animation_loop: true,
     display_scale: aura.type === 'storm' ? 1.1 : 1,
     display_width: aura.type === 'storm' ? 1.1 : 1,
@@ -107,7 +120,7 @@ export function AuraManagement({ canWrite }: { canWrite: boolean }) {
 
   const categories = useMemo(() => ['ALL', ...Array.from(new Set(items.map((item) => item.category))).sort()], [items]);
   const rarities = useMemo(() => ['ALL', ...Array.from(new Set(items.map((item) => item.rarity))).sort()], [items]);
-  const slots = ['ALL', 'PRIMARY_AURA', 'SECONDARY_AURA', 'HEAD_ACCESSORY'];
+  const slots = ['ALL', 'PRIMARY_AURA', 'SECONDARY_AURA', 'HEAD_ACCESSORY', 'WINGS'];
 
   function edit(aura: AdminAura) {
     setSelected(aura);
@@ -190,7 +203,7 @@ export function AuraManagement({ canWrite }: { canWrite: boolean }) {
           <h2 id="aura-management-title">AURA MANAGEMENT</h2>
           <p>One database-backed catalog for unlocks, AUTO priority, ownership and animated visual settings.</p>
         </div>
-        <strong className="admin-aura-total">{total} AURAS</strong>
+        <strong className="admin-aura-total">{total} COSMETICS</strong>
       </div>
       {feedback && <Status kind={feedback.kind === 'error' ? 'error' : 'empty'}>{feedback.message}</Status>}
       <div className="admin-aura-toolbar">
@@ -201,7 +214,7 @@ export function AuraManagement({ canWrite }: { canWrite: boolean }) {
         <label>SLOT<select value={filters.slot} onChange={(event) => setFilters((current) => ({ ...current, slot: event.target.value }))}>{slots.map((item) => <option key={item}>{item}</option>)}</select></label>
       </div>
       <div className="admin-aura-layout">
-        <Panel title="AURA CATALOG" icon="adventure.png">
+        <Panel title="COSMETIC CATALOG" icon="adventure.png">
           <div className="admin-aura-list" aria-live="polite">
             {items.map((aura) => (
               <article className={`admin-aura-row${selected?.id === aura.id ? ' is-selected' : ''}${!aura.active ? ' is-inactive' : ''}`} key={aura.id}>
@@ -223,14 +236,14 @@ export function AuraManagement({ canWrite }: { canWrite: boolean }) {
                 <label>DESCRIPTION<textarea value={draft.description ?? ''} disabled={!canWrite} onChange={(event) => updateDraft('description', event.target.value)} /></label>
                 <div className="admin-aura-field-grid">
                 <label>CATEGORY<input value={draft.category} disabled={!canWrite} onChange={(event) => updateDraft('category', event.target.value.toUpperCase())} /></label>
-                <label>EQUIPMENT SLOT<select value={draft.slot} disabled={!canWrite} onChange={(event) => updateDraft('slot', event.target.value)}><option value="PRIMARY_AURA">PRIMARY AURA</option><option value="SECONDARY_AURA">SECONDARY AURA</option><option value="HEAD_ACCESSORY">HALO &amp; CROWN</option></select></label>
+                <label>EQUIPMENT SLOT<select value={draft.slot} disabled={!canWrite} onChange={(event) => updateDraft('slot', event.target.value)}><option value="PRIMARY_AURA">PRIMARY AURA</option><option value="SECONDARY_AURA">SECONDARY AURA</option><option value="HEAD_ACCESSORY">HALO &amp; CROWN</option><option value="WINGS">WINGS</option></select></label>
                   <label>DISPLAY ORDER<input type="number" value={draft.display_order} disabled={!canWrite} onChange={(event) => updateDraft('display_order', Number(event.target.value))} /></label>
                   <label>RARITY<input value={draft.rarity} disabled={!canWrite} onChange={(event) => updateDraft('rarity', event.target.value.toUpperCase())} /></label>
                   <label>REQUIRED LEVEL<input type="number" min="1" value={draft.required_level ?? ''} disabled={!canWrite} onChange={(event) => updateDraft('required_level', event.target.value ? Number(event.target.value) : null)} /></label>
                   <label>AUTO PRIORITY<input type="number" value={draft.auto_equip_priority} disabled={!canWrite} onChange={(event) => updateDraft('auto_equip_priority', Number(event.target.value))} /></label>
                 </div>
                 <label className="admin-aura-check"><input type="checkbox" checked={draft.active} disabled={!canWrite} onChange={(event) => updateDraft('active', event.target.checked)} /> ACTIVE FOR NEW EQUIPS</label>
-                <fieldset><legend>VISUAL SETTINGS</legend><div className="admin-aura-field-grid"><label>FPS<input type="number" min="1" max="60" value={draft.animation_fps} disabled={!canWrite} onChange={(event) => updateDraft('animation_fps', Number(event.target.value))} /></label>{draft.type === 'storm' ? <><label>WIDTH<input type="number" min="1" max="1.2" step="0.05" value={draft.display_width} disabled={!canWrite} onChange={(event) => updateDraft('display_width', Number(event.target.value))} /></label><label>HEIGHT<input type="number" min="1" max="1.4" step="0.05" value={draft.display_height} disabled={!canWrite} onChange={(event) => updateDraft('display_height', Number(event.target.value))} /></label></> : <label>SCALE<input type="number" min="0.25" max="3" step="0.05" value={draft.display_scale} disabled={!canWrite} onChange={(event) => updateDraft('display_scale', Number(event.target.value))} /></label>}<label>OPACITY<input type="number" min="0" max="1" step="0.05" value={draft.opacity} disabled={!canWrite} onChange={(event) => updateDraft('opacity', Number(event.target.value))} /></label><label>LAYER<select value={draft.render_layer} disabled={!canWrite} onChange={(event) => updateDraft('render_layer', event.target.value)}><option value="behind-character">BEHIND CHARACTER</option><option value="above-character">ABOVE CHARACTER</option></select></label><label>OFFSET X<input type="number" value={draft.offset_x} disabled={!canWrite} onChange={(event) => updateDraft('offset_x', Number(event.target.value))} /></label><label>OFFSET Y<input type="number" value={draft.offset_y} disabled={!canWrite} onChange={(event) => updateDraft('offset_y', Number(event.target.value))} /></label></div><label className="admin-aura-check"><input type="checkbox" checked={draft.animation_loop} disabled={!canWrite} onChange={(event) => updateDraft('animation_loop', event.target.checked)} /> LOOP ANIMATION</label></fieldset>
+                <fieldset><legend>VISUAL SETTINGS</legend><div className="admin-aura-field-grid"><label>FPS<input type="number" min="1" max="60" value={draft.animation_fps} disabled={!canWrite} onChange={(event) => updateDraft('animation_fps', Number(event.target.value))} /></label>{draft.type === 'storm' ? <><label>WIDTH<input type="number" min="1" max="1.2" step="0.05" value={draft.display_width} disabled={!canWrite} onChange={(event) => updateDraft('display_width', Number(event.target.value))} /></label><label>HEIGHT<input type="number" min="1" max="1.4" step="0.05" value={draft.display_height} disabled={!canWrite} onChange={(event) => updateDraft('display_height', Number(event.target.value))} /></label></> : draft.type === 'wings' ? <><label>WIDTH<input type="number" min="0.25" max="3" step="0.05" value={draft.display_width} disabled={!canWrite} onChange={(event) => updateDraft('display_width', Number(event.target.value))} /></label><label>HEIGHT<input type="number" min="0.25" max="3" step="0.05" value={draft.display_height} disabled={!canWrite} onChange={(event) => updateDraft('display_height', Number(event.target.value))} /></label></> : <label>SCALE<input type="number" min="0.25" max="3" step="0.05" value={draft.display_scale} disabled={!canWrite} onChange={(event) => updateDraft('display_scale', Number(event.target.value))} /></label>}<label>OPACITY<input type="number" min="0" max="1" step="0.05" value={draft.opacity} disabled={!canWrite} onChange={(event) => updateDraft('opacity', Number(event.target.value))} /></label><label>LAYER<select value={draft.render_layer} disabled={!canWrite} onChange={(event) => updateDraft('render_layer', event.target.value)}><option value="behind-character">BEHIND CHARACTER</option><option value="above-character">ABOVE CHARACTER</option></select></label><label>OFFSET X<input type="number" value={draft.offset_x} disabled={!canWrite} onChange={(event) => updateDraft('offset_x', Number(event.target.value))} /></label><label>OFFSET Y<input type="number" value={draft.offset_y} disabled={!canWrite} onChange={(event) => updateDraft('offset_y', Number(event.target.value))} /></label></div><label className="admin-aura-check"><input type="checkbox" checked={draft.animation_loop} disabled={!canWrite} onChange={(event) => updateDraft('animation_loop', event.target.checked)} /> LOOP ANIMATION</label></fieldset>
                 <div className="admin-aura-editor-actions"><PixelButton secondary onClick={cancelEdit} disabled={Boolean(busy)}>CANCEL</PixelButton><PixelButton secondary onClick={resetVisuals} disabled={!canWrite || Boolean(busy)}>RESET VISUALS</PixelButton><PixelButton onClick={() => void save()} disabled={!canWrite || Boolean(busy)}>{busy === 'save' ? 'SAVING...' : 'SAVE AURA'}</PixelButton></div>
               </form>
             </Panel>
@@ -238,7 +251,7 @@ export function AuraManagement({ canWrite }: { canWrite: boolean }) {
           {preview && (
             <Panel title="LIVE AURA PREVIEW" icon="adventure.png">
               <label className="admin-aura-character-select">CHARACTER<select value={previewCharacterId} onChange={(event) => { setPreviewCharacterId(event.target.value); void openPreview(preview.aura, event.target.value); }}>{preview.characters.map((character) => <option key={character.id} value={character.id}>{character.name}</option>)}</select></label>
-              <div className="admin-aura-live-preview"><CharacterRenderer character={previewCharacter} aura={preview.aura.slot === 'PRIMARY_AURA' ? preview.aura : null} secondaryAura={preview.aura.slot === 'SECONDARY_AURA' ? preview.aura : null} headEffect={preview.aura.slot === 'HEAD_ACCESSORY' ? preview.aura : null} label={`${preview.aura.name} live preview`} animate /></div>
+              <div className="admin-aura-live-preview"><CharacterRenderer character={previewCharacter} aura={preview.aura.slot === 'PRIMARY_AURA' ? preview.aura : null} secondaryAura={preview.aura.slot === 'SECONDARY_AURA' ? preview.aura : null} headEffect={preview.aura.slot === 'HEAD_ACCESSORY' ? preview.aura : null} wings={preview.aura.slot === 'WINGS' ? preview.aura : null} label={`${preview.aura.name} live preview`} animate /></div>
               <p className="admin-field-hint">Preview bypasses participant ownership and level checks. It never mutates participant equipment.</p>
             </Panel>
           )}

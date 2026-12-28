@@ -30,6 +30,10 @@ import haloGoldAtlas from '../assets/orathia/head-effects/halo-gold.png';
 import infernoCrownAtlas from '../assets/orathia/head-effects/crown-inferno.png';
 import stormAstralAtlas from '../assets/orathia/auras/v4/storm-astral-tempest.png';
 import stormEmeraldAtlas from '../assets/orathia/auras/v4/storm-emerald-tempest.png';
+import guardianWingsAtlas from '../assets/orathia/wings/v1/guardian-wings.png';
+import emeraldElementalWingsAtlas from '../assets/orathia/wings/v1/emerald-elemental-wings.png';
+import frostElementalWingsAtlas from '../assets/orathia/wings/v1/frost-elemental-wings.png';
+import divineSeraphimWingsAtlas from '../assets/orathia/wings/v1/divine-seraphim-wings.png';
 
 export type CharacterAnimationState = 'IDLE' | 'WALK' | 'RUN';
 export type CharacterFacing = 'LEFT' | 'RIGHT';
@@ -72,6 +76,26 @@ const stormAuraAtlases = {
   orange: stormAstralAtlas,
 };
 
+const wingsAtlases: Record<string, string> = {
+  guardian_wings: guardianWingsAtlas,
+  emerald_elemental_wings: emeraldElementalWingsAtlas,
+  frost_elemental_wings: frostElementalWingsAtlas,
+  divine_seraphim_wings: divineSeraphimWingsAtlas,
+};
+
+const wingsDefinitions: Record<string, {
+  relativeWidth: number;
+  sourceMaxVisibleWidthPx: number;
+  anchorX: number;
+  anchorY: number;
+}> = {
+  guardian_wings: { relativeWidth: 0.8, sourceMaxVisibleWidthPx: 278, anchorX: 176, anchorY: 205 },
+  emerald_elemental_wings: { relativeWidth: 0.9, sourceMaxVisibleWidthPx: 326, anchorX: 176, anchorY: 195 },
+  frost_elemental_wings: { relativeWidth: 0.9, sourceMaxVisibleWidthPx: 319, anchorX: 176, anchorY: 210 },
+  divine_seraphim_wings: { relativeWidth: 1, sourceMaxVisibleWidthPx: 332, anchorX: 176, anchorY: 185 },
+};
+const wingsReferenceVisibleWidthInCharacterHeights = 1.6;
+
 type AuraAtlas = {
   url: string;
   columns: number;
@@ -82,6 +106,16 @@ type AuraAtlas = {
 };
 
 function auraAtlasFor(layer: AuraSelection): AuraAtlas {
+  if (layer.type === 'wings') {
+    return {
+      url: wingsAtlases[layer.aura_id ?? ''] ?? '',
+      columns: 4,
+      rows: 3,
+      frameCount: 12,
+      colorRows: false,
+      headEffect: false,
+    };
+  }
   if (layer.type === 'storm') {
     return {
       url: layer.color === 'orange' ? stormAuraAtlases.orange : stormAuraAtlases.green,
@@ -177,6 +211,13 @@ function validHeadEffect(value: AuraSelection | null | undefined): AuraSelection
     (value.type !== 'halo' && value.type !== 'crown') ||
     !['blue', 'green', 'red', 'gold'].includes(value.color)
   ) {
+    return null;
+  }
+  return value;
+}
+
+function validWings(value: AuraSelection | null | undefined): AuraSelection | null {
+  if (!value || value.type !== 'wings' || !value.aura_id || !wingsAtlases[value.aura_id]) {
     return null;
   }
   return value;
@@ -341,6 +382,7 @@ export function CharacterRenderer({
   secondaryAura,
   stormAura,
   headEffect,
+  wings,
   title,
   animate = true,
 }: {
@@ -355,6 +397,7 @@ export function CharacterRenderer({
   secondaryAura?: AuraSelection | null;
   stormAura?: AuraSelection | null;
   headEffect?: AuraSelection | null;
+  wings?: AuraSelection | null;
   title?: TitleData | null;
   animate?: boolean;
 }) {
@@ -365,6 +408,7 @@ export function CharacterRenderer({
   const auraRefs = useRef<Array<HTMLDivElement | null>>([]);
   const stormAuraRef = useRef<HTMLDivElement>(null);
   const headEffectRef = useRef<HTMLDivElement>(null);
+  const wingsRef = useRef<HTMLDivElement>(null);
   const auraClockRef = useRef<{ key: string; startedAt: number } | null>(null);
   const atlas = character ? atlases[character.id] : undefined;
   const sprite = character ? sprites[character.id] ?? noviceAdventurer : undefined;
@@ -374,6 +418,7 @@ export function CharacterRenderer({
   );
   const headEffectLayer = validHeadEffect(headEffect);
   const stormAuraLayer = validStormAura(stormAura) ?? validStormAura(aura);
+  const wingsLayer = validWings(wings);
   const auraKey = auraLayers
     .map(({ type, color, animation_fps, animation_loop, display_scale, opacity, offset_x, offset_y, render_layer }) =>
       `${type}-${color}-${animation_fps ?? 12}-${animation_loop ?? true}-${display_scale ?? 1}-${opacity ?? 1}-${offset_x ?? 0}-${offset_y ?? 0}-${render_layer ?? ''}`,
@@ -403,6 +448,18 @@ export function CharacterRenderer({
         stormAuraLayer.offset_y ?? 0,
       ].join('-')
     : 'none';
+  const wingsKey = wingsLayer
+    ? [
+        wingsLayer.aura_id,
+        wingsLayer.animation_fps ?? 10,
+        wingsLayer.animation_loop ?? true,
+        wingsLayer.display_width ?? 1,
+        wingsLayer.display_height ?? 1,
+        wingsLayer.opacity ?? 1,
+        wingsLayer.offset_x ?? 0,
+        wingsLayer.offset_y ?? 0,
+      ].join('-')
+    : 'none';
 
   useEffect(() => {
     if (!atlas || !rootRef.current || !actorRef.current || !visualRef.current || !spriteRef.current) {
@@ -415,13 +472,14 @@ export function CharacterRenderer({
     const frame = spriteRef.current;
     const headFrame = headEffectRef.current;
     const stormFrame = stormAuraRef.current;
+    const wingsFrame = wingsRef.current;
     const auraFrames = auraRefs.current.filter((item): item is HTMLDivElement => item !== null);
     let active = true;
     let visible = true;
     const motionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     let reducedMotion = motionQuery?.matches ?? false;
     const startedAt = window.performance.now();
-    const animationKey = `${auraKey}|storm:${stormAuraKey}|head:${headEffectKey}`;
+    const animationKey = `${auraKey}|storm:${stormAuraKey}|head:${headEffectKey}|wings:${wingsKey}`;
     if (auraClockRef.current?.key !== animationKey) {
       auraClockRef.current = { key: animationKey, startedAt };
     }
@@ -544,12 +602,54 @@ export function CharacterRenderer({
       stormFrame.style.zIndex = '0';
     };
 
+    const renderWings = (elapsedMs: number) => {
+      if (!wingsFrame || !wingsLayer) {
+        if (wingsFrame) wingsFrame.style.display = 'none';
+        return;
+      }
+      const definition = wingsDefinitions[wingsLayer.aura_id ?? ''];
+      const atlasUrl = wingsAtlases[wingsLayer.aura_id ?? ''];
+      if (!definition || !atlasUrl) {
+        wingsFrame.style.display = 'none';
+        return;
+      }
+      const fps = Math.max(1, Math.min(60, wingsLayer.animation_fps ?? 10));
+      const frameIndex = Math.floor((Math.max(0, elapsedMs) / 1000) * fps);
+      const atlasFrame = wingsLayer.animation_loop
+        ? frameIndex % 12
+        : Math.min(frameIndex, 11);
+      const col = atlasFrame % 4;
+      const row = Math.floor(atlasFrame / 4);
+      const bounds = root.getBoundingClientRect();
+      // The sprite cell includes transparent padding; the visible character is approximately 80% of its host width.
+      const visibleCharacterHeight = bounds.width ? bounds.width * 0.8 : bounds.height * 0.6;
+      const hostWidth = bounds.width || visibleCharacterHeight * 1.25;
+      const scale = (visibleCharacterHeight * wingsReferenceVisibleWidthInCharacterHeights
+        * definition.relativeWidth / definition.sourceMaxVisibleWidthPx)
+        * Number(wingsLayer.display_width ?? 1);
+      const width = 352 * scale;
+      const height = 352 * scale * Number(wingsLayer.display_height ?? 1);
+      const targetX = hostWidth / 2 + Number(wingsLayer.offset_x ?? 0);
+      const targetY = bounds.height * 0.41 + Number(wingsLayer.offset_y ?? 0);
+      wingsFrame.style.display = 'block';
+      wingsFrame.style.width = `${width}px`;
+      wingsFrame.style.height = `${height}px`;
+      wingsFrame.style.left = `${targetX - (definition.anchorX / 352) * width}px`;
+      wingsFrame.style.top = `${targetY - (definition.anchorY / 352) * height}px`;
+      wingsFrame.style.backgroundImage = `url(${atlasUrl})`;
+      wingsFrame.style.backgroundSize = '400% 300%';
+      wingsFrame.style.backgroundPosition = `${(col / 3) * 100}% ${(row / 2) * 100}%`;
+      wingsFrame.style.opacity = String(wingsLayer.opacity ?? 1);
+      wingsFrame.style.zIndex = '0';
+    };
+
     const renderStatic = () => {
       const direction = autoSequence ? 'RIGHT' : facing;
       render(autoSequence ? 'IDLE' : animation, 0, 0, direction);
       renderAura(0, frontVisualDirection);
       renderStormAura(0, frontVisualDirection);
       renderHeadEffect(0);
+      renderWings(0);
     };
     const stop = () => {
       if (requestId !== null) {
@@ -580,6 +680,7 @@ export function CharacterRenderer({
       renderAura(time - auraStartedAt, frontVisualDirection);
       renderStormAura(time - auraStartedAt, frontVisualDirection);
       renderHeadEffect(time - auraStartedAt);
+      renderWings(time - auraStartedAt);
       requestId = window.requestAnimationFrame(tick);
     };
 
@@ -616,6 +717,7 @@ export function CharacterRenderer({
     auraLayers.forEach((layer) => preloadAura(auraAtlasFor(layer).url));
     if (stormAuraLayer) preloadAura(auraAtlasFor(stormAuraLayer).url);
     if (headEffectLayer) preloadAura(auraAtlasFor(headEffectLayer).url);
+    if (wingsLayer?.aura_id && wingsAtlases[wingsLayer.aura_id]) preloadAura(wingsAtlases[wingsLayer.aura_id]);
     renderStatic();
     start();
     return () => {
@@ -625,7 +727,7 @@ export function CharacterRenderer({
       document.removeEventListener('visibilitychange', onVisibilityChange);
       motionQuery?.removeEventListener?.('change', onMotionChange);
     };
-  }, [animation, animationSpeed, animate, atlas, autoSequence, auraKey, auraLayers, character, facing, headEffectKey, headEffectLayer, stormAuraKey, stormAuraLayer]);
+  }, [animation, animationSpeed, animate, atlas, autoSequence, auraKey, auraLayers, character, facing, headEffectKey, headEffectLayer, stormAuraKey, stormAuraLayer, wingsKey, wingsLayer]);
 
   if (!character) {
     return (
@@ -654,6 +756,12 @@ export function CharacterRenderer({
     >
       <div ref={actorRef} className="ora-character__actor">
         <div ref={visualRef} className="ora-character__visual">
+          <div
+            ref={wingsRef}
+            className="ora-character__wings"
+            data-wings-id={wingsLayer?.aura_id ?? 'none'}
+            aria-hidden="true"
+          />
           {auraLayers.map((layer, index) => (
             <div
               key={`${layer.type}-${layer.color}`}
