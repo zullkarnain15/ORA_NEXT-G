@@ -239,6 +239,32 @@ const characterOpticalOffsetPx = -5;
 const auraOpticalOffsetPercent = 6;
 const frontVisualDirection: CharacterFacing = 'RIGHT';
 
+// The atlas cells are intentionally roomy, but the generated poses are not
+// perfectly centered inside each cell. Keep the artwork intact and compensate
+// only for the measured optical-center drift while switching frames.
+const spriteFrameOffsetsPercent: Record<string, Partial<Record<CharacterAnimationState, number[]>>> = {
+  'novice-adventurer': {
+    IDLE: [-1.83, -0.98, -1.86, 0.91],
+    WALK: [-1.76, -1.15, -1.05, 0.19, 0.03, 0.48],
+    RUN: [-1.96, -0.98, -0.69, 0.06, 0.12, 0.45],
+  },
+  'adventure-runner': {
+    IDLE: [-1.83, -1.93, -1.89, -1.83],
+    WALK: [-1.41, -1.5, -1.31, -1.34, -0.66, -0.46],
+    RUN: [-1.6, -1.47, -1.05, -0.92, -0.69, -0.56],
+  },
+  'crimson-guardian': {
+    IDLE: [-1.89, -1.37, -1.93, 0.03],
+    WALK: [-1.47, -1.18, -0.75, 0.03, 0.35, 0.91],
+    RUN: [-1.5, -0.79, -0.49, 0.06, 0.65, 1.04],
+  },
+  'orathian-champion': {
+    IDLE: [-2.09, -2.12, -2.19, -2.16],
+    WALK: [-0.98, -1.31, -1.18, -0.79, -0.2, -0.17],
+    RUN: [-0.88, -0.92, -0.75, -0.49, -0.56, -0.3],
+  },
+};
+
 // Center and top of the opaque head silhouette, in atlas-cell percentages.
 // Rows follow the sprite atlas (idle, walk, run).
 const headAnchors: Record<string, number[][][]> = {
@@ -266,6 +292,14 @@ const headAnchors: Record<string, number[][][]> = {
 
 function localOffsetForFacing(offset: number, direction: CharacterFacing) {
   return direction === 'LEFT' ? -offset : offset;
+}
+
+function spriteFrameOffsetPercent(
+  characterId: string,
+  state: CharacterAnimationState,
+  frameIndex: number,
+) {
+  return spriteFrameOffsetsPercent[characterId]?.[state]?.[frameIndex] ?? 0;
 }
 
 export function idleFrame(elapsedMs: number) {
@@ -397,12 +431,14 @@ export function CharacterRenderer({
     const render = (state: CharacterAnimationState, frameIndex: number, offset: number, direction: CharacterFacing) => {
       const row = state === 'IDLE' ? 0 : state === 'WALK' ? 1 : 2;
       const col = Math.min(frameCounts[state] - 1, Math.max(0, frameIndex));
+      const frameOffsetPercent = spriteFrameOffsetPercent(character!.id, state, col);
+      const opticalOffsetPx = localOffsetForFacing(characterOpticalOffsetPx, frontVisualDirection);
       frame.style.backgroundPosition = `${(col / 5) * 100}% ${(row / 2) * 100}%`;
-      frame.style.transform = `translateX(${localOffsetForFacing(characterOpticalOffsetPx, frontVisualDirection)}px)`;
+      frame.style.transform = `translateX(calc(${frameOffsetPercent}% ${opticalOffsetPx >= 0 ? '+' : '-'} ${Math.abs(opticalOffsetPx)}px))`;
       visual.style.transform = 'scaleX(1)';
       if (headFrame && headEffectLayer) {
         const [x, y] = headAnchors[character!.id][row][col];
-        headFrame.style.left = `calc(${x}% + ${localOffsetForFacing(characterOpticalOffsetPx, frontVisualDirection)}px)`;
+        headFrame.style.left = `calc(${x + frameOffsetPercent}% ${opticalOffsetPx >= 0 ? '+' : '-'} ${Math.abs(opticalOffsetPx)}px)`;
         headFrame.style.top = `${y - 3}%`;
       }
       actor.style.transform = `translateX(${offset}%)`;

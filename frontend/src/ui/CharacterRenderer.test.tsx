@@ -67,7 +67,7 @@ describe('CharacterRenderer', () => {
     );
     expect(document.querySelector('.ora-character__sprite')).toHaveStyle({
       backgroundPosition: '0% 100%',
-      transform: 'translateX(-5px)',
+      transform: 'translateX(calc(-1.96% - 5px))',
     });
     expect(document.querySelector('.ora-character__visual')).toHaveStyle({
       transform: 'scaleX(1)',
@@ -147,7 +147,7 @@ describe('CharacterRenderer', () => {
       />,
     );
     expect(document.querySelector('.ora-character__sprite')).toHaveStyle({
-      transform: 'translateX(-5px)',
+      transform: 'translateX(calc(-1.83% - 5px))',
     });
     expect(document.querySelector('[data-aura-id="power-blue"]')).toHaveStyle({
       transform: 'translateX(6%)',
