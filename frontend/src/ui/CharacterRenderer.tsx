@@ -235,9 +235,10 @@ const frameRates: Record<CharacterAnimationState, number> = {
 };
 
 const sequenceDurationMs = { IDLE: 3000, WALK: 3000, RUN: 4000 } as const;
-const travelPercent = 12;
+const travelPercent = 8;
 const characterOpticalOffsetPx = -5;
 const auraOpticalOffsetPercent = 6;
+const frontVisualDirection: CharacterFacing = 'RIGHT';
 
 // Center and top of the opaque head silhouette, in atlas-cell percentages.
 // Rows follow the sprite atlas (idle, walk, run).
@@ -291,18 +292,20 @@ function getSequencePosition(elapsed: number) {
   }
   if (cycle < sequenceDurationMs.IDLE + sequenceDurationMs.WALK) {
     const progress = (cycle - sequenceDurationMs.IDLE) / sequenceDurationMs.WALK;
+    const easedProgress = progress * progress * (3 - 2 * progress);
     return {
       state: 'WALK' as const,
       progress,
-      offset: -travelPercent + progress * travelPercent * 2,
+      offset: -travelPercent + easedProgress * travelPercent * 2,
       facing: 'RIGHT' as const,
     };
   }
   const progress = (cycle - sequenceDurationMs.IDLE - sequenceDurationMs.WALK) / sequenceDurationMs.RUN;
+  const easedProgress = progress * progress * (3 - 2 * progress);
   return {
     state: 'RUN' as const,
     progress,
-    offset: travelPercent - progress * travelPercent * 2,
+    offset: travelPercent - easedProgress * travelPercent * 2,
     facing: 'LEFT' as const,
   };
 }
@@ -410,11 +413,11 @@ export function CharacterRenderer({
       const row = state === 'IDLE' ? 0 : state === 'WALK' ? 1 : 2;
       const col = Math.min(frameCounts[state] - 1, Math.max(0, frameIndex));
       frame.style.backgroundPosition = `${(col / 5) * 100}% ${(row / 2) * 100}%`;
-      frame.style.transform = `translateX(${localOffsetForFacing(characterOpticalOffsetPx, direction)}px)`;
+      frame.style.transform = `translateX(${localOffsetForFacing(characterOpticalOffsetPx, frontVisualDirection)}px)`;
       visual.style.transform = 'scaleX(1)';
       if (headFrame && headEffectLayer) {
         const [x, y] = headAnchors[character!.id][row][col];
-        headFrame.style.left = `calc(${x}% + ${localOffsetForFacing(characterOpticalOffsetPx, direction)}px)`;
+        headFrame.style.left = `calc(${x}% + ${localOffsetForFacing(characterOpticalOffsetPx, frontVisualDirection)}px)`;
         headFrame.style.top = `${y - 3}%`;
       }
       actor.style.transform = `translateX(${offset}%)`;
@@ -523,8 +526,8 @@ export function CharacterRenderer({
     const renderStatic = () => {
       const direction = autoSequence ? 'RIGHT' : facing;
       render(autoSequence ? 'IDLE' : animation, 0, autoSequence ? -travelPercent : 0, direction);
-      renderAura(0, direction);
-      renderStormAura(0, direction);
+      renderAura(0, frontVisualDirection);
+      renderStormAura(0, frontVisualDirection);
       renderHeadEffect(0);
     };
     const stop = () => {
@@ -545,20 +548,18 @@ export function CharacterRenderer({
         renderStatic();
         return;
       }
-      let direction = facing;
       if (autoSequence) {
         const sequence = getSequencePosition(time - startedAt);
         const elapsed = Math.max(0, time - startedAt);
         const frameIndex = sequence.state === 'IDLE' ? idleFrame(elapsed % 10000) : Math.floor((elapsed / 1000) * frameRates[sequence.state]) % frameCounts[sequence.state];
-        direction = sequence.facing;
         render(sequence.state, frameIndex, sequence.offset, sequence.facing);
       } else {
         const elapsed = Math.max(0, time - startedAt) * Math.max(0.1, animationSpeed);
         const frameIndex = animation === 'IDLE' ? idleFrame(elapsed) : Math.floor((elapsed / 1000) * frameRates[animation]) % frameCounts[animation];
         render(animation, frameIndex, 0, facing);
       }
-      renderAura(time - auraStartedAt, direction);
-      renderStormAura(time - auraStartedAt, direction);
+      renderAura(time - auraStartedAt, frontVisualDirection);
+      renderStormAura(time - auraStartedAt, frontVisualDirection);
       renderHeadEffect(time - auraStartedAt);
       requestId = window.requestAnimationFrame(tick);
     };

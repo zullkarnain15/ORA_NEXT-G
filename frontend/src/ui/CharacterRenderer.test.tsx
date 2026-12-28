@@ -57,6 +57,7 @@ describe('CharacterRenderer', () => {
     );
     expect(document.querySelector('.ora-character__sprite')).toHaveStyle({
       backgroundPosition: '0% 100%',
+      transform: 'translateX(-5px)',
     });
     expect(document.querySelector('.ora-character__visual')).toHaveStyle({
       transform: 'scaleX(1)',
