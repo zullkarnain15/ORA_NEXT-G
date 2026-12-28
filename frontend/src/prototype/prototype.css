@@ -61,7 +61,7 @@
 }
 .admin-aura-row {
   display: grid;
-  grid-template-columns: 128px minmax(0, 1fr) auto auto;
+  grid-template-columns: 200px minmax(0, 1fr) auto auto;
   gap: 10px;
   align-items: center;
   min-height: 68px;
@@ -183,7 +183,7 @@
 }
 @media (max-width: 620px) {
   .admin-aura-row {
-    grid-template-columns: 96px minmax(0, 1fr) auto;
+    grid-template-columns: 150px minmax(0, 1fr) auto;
   }
   .admin-aura-row .admin-status {
     grid-column: 2;
@@ -1988,17 +1988,17 @@
   align-items: center;
   display: flex;
   flex: 0 0 auto;
-  height: 32px;
+  height: 42px;
   justify-content: center;
   min-width: 0;
   width: 100%;
 }
 .admin-title-row-preview .ora-title {
-  max-height: 32px;
+  max-height: 42px;
   width: 100%;
 }
 .admin-title-row-preview .ora-title__nameplate-text {
-  font-size: clamp(5px, 0.5vw, 7px) !important;
+  font-size: clamp(8px, 0.65vw, 9px) !important;
 }
 .admin-title-row-preview .ora-title--text {
   font-size: clamp(9px, 0.8vw, 12px);

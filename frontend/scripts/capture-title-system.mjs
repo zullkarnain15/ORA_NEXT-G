@@ -96,7 +96,10 @@ try {
   for (const width of [320, 360, 384, 430, 390]) {
     await homeTitle.setViewportSize({ width, height: 844 });
     const labels = homeTitle.locator('.orathia-hero-card .ora-title__nameplate-text');
-    if (await labels.count() !== 2) throw new Error('Expected HUD and character titles.');
+    if (await labels.count() !== 1) throw new Error('Expected only the HUD title on Home.');
+    if (await homeTitle.locator('.orathia-phaser .ora-title').count() !== 0) {
+      throw new Error('Home character title should be hidden.');
+    }
     for (const label of await labels.all()) {
       const fits = await label.evaluate((element) => {
         const range = document.createRange();
