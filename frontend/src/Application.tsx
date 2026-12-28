@@ -1,4 +1,4 @@
-/* global HTMLVideoElement, MediaStream */
+/* global HTMLInputElement, HTMLVideoElement, MediaStream */
 
 import {
   useCallback,
@@ -31,22 +31,32 @@ import {
 } from './ui/Pixel';
 import homeCityPromenade from './assets/orathia/environments/home-city-promenade.webp';
 import { OrathiaCard, OrathiaCardHeading, OrathiaStat } from './ui/Orathia';
-import { PhaserRunner } from './ui/PhaserRunner';
 import { QuestMissionCard } from './ui/QuestMissionCard';
+import { CharacterRenderer } from './ui/CharacterRenderer';
+import { PlayerIdentityHUD } from './ui/PlayerIdentityHUD';
+import { WardrobePage } from './WardrobePage';
 import type {
   ActivityData,
+  CharacterState,
   GuildData,
   LeaderboardData,
   ParticipantData,
   ParticipantStats,
   QuestData,
   RunFeatureFlags,
+  TitleState,
 } from './types';
 import './prototype/prototype.css';
 import './styles/orathia-tokens.css';
 import './styles/ora-pixel-frame.css';
+import './styles/character-system.css';
 
-type Session = { participant: ParticipantData; stats: ParticipantStats };
+type Session = {
+  participant: ParticipantData;
+  stats: ParticipantStats;
+  character?: CharacterState;
+  title?: TitleState;
+};
 type RunFeatureState = {
   flags: RunFeatureFlags | null;
   loading: boolean;
@@ -292,6 +302,49 @@ function formatActivityDate(startedAt: string) {
   });
 }
 
+function formatExtractedActivityDate(value: unknown) {
+  if (typeof value !== 'string' || !value) return '';
+  const date = new Date(`${value}T00:00:00+07:00`);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+function formatOcrDuration(value: unknown) {
+  const seconds = Number(value);
+  if (!Number.isFinite(seconds)) return '—';
+  return `${Math.round(seconds / 60)} menit`;
+}
+
+function ocrStatusLabel(status: string) {
+  if (status === 'PENDING_REVIEW') return 'SUBMITTED';
+  if (status === 'READY') return 'OCR READY';
+  return status;
+}
+
+function ocrUserMessage(status: string) {
+  switch (status) {
+    case 'PENDING_REVIEW':
+    case 'SUBMITTED':
+      return 'Menunggu persetujuan penyelenggara.';
+    case 'PROCESSING':
+      return 'Screenshot sedang diproses.';
+    case 'READY':
+      return 'Hasil OCR siap dikirim untuk persetujuan.';
+    case 'APPROVED':
+      return 'Aktivitas sudah disetujui penyelenggara.';
+    case 'REJECTED':
+      return 'Submission ditolak penyelenggara.';
+    case 'DUPLICATE':
+      return 'Screenshot terdeteksi sebagai aktivitas duplicate.';
+    default:
+      return 'Status submission diperbarui.';
+  }
+}
+
 function formatActivityDuration(seconds: number) {
   return `${Math.round(seconds / 60)} MIN`;
 }
@@ -505,7 +558,7 @@ function Home({
   session: Session;
   featureState: RunFeatureState;
 }) {
-  const { participant, stats } = session;
+  const { participant, stats, title } = session;
   const [latest, setLatest] = useState<ActivityData | null>(null);
   const [quests, setQuests] = useState<QuestData[]>([]);
   useEffect(() => {
@@ -523,16 +576,25 @@ function Home({
     <div className="orathia-home">
       <OrathiaCard className="orathia-hero-card">
         <div className="orathia-hero-copy">
-          <OrathiaCardHeading eyebrow="WELCOME BACK">
-            {participant.nickname || participant.nik}
-          </OrathiaCardHeading>
-          <p className="orathia-division">
-            {participant.division || 'Division pending'}
-          </p>
+          <PlayerIdentityHUD
+            participant={participant}
+            stats={stats}
+            title={title}
+            evolutionId={session.character?.current.id}
+          />
         </div>
         <div className="orathia-promenade" aria-hidden="true">
           <img src={homeCityPromenade} alt="" />
-          <PhaserRunner />
+          <CharacterRenderer
+            className="orathia-phaser"
+            character={session.character?.current}
+            label="Current ORA character"
+            animation="IDLE"
+            aura={session.character?.primary_aura ?? session.character?.equipped_aura}
+            secondaryAura={session.character?.secondary_aura}
+            headEffect={session.character?.head_accessory ?? session.character?.equipped_head_effect}
+            wings={session.character?.wings ?? session.character?.equipped_wings}
+          />
         </div>
       </OrathiaCard>
       <OrathiaCard className="orathia-level-card">
@@ -858,8 +920,17 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
   const [activityImportHistory, setActivityImportHistory] = useState<
     Awaited<ReturnType<typeof api.activityImportHistory>>['data']['items']
   >([]);
+  const [ocrHistory, setOcrHistory] = useState<
+    Awaited<ReturnType<typeof api.ocrImportHistory>>['data']['items']
+  >([]);
+  const [ocrQuota, setOcrQuota] = useState({ limit: 2, used: 0, remaining: 2 });
+  const [ocrBusy, setOcrBusy] = useState(false);
+  const [ocrMessage, setOcrMessage] = useState('');
+  const [ocrSelectedFile, setOcrSelectedFile] = useState<File | null>(null);
+  const ocrFileInputRef = useRef<HTMLInputElement>(null);
   const featureFlags = featureState.flags;
   const activityImportEnabled = featureFlags?.ACTIVITY_IMPORT_ENABLED === true;
+  const ocrEnabled = featureFlags?.OCR_SUBMISSION_ENABLED === true;
   const applyActivityImportHistory = useCallback(
     (items: ActivityImportHistoryItem[]) => {
       setActivityImportHistory(items);
@@ -888,9 +959,24 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
       // Keep the last known submission state when a background refresh fails.
     }
   }, [activityImportEnabled, applyActivityImportHistory]);
+  const refreshOcrHistory = useCallback(async () => {
+    if (!ocrEnabled) {
+      setOcrHistory([]);
+      setOcrQuota({ limit: 2, used: 0, remaining: 2 });
+      return;
+    }
+    try {
+      const result = await api.ocrImportHistory();
+      setOcrHistory(result.data.items);
+      setOcrQuota(result.data.quota);
+    } catch {
+      // The Run page remains usable if OCR is not configured locally.
+    }
+  }, [ocrEnabled]);
   useEffect(() => {
     if (!featureFlags) return undefined;
     void refreshActivityImportHistory();
+    void refreshOcrHistory();
     void syncQueued()
       .then((result) => setQueued(result.remaining))
       .catch(() => undefined);
@@ -906,7 +992,7 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
       window.removeEventListener('pageshow', refreshWhenVisible);
       document.removeEventListener('visibilitychange', refreshWhenVisible);
     };
-  }, [activityImportEnabled, featureFlags, refreshActivityImportHistory]);
+  }, [activityImportEnabled, featureFlags, refreshActivityImportHistory, refreshOcrHistory]);
   useEffect(() => {
     if (!activityImportEnabled) return undefined;
     if (
@@ -925,6 +1011,11 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
     activityImportHistory,
     refreshActivityImportHistory,
   ]);
+  useEffect(() => {
+    if (!ocrEnabled || !ocrHistory.some((item) => item.processing_status === 'QUEUED' || item.processing_status === 'PROCESSING')) return undefined;
+    const timer = window.setInterval(() => void refreshOcrHistory(), 3000);
+    return () => window.clearInterval(timer);
+  }, [ocrEnabled, ocrHistory, refreshOcrHistory]);
   useEffect(() => {
     if (runState !== 'running') return undefined;
     const timer = window.setInterval(
@@ -965,12 +1056,44 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
       );
     }
   }
+  async function submitOcrScreenshot() {
+    if (!ocrSelectedFile) return;
+    setOcrBusy(true);
+    setOcrMessage('');
+    try {
+      await api.ocrImportUpload(ocrSelectedFile);
+      setOcrSelectedFile(null);
+      if (ocrFileInputRef.current) ocrFileInputRef.current.value = '';
+      await refreshOcrHistory();
+      setOcrMessage('');
+    } catch (reason) {
+      setOcrMessage(
+        reason instanceof Error ? reason.message : 'Unable to process screenshot.',
+      );
+    } finally {
+      setOcrBusy(false);
+    }
+  }
+  async function confirmOcrScreenshot(id: string) {
+    setOcrBusy(true);
+    setOcrMessage('');
+    try {
+      await api.ocrImportConfirm(id);
+      await refreshOcrHistory();
+    } catch (reason) {
+      setOcrMessage(
+        reason instanceof Error ? reason.message : 'Unable to confirm screenshot.',
+      );
+    } finally {
+      setOcrBusy(false);
+    }
+  }
   const liveRunActive =
     featureFlags?.LIVE_RUN_ENABLED === true ||
     runState === 'running' ||
     runState === 'paused';
   const activeCardCount = featureFlags
-    ? Number(liveRunActive) + Number(featureFlags.ACTIVITY_IMPORT_ENABLED)
+    ? Number(liveRunActive) + Number(featureFlags.ACTIVITY_IMPORT_ENABLED) + Number(ocrEnabled)
     : 0;
   const latestSubmission = activityImportHistory[0];
   const latestSubmissionStatus = latestSubmission
@@ -1091,6 +1214,70 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
               )}
               {showActivityImport && activityImportMessage && (
                 <Status kind="empty">{activityImportMessage}</Status>
+              )}
+            </Panel>
+          )}
+          {ocrEnabled && (
+            <Panel
+              title="SCREENSHOT IMPORT"
+              icon="run.png"
+              className="run-feature-panel run-ocr-panel ora-pixel-frame"
+              frameContent
+            >
+              {ocrBusy && (
+                <div className="ocr-upload-feedback" role="status" aria-live="polite" aria-atomic="true">
+                  <span className="activity-import-spinner" aria-hidden="true" />
+                  MEMPROSES SCREENSHOT...
+                </div>
+              )}
+              <div className="ocr-quota" role="status">
+                DAILY SUBMISSIONS: {ocrQuota.remaining} / {ocrQuota.limit} REMAINING
+              </div>
+              <label htmlFor="ocr-screenshot">ACTIVITY SCREENSHOT</label>
+              <input
+                ref={ocrFileInputRef}
+                id="ocr-screenshot"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(event) => {
+                  setOcrSelectedFile(event.target.files?.[0] ?? null);
+                  setOcrMessage('');
+                }}
+                disabled={ocrBusy || ocrQuota.remaining === 0}
+              />
+              {ocrSelectedFile && (
+                <div className="ocr-selected-file" role="status" aria-live="polite">
+                  <span>READY TO SUBMIT</span>
+                  <strong>{ocrSelectedFile.name}</strong>
+                </div>
+              )}
+              {ocrSelectedFile && (
+                <PixelButton
+                  onClick={() => void submitOcrScreenshot()}
+                  disabled={ocrBusy || ocrQuota.remaining === 0}
+                >
+                  {ocrBusy ? 'PROCESSING...' : 'SUBMIT SCREENSHOT'}
+                </PixelButton>
+              )}
+              {ocrMessage && <p className="activity-import-user-message" role="status">{ocrMessage}</p>}
+              {ocrHistory[0] && (
+                <div className="ocr-latest" role="status">
+                  <strong>{ocrStatusLabel(ocrHistory[0].status)}</strong>
+                  <span>{ocrUserMessage(ocrHistory[0].status)}</span>
+                  {Boolean(ocrHistory[0].activity.activity_title) && <span>{String(ocrHistory[0].activity.activity_title)}</span>}
+                  {Boolean(ocrHistory[0].activity.activity_date) && <span>Tanggal aktivitas: {formatExtractedActivityDate(ocrHistory[0].activity.activity_date)}</span>}
+                  {Boolean(ocrHistory[0].activity.distance_km) && <span>{String(ocrHistory[0].activity.distance_km)} KM · Durasi: {formatOcrDuration(ocrHistory[0].activity.duration_seconds)}</span>}
+                  {ocrHistory[0].status !== 'DUPLICATE' && ocrHistory[0].validation_reasons.length > 0 && <span>{ocrHistory[0].validation_reasons.join(', ')}</span>}
+                  {ocrHistory[0].failure_reason && <span>{ocrHistory[0].failure_reason}</span>}
+                  {ocrHistory[0].status === 'READY' && (
+                    <PixelButton onClick={() => void confirmOcrScreenshot(ocrHistory[0].id)} disabled={ocrBusy}>
+                      CONFIRM SUBMISSION
+                    </PixelButton>
+                  )}
+                  {ocrHistory[0].status === 'APPROVED' && featureFlags.ACTIVITY_HISTORY_ENABLED && (
+                    <Link className="pixel-button secondary" to="/profile#adventure-log">VIEW ACTIVITY</Link>
+                  )}
+                </div>
               )}
             </Panel>
           )}
@@ -1530,15 +1717,24 @@ function ProfilePage({
       >
         {error && <Status kind="error">{error}</Status>}
         {message && <Status kind="empty">{message}</Status>}
+        <PlayerIdentityHUD
+          participant={session.participant}
+          stats={session.stats}
+          title={session.title}
+          evolutionId={session.character?.current.id}
+          showNik
+        />
+        <p className="you-profile-guild">GUILD: {session.participant.guild || '—'}</p>
         <div className="you-profile-stage">
-          <div className="you-profile-copy">
-            <p>NIK: {session.participant.nik}</p>
-            <p>Division: {session.participant.division || '—'}</p>
-            <p>Guild: {session.participant.guild || '—'}</p>
-          </div>
-          <PhaserRunner
-            className="you-profile-runner"
-            label="Trail Runner character"
+          <CharacterRenderer
+            className="you-profile-character you-profile-runner"
+            character={session.character?.current}
+            label="Current ORA character"
+            animation="IDLE"
+            aura={session.character?.primary_aura ?? session.character?.equipped_aura}
+            secondaryAura={session.character?.secondary_aura}
+            headEffect={session.character?.head_accessory ?? session.character?.equipped_head_effect}
+            wings={session.character?.wings ?? session.character?.equipped_wings}
           />
         </div>
         <form onSubmit={(event) => void save(event)}>
@@ -1558,6 +1754,9 @@ function ProfilePage({
         <PixelButton secondary onClick={onLogout}>
           LOG OUT
         </PixelButton>
+        <Link className="pixel-button secondary you-customize-button" to="/wardrobe">
+          CUSTOMIZE CHARACTER
+        </Link>
       </Panel>
       <Panel
         title="RPG STATS"
@@ -1611,6 +1810,12 @@ export default function Application() {
     Boolean(session),
     location.pathname === '/run',
   );
+  const updateCharacter = useCallback((character: CharacterState) => {
+    setSession((current) => (current ? { ...current, character } : current));
+  }, []);
+  const updateTitle = useCallback((title: TitleState) => {
+    setSession((current) => (current ? { ...current, title } : current));
+  }, []);
   function logout() {
     void api.logout().finally(() => {
       setSession(null);
@@ -1695,6 +1900,23 @@ export default function Application() {
                   session={session}
                   onSession={setSession}
                   onLogout={logout}
+                />
+              </Screen>
+            ) : (
+              <Navigate to="/login" replace />
+            )
+          }
+        />
+        <Route
+          path="/wardrobe"
+          element={
+            session ? (
+              <Screen slug="profile">
+                <WardrobePage
+                  initialCharacter={session.character}
+                  onCharacterChange={updateCharacter}
+                  initialTitle={session.title}
+                  onTitleChange={updateTitle}
                 />
               </Screen>
             ) : (

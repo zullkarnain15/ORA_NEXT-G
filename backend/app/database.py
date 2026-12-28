@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from .config import get_settings
 
-EXPECTED_MIGRATION_REVISION = "0006_run_module_feature_flags"
+EXPECTED_MIGRATION_REVISION = "0021_wardrobe_gm"
 
 
 def _validate_database_url(database_url: str) -> str:

@@ -1,0 +1,228 @@
+{
+  "schemaVersion": 1,
+  "pack": "ORA_Title_Nameplate_V1",
+  "canvas": {
+    "width": 768,
+    "height": 160
+  },
+  "supportedDisplayTypes": [
+    "TEXT",
+    "NAMEPLATE"
+  ],
+  "animation": "none",
+  "rarityIndependent": true,
+  "families": [
+    {
+      "id": "classic",
+      "label": "Classic"
+    },
+    {
+      "id": "royal",
+      "label": "Royal"
+    },
+    {
+      "id": "elemental",
+      "label": "Elemental"
+    }
+  ],
+  "assets": [
+    {
+      "id": "classic-bronze",
+      "family": "classic",
+      "label": "Bronze",
+      "path": "nameplates/classic/bronze.png",
+      "width": 768,
+      "height": 160,
+      "format": "png-rgba",
+      "animation": "none",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "textSafeArea": {
+        "x": 106,
+        "y": 56,
+        "width": 556,
+        "height": 48
+      },
+      "defaultTextColor": "#EABF98",
+      "exampleTitle": "Trail Adventurer"
+    },
+    {
+      "id": "classic-silver",
+      "family": "classic",
+      "label": "Silver",
+      "path": "nameplates/classic/silver.png",
+      "width": 768,
+      "height": 160,
+      "format": "png-rgba",
+      "animation": "none",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "textSafeArea": {
+        "x": 106,
+        "y": 56,
+        "width": 556,
+        "height": 48
+      },
+      "defaultTextColor": "#E2E8F0",
+      "exampleTitle": "Road Warrior"
+    },
+    {
+      "id": "classic-gold",
+      "family": "classic",
+      "label": "Gold",
+      "path": "nameplates/classic/gold.png",
+      "width": 768,
+      "height": 160,
+      "format": "png-rgba",
+      "animation": "none",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "textSafeArea": {
+        "x": 106,
+        "y": 56,
+        "width": 556,
+        "height": 48
+      },
+      "defaultTextColor": "#FFD700",
+      "exampleTitle": "Century Runner"
+    },
+    {
+      "id": "royal-emerald",
+      "family": "royal",
+      "label": "Royal Emerald",
+      "path": "nameplates/royal/emerald.png",
+      "width": 768,
+      "height": 160,
+      "format": "png-rgba",
+      "animation": "none",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "textSafeArea": {
+        "x": 198,
+        "y": 58,
+        "width": 372,
+        "height": 44
+      },
+      "defaultTextColor": "#6EE7B7",
+      "exampleTitle": "Emerald Guardian"
+    },
+    {
+      "id": "royal-imperial-gold",
+      "family": "royal",
+      "label": "Imperial Gold",
+      "path": "nameplates/royal/imperial-gold.png",
+      "width": 768,
+      "height": 160,
+      "format": "png-rgba",
+      "animation": "none",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "textSafeArea": {
+        "x": 198,
+        "y": 58,
+        "width": 372,
+        "height": 44
+      },
+      "defaultTextColor": "#FCD34D",
+      "exampleTitle": "Imperial Champion"
+    },
+    {
+      "id": "royal-amethyst",
+      "family": "royal",
+      "label": "Royal Amethyst",
+      "path": "nameplates/royal/amethyst.png",
+      "width": 768,
+      "height": 160,
+      "format": "png-rgba",
+      "animation": "none",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "textSafeArea": {
+        "x": 198,
+        "y": 58,
+        "width": 372,
+        "height": 44
+      },
+      "defaultTextColor": "#E9D5FF",
+      "exampleTitle": "Astral Sovereign"
+    },
+    {
+      "id": "elemental-inferno",
+      "family": "elemental",
+      "label": "Inferno",
+      "path": "nameplates/elemental/inferno.png",
+      "width": 768,
+      "height": 160,
+      "format": "png-rgba",
+      "animation": "none",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "textSafeArea": {
+        "x": 146,
+        "y": 58,
+        "width": 476,
+        "height": 44
+      },
+      "defaultTextColor": "#FFB74D",
+      "exampleTitle": "Inferno Walker"
+    },
+    {
+      "id": "elemental-frost",
+      "family": "elemental",
+      "label": "Frost",
+      "path": "nameplates/elemental/frost.png",
+      "width": 768,
+      "height": 160,
+      "format": "png-rgba",
+      "animation": "none",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "textSafeArea": {
+        "x": 146,
+        "y": 58,
+        "width": 476,
+        "height": 44
+      },
+      "defaultTextColor": "#67E8F9",
+      "exampleTitle": "Frost Guardian"
+    },
+    {
+      "id": "elemental-thunder",
+      "family": "elemental",
+      "label": "Thunder",
+      "path": "nameplates/elemental/thunder.png",
+      "width": 768,
+      "height": 160,
+      "format": "png-rgba",
+      "animation": "none",
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "textSafeArea": {
+        "x": 146,
+        "y": 58,
+        "width": 476,
+        "height": 44
+      },
+      "defaultTextColor": "#D8B4FE",
+      "exampleTitle": "Thunder Lord"
+    }
+  ]
+}

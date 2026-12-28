@@ -1,0 +1,59 @@
+{
+  "version": "2.0",
+  "atlasWidth": 1024,
+  "atlasHeight": 512,
+  "frameWidth": 128,
+  "frameHeight": 128,
+  "columns": 8,
+  "rows": 4,
+  "fps": 12,
+  "loop": true,
+  "colorRows": {
+    "blue": 0,
+    "green": 1,
+    "red": 2,
+    "gold": 3
+  },
+  "effects": {
+    "flame": {
+      "file": "aura-flame-atlas.png",
+      "footAnchor": {
+        "x": 64,
+        "y": 114
+      },
+      "layerSuggestion": "behind-character"
+    },
+    "power": {
+      "file": "aura-power-atlas.png",
+      "footAnchor": {
+        "x": 64,
+        "y": 108
+      },
+      "layerSuggestion": "behind-character"
+    },
+    "shield": {
+      "file": "aura-shield-atlas.png",
+      "footAnchor": {
+        "x": 64,
+        "y": 114
+      },
+      "layerSuggestion": "behind-character"
+    },
+    "orbit": {
+      "file": "aura-orbit-atlas.png",
+      "footAnchor": {
+        "x": 64,
+        "y": 106
+      },
+      "layerSuggestion": "above-character"
+    },
+    "sparkle": {
+      "file": "aura-sparkle-atlas.png",
+      "footAnchor": {
+        "x": 64,
+        "y": 114
+      },
+      "layerSuggestion": "above-character"
+    }
+  }
+}

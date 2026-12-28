@@ -1,10 +1,14 @@
 import type {
   ActivityData,
+  AdminAura,
+  AuraSelection,
+  AdminCharacterConfig,
   AdminDashboardData,
   AdminMappingData,
   AdminParticipant,
   AdminSessionData,
   ApiResponse,
+  CharacterState,
   GuildData,
   HealthData,
   LeaderboardData,
@@ -13,6 +17,9 @@ import type {
   QuestData,
   ReadinessData,
   RunFeatureFlags,
+  AdminTitle,
+  TitleData,
+  TitleState,
   VersionData,
 } from './types';
 import { ApiError } from './types';
@@ -108,6 +115,8 @@ export const api = {
     request<{
       participant: ParticipantData;
       requires_nickname_activation: boolean;
+      character: CharacterState;
+      title: TitleState;
     }>('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ nik, pin }),
@@ -116,9 +125,35 @@ export const api = {
   logout: () =>
     request<{ logged_out: boolean }>('/auth/logout', { method: 'POST' }),
   me: () =>
-    request<{ participant: ParticipantData; stats: ParticipantStats }>(
+    request<{ participant: ParticipantData; stats: ParticipantStats; character: CharacterState; title: TitleState }>(
       '/auth/me',
     ),
+  characterCurrent: () => request<CharacterState>('/character/current'),
+  wardrobe: () => request<CharacterState>('/character/wardrobe'),
+  titles: () => request<TitleState>('/titles'),
+  equipTitle: (titleId: string | null) =>
+    request<TitleState>('/titles/equip', {
+      method: 'PUT',
+      body: JSON.stringify({ title_id: titleId }),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  equipCharacter: (payload: {
+    mode: 'AUTO' | 'CUSTOM';
+    character_id?: string | null;
+    primary_aura_id?: string | null;
+    secondary_aura_id?: string | null;
+    head_accessory_id?: string | null;
+    wings_id?: string | null;
+    aura?: AuraSelection | null;
+    secondary_aura?: AuraSelection | null;
+    head_effect_id?: string | null;
+    storm_aura_id?: string | null;
+  }) =>
+    request<CharacterState>('/character/equipment', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
   updateProfile: (nickname: string) =>
     request<{ participant: ParticipantData }>('/auth/profile', {
       method: 'PATCH',
@@ -195,6 +230,47 @@ export const api = {
         activity: Record<string, unknown>;
       }>;
     }>('/activity-import/history'),
+  ocrImportCapability: () =>
+    request<{
+      enabled: boolean;
+      method: string;
+      message: string;
+      quota: { limit: number; used: number; remaining: number };
+    }>('/ocr-import/capability'),
+  ocrImportUpload: (file: File) => {
+    const body = new FormData();
+    body.append('file', file);
+    return request<{
+      submission: {
+        id: string;
+        status: string;
+        processing_status: string;
+        activity: Record<string, unknown>;
+        quota: { limit: number; used: number; remaining: number };
+      };
+    }>('/ocr-import/upload', { method: 'POST', body }, 60000);
+  },
+  ocrImportHistory: () =>
+    request<{
+      items: Array<{
+        id: string;
+        status: string;
+        processing_status: string | null;
+        validation_status: string | null;
+        approval_status: string | null;
+        created_at: string;
+        activity: Record<string, unknown>;
+        validation_reasons: string[];
+        confidence: { overall?: number };
+        failure_reason?: string | null;
+      }>;
+      quota: { limit: number; used: number; remaining: number };
+    }>('/ocr-import/history'),
+  ocrImportConfirm: (id: string) =>
+    request<{ submission: Record<string, unknown> }>(
+      `/ocr-import/${encodeURIComponent(id)}/confirm`,
+      { method: 'POST' },
+    ),
   submitActivity: (payload: {
     activity_id: string;
     idempotency_key: string;
@@ -296,6 +372,125 @@ export const api = {
         xp_delta: number;
       }>;
     }>('/admin/master-data'),
+  adminCharacters: () =>
+    request<{
+      active_version: number | null;
+      active: AdminCharacterConfig[];
+      draft_version: number | null;
+      draft: AdminCharacterConfig[];
+    }>('/admin/characters'),
+  adminSaveCharacterDraft: (characters: AdminCharacterConfig[]) =>
+    request<{
+      active_version: number | null;
+      active: AdminCharacterConfig[];
+      draft_version: number | null;
+      draft: AdminCharacterConfig[];
+    }>('/admin/characters/draft', {
+      method: 'POST',
+      body: JSON.stringify({ characters }),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminPreviewCharacters: () =>
+    request<{
+      version: number;
+      valid: boolean;
+      error: string | null;
+      characters: AdminCharacterConfig[];
+    }>('/admin/characters/preview', { method: 'POST' }),
+  adminApplyCharacters: (confirmed: boolean) =>
+    request<{ version: number; affected_participants: number; status: string }>(
+      '/admin/characters/apply',
+      {
+        method: 'POST',
+        body: JSON.stringify({ confirmed }),
+        headers: { 'Content-Type': 'application/json' },
+      },
+    ),
+  adminCharacterAudit: () =>
+    request<{
+      items: Array<{
+        id: string;
+        actor: string;
+        action: string;
+        config_version: number | null;
+        detail: Record<string, unknown> | null;
+        created_at: string;
+      }>;
+    }>('/admin/characters/audit'),
+  adminAuras: (filters: {
+    q?: string;
+    category?: string;
+    rarity?: string;
+    active?: string;
+    slot?: string;
+  } = {}) => {
+    const params = new globalThis.URLSearchParams();
+    Object.entries(filters).forEach(([key, value]) => {
+      if (value) params.set(key, value);
+    });
+    return request<{
+      items: AdminAura[];
+      total: number;
+      limit: number;
+      offset: number;
+    }>(`/admin/auras?${params.toString()}`);
+  },
+  adminAuraUpdate: (
+    auraId: string,
+    payload: Partial<AdminAura> & { reset_visual_settings?: boolean },
+  ) =>
+    request<{ aura: AdminAura }>(`/admin/auras/${encodeURIComponent(auraId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminAuraGrant: (auraId: string, participantQuery: string) =>
+    request<{ status: 'GRANTED' | 'ALREADY_OWNED'; aura: AdminAura; participant: { nik: string; nickname: string | null } }>(
+      `/admin/auras/${encodeURIComponent(auraId)}/grant`,
+      { method: 'POST', body: JSON.stringify({ participant_query: participantQuery }), headers: { 'Content-Type': 'application/json' } },
+    ),
+  adminAuraPreview: (auraId: string, characterId?: string) =>
+    request<{
+      aura: AdminAura;
+      characters: AdminCharacterConfig[];
+      selected_character: AdminCharacterConfig | null;
+    }>(
+      `/admin/auras/${encodeURIComponent(auraId)}/preview${
+        characterId ? `?character_id=${encodeURIComponent(characterId)}` : ''
+      }`,
+    ),
+  adminTitles: (filters: { q?: string; family?: string; display_type?: string; active?: string } = {}) => {
+    const params = new URLSearchParams();
+    Object.entries(filters).forEach(([key, value]) => {
+      if (value) params.set(key, value);
+    });
+    return request<{ items: AdminTitle[]; total: number }>(`/admin/titles?${params.toString()}`);
+  },
+  adminTitleCreate: (payload: Partial<AdminTitle> & { title_id: string; name: string; family: string; display_type: string; rarity: string }) =>
+    request<{ title: AdminTitle }>('/admin/titles', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminTitleUpdate: (titleId: string, payload: Partial<AdminTitle>) =>
+    request<{ title: AdminTitle }>(`/admin/titles/${encodeURIComponent(titleId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminTitleOwners: (titleId: string, query = '') =>
+    request<{ items: Array<{ participant_id: string; nik: string; nickname: string | null; unlocked_at: string; unlock_source: string }> }>(
+      `/admin/titles/${encodeURIComponent(titleId)}/owners?q=${encodeURIComponent(query)}`,
+    ),
+  adminTitleGrant: (titleId: string, participantQuery: string) =>
+    request<{ status: string; title: TitleData; participant: { id: string; nik: string; nickname: string | null } }>(
+      `/admin/titles/${encodeURIComponent(titleId)}/grant`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ participant_query: participantQuery }),
+        headers: { 'Content-Type': 'application/json' },
+      },
+    ),
   adminCreateLevel: (payload: {
     level: number;
     name: string;
@@ -565,6 +760,51 @@ export const api = {
     }>(
       `/admin/activity-imports?q=${encodeURIComponent(query)}&status=${encodeURIComponent(status)}&offset=${offset}`,
     ),
+  adminOcrSubmissions: (query = '', validationStatus = '', approvalStatus = '') =>
+    request<{
+      items: Array<{
+        id: string;
+        status: string;
+        validation_status: string | null;
+        approval_status: string | null;
+        created_at: string;
+        participant_id: string | null;
+        nik: string | null;
+        nickname: string | null;
+        guild: string | null;
+        activity: Record<string, unknown>;
+        validation_reasons: string[];
+        raw_ocr_text: string | null;
+      }>;
+      total: number;
+      summary: Record<string, number>;
+    }>(
+      `/admin/ocr-submissions?q=${encodeURIComponent(query)}&validation_status=${encodeURIComponent(validationStatus)}&approval_status=${encodeURIComponent(approvalStatus)}`,
+    ),
+  adminOcrApprove: (id: string, reason = '') =>
+    request<Record<string, unknown>>(
+      `/admin/ocr-submissions/${encodeURIComponent(id)}/approve`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ reason: reason || undefined }),
+        headers: { 'Content-Type': 'application/json' },
+      },
+    ),
+  adminOcrBulkApprove: (ids: string[], reason = '') =>
+    request<Record<string, unknown>>('/admin/ocr-submissions/bulk-approve', {
+      method: 'POST',
+      body: JSON.stringify({ submission_ids: ids, reason: reason || undefined }),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminOcrReject: (id: string, reason: string) =>
+    request<Record<string, unknown>>(
+      `/admin/ocr-submissions/${encodeURIComponent(id)}/reject`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+        headers: { 'Content-Type': 'application/json' },
+      },
+    ),
   adminApproveActivityImport: (id: string) =>
     request<Record<string, unknown>>(
       `/admin/activity-imports/${encodeURIComponent(id)}/approve`,
@@ -805,6 +1045,7 @@ export const api = {
         target_value: number;
         unit: string;
         reward_xp: number;
+        reward_title_id?: string | null;
         period_type: string;
         starts_at: string | null;
         ends_at: string | null;
@@ -820,6 +1061,7 @@ export const api = {
     target_value: number;
     unit: string;
     reward_xp: number;
+    reward_title_id?: string | null;
     period_type: string;
     starts_at?: string;
     ends_at?: string;
@@ -837,6 +1079,7 @@ export const api = {
       target_value?: number;
       unit?: string;
       reward_xp?: number;
+      reward_title_id?: string | null;
       period_type?: string;
       starts_at?: string;
       ends_at?: string;

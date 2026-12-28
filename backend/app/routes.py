@@ -1,4 +1,4 @@
-# ruff: noqa: B008
+# ruff: noqa: B008, E501
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -46,6 +46,16 @@ from .admin_services import (
     update_guild,
     update_participant,
 )
+from .aura_services import list_auras, manual_grant_aura, preview_aura, update_aura
+from .character_services import (
+    admin_character_config,
+    apply_character_draft,
+    character_audit,
+    character_state,
+    equip_character,
+    preview_character_draft,
+    save_character_draft,
+)
 from .config import get_settings
 from .database import get_db_session
 from .integrations import authenticate_ingestion, ingest_activities
@@ -68,6 +78,13 @@ from .models import (
     StravaAthleteMapping,
     XPLedger,
 )
+from .ocr import OCRExtractionError, extract_activity, run_tesseract, validate_upload
+from .ocr_services import (
+    _activity_started_at,
+    daily_quota_remaining,
+    player_submission_status,
+    validate_extracted,
+)
 from .schemas import (
     ActivityImportBulkRequest,
     ActivityImportLinkRequest,
@@ -76,6 +93,9 @@ from .schemas import (
     AdminActivityCreateRequest,
     AdminActivityUpdateRequest,
     AdminAttendanceRewardRequest,
+    AdminAuraUpdateRequest,
+    AdminCharacterApplyRequest,
+    AdminCharacterDraftRequest,
     AdminConfigurationRequest,
     AdminDivisionRequest,
     AdminDivisionUpdateRequest,
@@ -98,13 +118,20 @@ from .schemas import (
     AdminStravaAthleteCreate,
     AdminStravaSchedulerRequest,
     AdminStravaSyncRequest,
+    AdminTitleGrantRequest,
+    AdminTitleRequest,
+    AdminTitleUpdateRequest,
     AdminUserCreateRequest,
     AdminUserUpdateRequest,
     AdminXpAdjustmentRequest,
     AttendanceRequest,
+    CharacterEquipmentRequest,
     LoginRequest,
     NicknameRequest,
+    OCRApprovalRequest,
+    OCRCorrectionRequest,
     StravaIngestionRequest,
+    TitleEquipmentRequest,
 )
 from .security import hash_qr_token
 from .services import (
@@ -134,6 +161,15 @@ from .strava_control import (
     request_browser_control,
     request_configured_control,
     request_control,
+)
+from .title_services import (
+    create_title,
+    equip_title,
+    list_admin_titles,
+    list_title_owners,
+    manual_grant_title,
+    title_state,
+    update_title,
 )
 
 router = APIRouter(prefix="/api/v1")
@@ -252,12 +288,16 @@ def auth_login(
         samesite="lax",
         path="/",
     )
+    titles = title_state(session, participant)
+    session.commit()
     return success(
         request,
         {
             "participant": participant_context(session, participant),
             "requires_nickname_activation": not bool(participant.nickname),
             "expires_in_seconds": settings.session_ttl_seconds,
+            "character": character_state(session, participant, persist=True),
+            "title": titles,
         },
     )
 
@@ -275,11 +315,15 @@ def auth_me(
     participant: Participant = Depends(participant_dependency),
     session: Session = Depends(get_db_session),
 ):
+    titles = title_state(session, participant)
+    session.commit()
     return success(
         request,
         {
             "participant": participant_context(session, participant),
             "stats": stats_payload(session, participant),
+            "character": character_state(session, participant, persist=True),
+            "title": titles,
         },
     )
 
@@ -293,6 +337,77 @@ def auth_profile(
 ):
     participant = update_nickname(session, participant, payload.nickname)
     return success(request, {"participant": participant_context(session, participant)})
+
+
+@router.get("/character/current")
+def character_current(
+    request: Request,
+    participant: Participant = Depends(participant_dependency),
+    session: Session = Depends(get_db_session),
+):
+    return success(request, character_state(session, participant, persist=True))
+
+
+@router.get("/character/wardrobe")
+def character_wardrobe(
+    request: Request,
+    participant: Participant = Depends(participant_dependency),
+    session: Session = Depends(get_db_session),
+):
+    return success(request, character_state(session, participant, persist=True))
+
+
+@router.get("/titles")
+def get_titles(
+    request: Request,
+    participant: Participant = Depends(participant_dependency),
+    session: Session = Depends(get_db_session),
+):
+    state = title_state(session, participant)
+    session.commit()
+    return success(request, state)
+
+
+@router.put("/titles/equip")
+def put_title_equipment(
+    request: Request,
+    payload: TitleEquipmentRequest,
+    participant: Participant = Depends(participant_dependency),
+    session: Session = Depends(get_db_session),
+):
+    return success(request, equip_title(session, participant, payload.title_id))
+
+
+@router.put("/character/equipment")
+def character_equipment(
+    request: Request,
+    payload: CharacterEquipmentRequest,
+    participant: Participant = Depends(participant_dependency),
+    session: Session = Depends(get_db_session),
+):
+    fields = payload.model_fields_set
+    return success(
+        request,
+        equip_character(
+            session,
+            participant,
+            payload.mode,
+            payload.character_id,
+            primary_aura_id=payload.primary_aura_id,
+            secondary_aura_id=payload.secondary_aura_id,
+            head_accessory_id=payload.head_accessory_id,
+            wings_id=payload.wings_id,
+            aura=payload.aura.model_dump() if payload.aura else None,
+            secondary_aura=payload.secondary_aura.model_dump() if payload.secondary_aura else None,
+            head_effect_id=payload.head_effect_id,
+            storm_aura_id=payload.storm_aura_id,
+            primary_aura_requested="primary_aura_id" in fields or "aura" in fields,
+            secondary_aura_requested="secondary_aura_id" in fields or "secondary_aura" in fields,
+            head_accessory_requested="head_accessory_id" in fields or "head_effect_id" in fields,
+            wings_requested="wings_id" in fields,
+            storm_aura_requested="storm_aura_id" in fields,
+        ),
+    )
 
 
 @router.get("/activities")
@@ -368,9 +483,7 @@ def activity_import_capability(
     )
 
 
-def _activity_import_preview(
-    session: Session, participant: Participant, url: str
-) -> dict:
+def _activity_import_preview(session: Session, participant: Participant, url: str) -> dict:
     url = _validate_activity_import_url(url)
     try:
         raw = request_configured_control(
@@ -395,9 +508,7 @@ def _activity_import_preview(
         )
     )
     if not mapping:
-        raise DomainError(
-            "STRAVA_ATHLETE_UNMAPPED", "Strava Athlete ID is not mapped in ORA.", 409
-        )
+        raise DomainError("STRAVA_ATHLETE_UNMAPPED", "Strava Athlete ID is not mapped in ORA.", 409)
     if mapping.participant_id != participant.id:
         raise DomainError(
             "STRAVA_OWNERSHIP_MISMATCH",
@@ -439,8 +550,7 @@ def _validate_activity_import_url(value: str) -> str:
         if (
             parsed.scheme.lower() == "https"
             and parsed.hostname
-            and parsed.hostname.lower()
-            in {"strava.com", "www.strava.com", "strava.app.link"}
+            and parsed.hostname.lower() in {"strava.com", "www.strava.com", "strava.app.link"}
             and parsed.path
             and not parsed.username
             and not parsed.password
@@ -552,6 +662,483 @@ def activity_import_history(
             ]
         },
     )
+
+
+def _ocr_payload(
+    session: Session, row: ActivityImportSubmission, *, participant_view: bool = False
+) -> dict:
+    data = row.extracted_data or row.payload or {}
+    payload = {
+        "id": str(row.id),
+        "source_kind": row.source_kind,
+        "status": player_submission_status(row) if participant_view else row.status,
+        "processing_status": row.processing_status,
+        "validation_status": row.validation_status,
+        "approval_status": row.approval_status,
+        "created_at": row.created_at.isoformat(),
+        "confirmed_at": row.confirmed_at.isoformat() if row.confirmed_at else None,
+        "activity": data,
+        "validation_reasons": row.validation_reasons or [],
+        "confidence": row.confidence or {},
+        "failure_reason": row.failure_reason,
+        "rejection_reason": row.rejection_reason,
+        "approval_reason": row.approval_reason,
+    }
+    if participant_view:
+        payload["quota"] = daily_quota_remaining(
+            session, session.get(Participant, row.participant_id)
+        )
+        return payload
+    participant = session.get(Participant, row.participant_id)
+    membership = session.scalar(
+        select(ParticipantMembership)
+        .where(
+            ParticipantMembership.participant_id == row.participant_id,
+            ParticipantMembership.current.is_(True),
+        )
+        .order_by(ParticipantMembership.valid_from.desc())
+    )
+    guild = session.get(Guild, membership.guild_id) if membership else None
+    payload.update(
+        {
+            "participant_id": str(participant.public_id) if participant else None,
+            "nickname": participant.nickname if participant else None,
+            "nik": participant.nik if participant else None,
+            "guild": (guild.display_name or guild.name) if guild else None,
+            "raw_ocr_text": row.raw_ocr_text,
+        }
+    )
+    return payload
+
+
+@router.get("/ocr-import/capability")
+def ocr_import_capability(
+    request: Request,
+    participant: Participant = Depends(participant_dependency),
+    session: Session = Depends(get_db_session),
+):
+    enabled = configuration_enabled(session, "OCR_SUBMISSION_ENABLED", False)
+    return success(
+        request,
+        {
+            "enabled": enabled,
+            "method": "LOCAL_TESSERACT",
+            "message": "Screenshot Import is available."
+            if enabled
+            else "Screenshot Import is disabled by an administrator.",
+            "quota": daily_quota_remaining(session, participant),
+        },
+    )
+
+
+def _process_ocr_submission_content(
+    session: Session,
+    row: ActivityImportSubmission,
+    participant: Participant,
+    content: bytes,
+    screenshot_sha256: str,
+) -> None:
+    text, raw_result = run_tesseract(content, settings.ocr_tesseract_command)
+    parsed = extract_activity(text, raw_result)
+    extracted = parsed["extracted"]
+    validation_input = {**extracted, "submission_id": str(row.id)}
+    validation_status, reasons = validate_extracted(
+        session,
+        participant,
+        validation_input,
+        parsed["confidence"],
+        screenshot_sha256,
+    )
+    row.raw_ocr_text = text
+    row.raw_ocr_result = raw_result
+    row.extracted_data = extracted
+    row.screenshot_sha256 = screenshot_sha256
+    row.payload = {"source_kind": "OCR_IMPORT", **extracted}
+    row.confidence = parsed["confidence"]
+    row.validation_status = validation_status
+    row.validation_reasons = reasons
+    row.processing_status = "COMPLETED"
+    row.approval_status = "PENDING"
+    row.status = "DUPLICATE" if validation_status == "DUPLICATE" else "READY"
+    if extracted.get("missing_required_fields"):
+        row.processing_status = "FAILED"
+        row.status = "FAILED"
+        row.failure_reason = "Required fields not readable: " + ", ".join(
+            extracted["missing_required_fields"]
+        )
+
+
+@router.post("/ocr-import/upload")
+def ocr_import_upload(
+    request: Request,
+    file: UploadFile = File(...),
+    participant: Participant = Depends(participant_dependency),
+    session: Session = Depends(get_db_session),
+):
+    require_run_feature(session, "OCR_SUBMISSION_ENABLED")
+    content = file.file.read(settings.ocr_max_bytes + 1)
+    try:
+        validate_upload(
+            content,
+            file.content_type,
+            settings.ocr_max_bytes,
+            settings.ocr_max_width,
+            settings.ocr_max_height,
+        )
+    except OCRExtractionError as exc:
+        raise DomainError("OCR_UPLOAD_INVALID", str(exc), 422) from exc
+    row_id = uuid4()
+    row = ActivityImportSubmission(
+        id=row_id,
+        participant_id=participant.id,
+        activity_id=f"ocr:{row_id}",
+        athlete_id="AUTHENTICATED",
+        source_url=f"ocr://{row_id}",
+        payload={"source_kind": "OCR_IMPORT"},
+        status="PROCESSING",
+        source_kind="OCR_IMPORT",
+        processing_status="PROCESSING",
+        approval_status="PENDING",
+    )
+    session.add(row)
+    session.commit()
+    try:
+        _process_ocr_submission_content(
+            session, row, participant, content, sha256(content).hexdigest()
+        )
+    except OCRExtractionError as exc:
+        row.processing_status = "FAILED"
+        row.status = "FAILED"
+        row.approval_status = "PENDING"
+        row.failure_reason = str(exc)[:500]
+    session.commit()
+    return success(request, {"submission": _ocr_payload(session, row, participant_view=True)})
+
+
+@router.get("/ocr-import/history")
+def ocr_import_history(
+    request: Request,
+    participant: Participant = Depends(participant_dependency),
+    session: Session = Depends(get_db_session),
+):
+    require_run_feature(session, "OCR_SUBMISSION_ENABLED")
+    rows = session.scalars(
+        select(ActivityImportSubmission)
+        .where(
+            ActivityImportSubmission.participant_id == participant.id,
+            ActivityImportSubmission.source_kind == "OCR_IMPORT",
+        )
+        .order_by(ActivityImportSubmission.created_at.desc())
+        .limit(50)
+    ).all()
+    return success(
+        request,
+        {
+            "items": [_ocr_payload(session, row, participant_view=True) for row in rows],
+            "quota": daily_quota_remaining(session, participant),
+        },
+    )
+
+
+@router.post("/ocr-import/{submission_id}/confirm")
+def ocr_import_confirm(
+    request: Request,
+    submission_id: str,
+    participant: Participant = Depends(participant_dependency),
+    session: Session = Depends(get_db_session),
+):
+    require_run_feature(session, "OCR_SUBMISSION_ENABLED")
+    session.execute(
+        select(Participant).where(Participant.id == participant.id).with_for_update()
+    ).scalar_one()
+    row = session.scalar(
+        select(ActivityImportSubmission)
+        .where(
+            ActivityImportSubmission.id == submission_id,
+            ActivityImportSubmission.participant_id == participant.id,
+            ActivityImportSubmission.source_kind == "OCR_IMPORT",
+        )
+        .with_for_update()
+    )
+    if not row:
+        raise DomainError("OCR_SUBMISSION_NOT_FOUND", "OCR submission not found.", 404)
+    if row.processing_status != "COMPLETED" or row.status != "READY":
+        raise DomainError("OCR_SUBMISSION_NOT_READY", "Wait for OCR processing to finish.", 409)
+    extracted = dict(row.extracted_data or {})
+    extracted["submission_id"] = str(row.id)
+    validation_status, reasons = validate_extracted(
+        session, participant, extracted, row.confidence or {}, row.screenshot_sha256
+    )
+    row.validation_status = validation_status
+    row.validation_reasons = reasons
+    if validation_status == "DUPLICATE":
+        row.status = "DUPLICATE"
+        row.approval_status = "PENDING"
+        session.commit()
+        return success(request, {"submission": _ocr_payload(session, row, participant_view=True)})
+    quota = daily_quota_remaining(session, participant)
+    if quota["remaining"] <= 0:
+        raise DomainError(
+            "OCR_DAILY_LIMIT_REACHED", "Daily screenshot submission limit reached.", 429
+        )
+    row.confirmed_at = utc_now()
+    row.status = "PENDING_REVIEW"
+    row.approval_status = "PENDING"
+    session.commit()
+    return success(request, {"submission": _ocr_payload(session, row, participant_view=True)})
+
+
+@router.get("/admin/ocr-submissions")
+def admin_get_ocr_submissions(
+    request: Request,
+    q: str = "",
+    validation_status: str = "",
+    approval_status: str = "",
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    session: Session = Depends(get_db_session),
+):
+    require_permission(session, admin_token_from_request(request), "activities.read")
+    filters = [ActivityImportSubmission.source_kind == "OCR_IMPORT"]
+    if validation_status.strip():
+        filters.append(
+            ActivityImportSubmission.validation_status == validation_status.strip().upper()
+        )
+    if approval_status.strip():
+        filters.append(ActivityImportSubmission.approval_status == approval_status.strip().upper())
+    if q.strip():
+        participants = select(Participant.id).where(
+            or_(
+                Participant.nik.ilike(f"%{q.strip()}%"),
+                Participant.nickname.ilike(f"%{q.strip()}%"),
+            )
+        )
+        filters.append(ActivityImportSubmission.participant_id.in_(participants))
+    rows = session.scalars(
+        select(ActivityImportSubmission)
+        .where(*filters)
+        .order_by(ActivityImportSubmission.created_at.desc())
+        .offset(offset)
+        .limit(limit)
+    ).all()
+    counts = {
+        key: int(
+            session.scalar(
+                select(func.count(ActivityImportSubmission.id)).where(
+                    *filters, ActivityImportSubmission.validation_status == value
+                )
+            )
+            or 0
+        )
+        for key, value in (("good", "GOOD"), ("review", "REVIEW"), ("duplicate", "DUPLICATE"))
+    }
+    counts["total"] = int(
+        session.scalar(select(func.count(ActivityImportSubmission.id)).where(*filters)) or 0
+    )
+    return success(
+        request,
+        {
+            "items": [_ocr_payload(session, row) for row in rows],
+            "total": counts["total"],
+            "summary": counts,
+            "limit": limit,
+            "offset": offset,
+        },
+    )
+
+
+def _approve_ocr_submission(
+    session: Session, principal: dict, row: ActivityImportSubmission, reason: str | None = None
+) -> dict:
+    if row.source_kind != "OCR_IMPORT":
+        raise DomainError("OCR_SUBMISSION_INVALID", "Submission is not an OCR import.", 409)
+    row = session.scalar(
+        select(ActivityImportSubmission)
+        .where(ActivityImportSubmission.id == row.id)
+        .with_for_update()
+    )
+    if row.status == "APPROVED":
+        return _ocr_payload(session, row)
+    if row.validation_status == "DUPLICATE" or row.status == "DUPLICATE":
+        row.status = "DUPLICATE"
+        session.commit()
+        return _ocr_payload(session, row)
+    if row.validation_status == "REVIEW" and not (reason or "").strip():
+        raise DomainError(
+            "OCR_APPROVAL_REASON_REQUIRED",
+            "An approval reason is required for REVIEW submissions.",
+            422,
+        )
+    participant = session.get(Participant, row.participant_id)
+    extracted = dict(row.extracted_data or {})
+    validation_status, reasons = validate_extracted(
+        session, participant, extracted, row.confidence or {}, row.screenshot_sha256
+    )
+    row.validation_status = validation_status
+    row.validation_reasons = reasons
+    if validation_status == "DUPLICATE" or extracted.get("missing_required_fields"):
+        row.status = "DUPLICATE" if validation_status == "DUPLICATE" else "REJECTED"
+        row.failure_reason = (
+            "Required fields must be corrected before approval."
+            if extracted.get("missing_required_fields")
+            else None
+        )
+        session.commit()
+        return _ocr_payload(session, row)
+    started_at = _activity_started_at(extracted)
+    result = submit_activity(
+        session,
+        participant,
+        {
+            "activity_id": row.activity_id,
+            "idempotency_key": f"ocr:{row.id}",
+            "source_system": "ocr_import",
+            "started_at": started_at,
+            "ended_at": started_at + timedelta(seconds=int(extracted["duration_seconds"])),
+            "duration_seconds": int(extracted["duration_seconds"]),
+            "distance_km": extracted["distance_km"],
+            "source_url": None,
+        },
+    )
+    row.reviewed_by = principal["actor"]
+    row.reviewed_at = utc_now()
+    row.approval_reason = reason
+    row.approval_status = "APPROVED"
+    row.status = "APPROVED" if result.get("status") == "SAVED" else "DUPLICATE"
+    row.imported_activity_id = result.get("activity_id")
+    from .admin_services import _audit
+
+    _audit(
+        session,
+        principal,
+        "ocr_submission.approve",
+        "ocr_submission",
+        str(row.id),
+        "SUCCESS",
+        {"reason": reason},
+    )
+    session.commit()
+    return _ocr_payload(session, row)
+
+
+@router.post("/admin/ocr-submissions/{submission_id}/approve")
+def admin_approve_ocr_submission(
+    request: Request,
+    submission_id: str,
+    payload: OCRApprovalRequest = OCRApprovalRequest(),
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "activities.write")
+    row = session.get(ActivityImportSubmission, submission_id)
+    if not row:
+        raise DomainError("OCR_SUBMISSION_NOT_FOUND", "OCR submission not found.", 404)
+    return success(request, _approve_ocr_submission(session, principal, row, payload.reason))
+
+
+@router.post("/admin/ocr-submissions/bulk-approve")
+def admin_bulk_approve_ocr_submissions(
+    request: Request, payload: ActivityImportBulkRequest, session: Session = Depends(get_db_session)
+):
+    principal = require_permission(session, admin_token_from_request(request), "activities.write")
+    operation = uuid4().hex
+    items = []
+    for submission_id in payload.submission_ids:
+        row = session.get(ActivityImportSubmission, submission_id)
+        if not row:
+            items.append({"id": submission_id, "status": "FAILED", "reason": "NOT_FOUND"})
+            continue
+        row.bulk_operation_id = operation
+        try:
+            items.append(_approve_ocr_submission(session, principal, row, payload.reason))
+        except Exception as exc:
+            session.rollback()
+            items.append({"id": submission_id, "status": "FAILED", "reason": str(exc)[:200]})
+    return success(
+        request,
+        {
+            "operation_id": operation,
+            "items": items,
+            "selected": len(payload.submission_ids),
+            "approved": sum(item.get("status") == "APPROVED" for item in items),
+            "failed": sum(item.get("status") == "FAILED" for item in items),
+        },
+    )
+
+
+@router.post("/admin/ocr-submissions/{submission_id}/reject")
+def admin_reject_ocr_submission(
+    request: Request,
+    submission_id: str,
+    payload: ActivityImportRejectRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "activities.write")
+    row = session.get(ActivityImportSubmission, submission_id)
+    if not row or row.source_kind != "OCR_IMPORT":
+        raise DomainError("OCR_SUBMISSION_NOT_FOUND", "OCR submission not found.", 404)
+    row.status = "REJECTED"
+    row.approval_status = "REJECTED"
+    row.rejection_reason = payload.reason.strip()
+    row.reviewed_by = principal["actor"]
+    row.reviewed_at = utc_now()
+    from .admin_services import _audit
+
+    _audit(
+        session,
+        principal,
+        "ocr_submission.reject",
+        "ocr_submission",
+        str(row.id),
+        "SUCCESS",
+        {"reason": row.rejection_reason},
+    )
+    session.commit()
+    return success(request, _ocr_payload(session, row))
+
+
+@router.patch("/admin/ocr-submissions/{submission_id}")
+def admin_correct_ocr_submission(
+    request: Request,
+    submission_id: str,
+    payload: OCRCorrectionRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "activities.write")
+    row = session.get(ActivityImportSubmission, submission_id)
+    if not row or row.source_kind != "OCR_IMPORT":
+        raise DomainError("OCR_SUBMISSION_NOT_FOUND", "OCR submission not found.", 404)
+    before = dict(row.extracted_data or {})
+    after = {
+        key: value
+        for key, value in {**before, **payload.model_dump(exclude_none=True)}.items()
+        if value is not None
+    }
+    if "distance_km" in after:
+        after["distance_km"] = float(after["distance_km"])
+    row.extracted_data = after
+    row.payload = {"source_kind": "OCR_IMPORT", **after}
+    row.status = "READY"
+    row.processing_status = "COMPLETED"
+    row.validation_status, row.validation_reasons = validate_extracted(
+        session,
+        session.get(Participant, row.participant_id),
+        after,
+        row.confidence or {"overall": 1},
+        row.screenshot_sha256,
+    )
+    from .admin_services import _audit
+
+    _audit(
+        session,
+        principal,
+        "ocr_submission.correct",
+        "ocr_submission",
+        str(row.id),
+        "SUCCESS",
+        {"before": before, "after": after},
+    )
+    session.commit()
+    return success(request, _ocr_payload(session, row))
 
 
 @router.post("/activities")
@@ -819,6 +1406,180 @@ def admin_get_master_data(request: Request, session: Session = Depends(get_db_se
     )
 
 
+@router.get("/admin/characters")
+def admin_get_characters(request: Request, session: Session = Depends(get_db_session)):
+    require_permission(session, admin_token_from_request(request), "character.read")
+    return success(request, admin_character_config(session))
+
+
+@router.post("/admin/characters/draft")
+def admin_save_character_draft(
+    request: Request,
+    payload: AdminCharacterDraftRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "character.write")
+    rows = [row.model_dump() for row in payload.characters]
+    return success(request, save_character_draft(session, principal["actor"], rows))
+
+
+@router.post("/admin/characters/preview")
+def admin_preview_characters(request: Request, session: Session = Depends(get_db_session)):
+    require_permission(session, admin_token_from_request(request), "character.read")
+    return success(request, preview_character_draft(session))
+
+
+@router.post("/admin/characters/apply")
+def admin_apply_characters(
+    request: Request,
+    payload: AdminCharacterApplyRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "character.write")
+    return success(request, apply_character_draft(session, principal["actor"], payload.confirmed))
+
+
+@router.get("/admin/characters/audit")
+def admin_character_audit(request: Request, session: Session = Depends(get_db_session)):
+    require_permission(session, admin_token_from_request(request), "character.read")
+    return success(request, {"items": character_audit(session)})
+
+
+@router.get("/admin/auras")
+def admin_get_auras(
+    request: Request,
+    q: str = "",
+    category: str = "ALL",
+    rarity: str = "ALL",
+    active: str = "ALL",
+    slot: str = "ALL",
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    session: Session = Depends(get_db_session),
+):
+    require_permission(session, admin_token_from_request(request), "aura.read")
+    return success(
+        request,
+        list_auras(
+            session,
+            query=q,
+            category=category,
+            rarity=rarity,
+            active=active,
+            slot=slot,
+            limit=limit,
+            offset=offset,
+        ),
+    )
+
+
+@router.patch("/admin/auras/{aura_id}")
+def admin_update_aura(
+    request: Request,
+    aura_id: str,
+    payload: AdminAuraUpdateRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "aura.write")
+    return success(
+        request,
+        {"aura": update_aura(session, principal, aura_id, payload.model_dump(exclude_unset=True))},
+    )
+
+
+@router.get("/admin/auras/{aura_id}/preview")
+def admin_preview_aura(
+    request: Request,
+    aura_id: str,
+    character_id: str | None = None,
+    session: Session = Depends(get_db_session),
+):
+    require_permission(session, admin_token_from_request(request), "aura.read")
+    return success(request, preview_aura(session, aura_id, character_id))
+
+
+@router.post("/admin/auras/{aura_id}/grant")
+def admin_grant_aura(
+    request: Request,
+    aura_id: str,
+    payload: AdminTitleGrantRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "aura.write")
+    return success(request, manual_grant_aura(session, principal, aura_id, payload.participant_query))
+
+
+@router.get("/admin/titles")
+def admin_get_titles(
+    request: Request,
+    q: str = "",
+    family: str = "ALL",
+    display_type: str = "ALL",
+    active: str = "ALL",
+    session: Session = Depends(get_db_session),
+):
+    require_permission(session, admin_token_from_request(request), "title.read")
+    return success(
+        request,
+        list_admin_titles(
+            session, query=q, family=family, display_type=display_type, active=active
+        ),
+    )
+
+
+@router.post("/admin/titles")
+def admin_create_title(
+    request: Request,
+    payload: AdminTitleRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "title.write")
+    return success(request, {"title": create_title(session, principal, payload.model_dump())})
+
+
+@router.patch("/admin/titles/{title_id}")
+def admin_update_title(
+    request: Request,
+    title_id: str,
+    payload: AdminTitleUpdateRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "title.write")
+    return success(
+        request,
+        {
+            "title": update_title(
+                session, principal, title_id, payload.model_dump(exclude_unset=True)
+            )
+        },
+    )
+
+
+@router.get("/admin/titles/{title_id}/owners")
+def admin_title_owners(
+    request: Request,
+    title_id: str,
+    q: str = "",
+    session: Session = Depends(get_db_session),
+):
+    require_permission(session, admin_token_from_request(request), "title.read")
+    return success(request, {"items": list_title_owners(session, title_id, q)})
+
+
+@router.post("/admin/titles/{title_id}/grant")
+def admin_grant_title(
+    request: Request,
+    title_id: str,
+    payload: AdminTitleGrantRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "title.write")
+    return success(
+        request,
+        manual_grant_title(session, principal, title_id, payload.participant_query),
+    )
+
+
 @router.post("/admin/levels")
 def admin_create_level(
     request: Request, payload: AdminLevelRequest, session: Session = Depends(get_db_session)
@@ -867,6 +1628,19 @@ def admin_create_configuration(
     key = payload.key.strip()
     if not key or not payload.value.strip():
         raise DomainError("INVALID_CONFIGURATION", "Configuration key and value are required.")
+    if key == "OCR_DAILY_SUBMISSION_LIMIT":
+        try:
+            ocr_limit = int(payload.value.strip())
+        except ValueError as exc:
+            raise DomainError(
+                "INVALID_CONFIGURATION",
+                "OCR daily submission limit must be a whole number from 1 to 100.",
+            ) from exc
+        if not 1 <= ocr_limit <= 100:
+            raise DomainError(
+                "INVALID_CONFIGURATION",
+                "OCR daily submission limit must be a whole number from 1 to 100.",
+            )
     latest = session.scalar(
         select(Configuration)
         .where(Configuration.config_key == key)
@@ -1116,9 +1890,7 @@ def admin_get_strava_activity_history(
     require_permission(session, admin_token_from_request(request), "mapping.read")
     return success(
         request,
-        list_strava_activity_history(
-            session, q, status, guild, from_date, to_date, limit, offset
-        ),
+        list_strava_activity_history(session, q, status, guild, from_date, to_date, limit, offset),
     )
 
 
@@ -1158,9 +1930,7 @@ def admin_strava_control_account_update(
             "At least one account setting is required.",
         )
     try:
-        result = request_configured_control(
-            settings, "PUT", "/account", values, timeout_seconds=10
-        )
+        result = request_configured_control(settings, "PUT", "/account", values, timeout_seconds=10)
         result = _strava_account_envelope(result)
     except StravaControlError as exc:
         raise DomainError("STRAVA_SYNC_UNAVAILABLE", str(exc), 503) from exc
@@ -2196,6 +2966,7 @@ def admin_get_quests(
                     "target_value": float(row.target_value),
                     "unit": row.unit,
                     "reward_xp": row.reward_xp,
+                    "reward_title_id": row.reward_title_id,
                     "period_type": row.period_type,
                     "starts_at": row.starts_at.isoformat() if row.starts_at else None,
                     "ends_at": row.ends_at.isoformat() if row.ends_at else None,
@@ -2213,12 +2984,18 @@ def admin_create_quest(
     request: Request, payload: AdminQuestRequest, session: Session = Depends(get_db_session)
 ):
     principal = require_permission(session, admin_token_from_request(request), "quests.write")
+    if payload.reward_title_id:
+        from .models import TitleCatalog
+
+        if not session.get(TitleCatalog, payload.reward_title_id):
+            raise DomainError("TITLE_NOT_FOUND", "Quest reward title not found.", 404)
     quest = Quest(
         name=payload.name,
         quest_type=payload.quest_type,
         target_value=payload.target_value,
         unit=payload.unit,
         reward_xp=payload.reward_xp,
+        reward_title_id=payload.reward_title_id,
         period_type=payload.period_type,
         starts_at=parse_datetime(payload.starts_at) if payload.starts_at else None,
         ends_at=parse_datetime(payload.ends_at) if payload.ends_at else None,
@@ -2257,6 +3034,13 @@ def admin_update_quest(
             if values[field] < 0:
                 raise DomainError("INVALID_QUEST", "Quest target and reward must be non-negative.")
             setattr(quest, field, values[field])
+    if "reward_title_id" in values:
+        if values["reward_title_id"]:
+            from .models import TitleCatalog
+
+            if not session.get(TitleCatalog, values["reward_title_id"]):
+                raise DomainError("TITLE_NOT_FOUND", "Quest reward title not found.", 404)
+        quest.reward_title_id = values["reward_title_id"]
     for field in ("starts_at", "ends_at"):
         if field in values:
             setattr(quest, field, parse_datetime(values[field]) if values[field] else None)

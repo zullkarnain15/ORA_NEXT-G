@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { Buffer } from 'node:buffer';
 
 const allDisabled = {
   LIVE_RUN_ENABLED: false,
@@ -133,3 +134,66 @@ for (const width of [375, 1366]) {
     await expect(page.locator('.pixel-panel h2')).toHaveCount(0);
   });
 }
+
+test('OCR waits for explicit submit after file selection', async ({ page }) => {
+  let uploadCalls = 0;
+  let historyItems: unknown[] = [];
+  const readySubmission = {
+    id: 'ocr-submission-1',
+    status: 'READY',
+    processing_status: 'COMPLETED',
+    validation_status: 'GOOD',
+    approval_status: 'PENDING',
+    created_at: '2026-12-28T02:00:00Z',
+    activity: {
+      activity_title: 'Evening Run',
+      activity_date: '2026-11-12',
+      distance_km: 4.06,
+      duration_seconds: 1799,
+    },
+    validation_reasons: [],
+    confidence: { overall: 0.99 },
+    failure_reason: null,
+  };
+  await page.setViewportSize({ width: 375, height: 900 });
+  await page.route('**/api/v1/**', async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    let data: unknown = {};
+    if (pathname.endsWith('/auth/me')) data = participantSession;
+    if (pathname.endsWith('/run/features')) {
+      data = { features: { ...allDisabled, OCR_SUBMISSION_ENABLED: true }, verified: true };
+    }
+    if (pathname.endsWith('/ocr-import/history')) {
+      data = { items: historyItems, quota: { limit: 2, used: 0, remaining: 2 } };
+    }
+    if (pathname.endsWith('/ocr-import/upload')) {
+      uploadCalls += 1;
+      historyItems = [readySubmission];
+      data = { submission: { id: readySubmission.id, ...readySubmission, quota: { limit: 2, used: 0, remaining: 2 } } };
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(response(data)),
+    });
+  });
+
+  await page.goto('/run');
+  await expect(page.getByRole('heading', { name: 'SCREENSHOT IMPORT' })).toBeVisible();
+  await expect(page.getByText(/Upload a Strava screenshot/)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'SUBMIT SCREENSHOT' })).toHaveCount(0);
+
+  await page.getByLabel('ACTIVITY SCREENSHOT').setInputFiles({
+    name: 'evening-run.jpg',
+    mimeType: 'image/jpeg',
+    buffer: Buffer.from('synthetic-image'),
+  });
+  await expect(page.getByText('READY TO SUBMIT')).toBeVisible();
+  await expect(page.getByText('evening-run.jpg')).toBeVisible();
+  expect(uploadCalls).toBe(0);
+
+  await page.getByRole('button', { name: 'SUBMIT SCREENSHOT' }).click();
+  await expect.poll(() => uploadCalls).toBe(1);
+  await expect(page.getByText('Evening Run', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'CONFIRM SUBMISSION' })).toBeVisible();
+});

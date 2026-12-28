@@ -3,6 +3,202 @@
   src: url('/local-ora-assets/press-start-2p.ttf');
   font-display: swap;
 }
+
+/* Global Aura Management V1 */
+.admin-aura-management {
+  display: grid;
+  gap: 18px;
+}
+.admin-aura-total {
+  color: var(--admin-gold, #e8b84f);
+  align-self: start;
+  white-space: nowrap;
+}
+.admin-aura-toolbar {
+  display: grid;
+  grid-template-columns: minmax(180px, 2fr) repeat(3, minmax(120px, 1fr));
+  gap: 10px;
+  padding: 14px;
+  background: #14263d;
+  border: 1px solid #355575;
+}
+.admin-aura-toolbar label,
+.admin-aura-editor label,
+.admin-aura-character-select {
+  display: grid;
+  gap: 5px;
+  color: #f5e9cd;
+  font-size: 11px;
+  letter-spacing: .06em;
+}
+.admin-aura-toolbar input,
+.admin-aura-toolbar select,
+.admin-aura-editor input,
+.admin-aura-editor select,
+.admin-aura-editor textarea,
+.admin-aura-character-select select {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  color: #f5e9cd;
+  background: #101f32;
+  border: 1px solid #355575;
+  font: inherit;
+}
+.admin-aura-editor textarea {
+  min-height: 74px;
+  resize: vertical;
+}
+.admin-aura-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(300px, .85fr);
+  gap: 18px;
+  align-items: start;
+}
+.admin-aura-list {
+  display: grid;
+  gap: 8px;
+}
+.admin-aura-row {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: center;
+  min-height: 68px;
+  padding: 8px;
+  border: 1px solid #355575;
+  background: #14263d;
+}
+.admin-aura-row.is-selected {
+  border-color: #e8b84f;
+  box-shadow: 0 0 0 1px #e8b84f inset;
+}
+.admin-aura-row.is-inactive {
+  opacity: .7;
+}
+.admin-aura-thumb {
+  display: block;
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+  background-repeat: no-repeat;
+}
+.admin-aura-row-copy,
+.admin-aura-editor-heading {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.admin-aura-row-copy strong,
+.admin-aura-row-copy span,
+.admin-aura-row-copy small,
+.admin-aura-editor-heading span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin-aura-row-copy span,
+.admin-aura-row-copy small,
+.admin-aura-editor-heading span {
+  color: #b8c8d8;
+  font-size: 11px;
+}
+.admin-aura-row-actions {
+  display: flex;
+  gap: 6px;
+}
+.admin-aura-row-actions .admin-button {
+  min-height: 40px;
+  padding-inline: 10px;
+}
+.admin-aura-side {
+  display: grid;
+  gap: 18px;
+}
+.admin-aura-editor {
+  display: grid;
+  gap: 12px;
+}
+.admin-aura-editor-heading {
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #355575;
+}
+.admin-aura-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.admin-aura-editor fieldset {
+  display: grid;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid #355575;
+}
+.admin-aura-editor legend {
+  padding-inline: 5px;
+  color: #e8b84f;
+  font-size: 11px;
+}
+.admin-aura-check {
+  display: flex !important;
+  grid-template-columns: none !important;
+  align-items: center;
+  min-height: 44px;
+}
+.admin-aura-check input {
+  width: 20px;
+  min-height: 20px;
+}
+.admin-aura-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.admin-aura-live-preview {
+  display: grid;
+  min-height: 250px;
+  place-items: center;
+  margin-top: 12px;
+  overflow: hidden;
+  background: #0d1828;
+  border: 1px solid #355575;
+}
+.admin-aura-live-preview .ora-character {
+  transform: scale(.85);
+}
+.admin-aura-character-select {
+  margin-top: 10px;
+}
+.admin-aura-management :focus-visible {
+  outline: 2px solid #e8b84f;
+  outline-offset: 2px;
+}
+@media (max-width: 900px) {
+  .admin-aura-toolbar,
+  .admin-aura-layout {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 620px) {
+  .admin-aura-row {
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+  }
+  .admin-aura-row .admin-status {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .admin-aura-row-actions {
+    grid-column: 2 / -1;
+  }
+  .admin-aura-row-actions .admin-button {
+    flex: 1;
+  }
+  .admin-aura-field-grid {
+    grid-template-columns: 1fr;
+  }
+}
 :root {
   /* Exact legacy values from ora_flutter/lib/core/theme/ora_theme.dart. */
   --forest: #0e2118;
@@ -920,6 +1116,584 @@
   }
 }
 
+/* Character System V1 wardrobe: collection-first, portrait-safe and touchable. */
+.wardrobe-page {
+  display: grid;
+  gap: var(--orathia-space-3);
+  padding-bottom: calc(88px + env(safe-area-inset-bottom));
+  color: var(--orathia-text);
+}
+.wardrobe-header,
+.wardrobe-section-heading {
+  align-items: end;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+}
+.wardrobe-header h1,
+.wardrobe-section-heading h2,
+.wardrobe-mode h2,
+.wardrobe-preview h2 {
+  color: var(--orathia-achievement);
+  font-family: OraPixel, monospace;
+  font-size: clamp(18px, 5vw, 28px);
+  line-height: 1.25;
+  margin: 0;
+}
+.wardrobe-header p:not(.orathia-eyebrow) {
+  margin: 8px 0 0;
+  max-width: 34rem;
+}
+.wardrobe-header .pixel-button {
+  flex: 0 0 auto;
+}
+.wardrobe-preview,
+.wardrobe-mode {
+  align-items: center;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(110px, 0.8fr) minmax(0, 1.2fr);
+  min-width: 0;
+  padding: 14px;
+}
+.wardrobe-preview-character {
+  align-self: stretch;
+  min-width: 0;
+  width: min(100%, 150px);
+}
+.wardrobe-preview-copy,
+.wardrobe-card-copy {
+  min-width: 0;
+}
+.wardrobe-preview-copy p:not(.orathia-eyebrow) {
+  margin: 8px 0 0;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.wardrobe-preview-copy small {
+  display: block;
+  margin-top: 10px;
+  color: var(--orathia-cream-muted);
+  line-height: 1.4;
+}
+.wardrobe-animation-selector {
+  display: grid;
+  gap: 8px;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.wardrobe-animation-selector .pixel-button {
+  min-height: 44px;
+  width: 100%;
+}
+.wardrobe-mode {
+  align-items: start;
+  grid-template-columns: 1fr;
+}
+.wardrobe-mode-actions {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.wardrobe-mode-actions .pixel-button {
+  min-height: 48px;
+  width: 100%;
+}
+.wardrobe-counter {
+  border: 1px solid var(--orathia-accent);
+  color: var(--orathia-accent);
+  font-size: 12px;
+  font-weight: 800;
+  padding: 8px 10px;
+  white-space: nowrap;
+}
+.wardrobe-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.wardrobe-auras {
+  display: grid;
+  gap: 14px;
+}
+.wardrobe-aura-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.wardrobe-aura-card {
+  background: rgb(var(--orathia-background-rgb) / 0.42);
+  border: 1px solid var(--orathia-card-border);
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+}
+.wardrobe-aura-card.is-selected {
+  border-color: var(--orathia-achievement);
+  box-shadow: inset 0 0 0 2px rgb(var(--orathia-achievement-rgb) / 0.24);
+}
+.wardrobe-aura-card.is-locked {
+  opacity: 0.62;
+}
+.wardrobe-aura-card-art {
+  min-width: 0;
+  padding: 4px 12px 0;
+}
+.wardrobe-aura-card-copy h3 {
+  color: var(--orathia-text);
+  font-size: clamp(12px, 3.1vw, 15px);
+  line-height: 1.25;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.wardrobe-aura-card-copy p {
+  color: var(--orathia-cream-muted);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.25;
+  margin: 5px 0 0;
+}
+.wardrobe-aura-card .pixel-button {
+  min-height: 44px;
+  padding-inline: 6px;
+  width: 100%;
+}
+
+/* Compact wardrobe loadout: keep the animated preview large and move aura browsing into a sheet. */
+.wardrobe-aura-slots {
+  display: grid;
+  gap: 10px;
+}
+.wardrobe-aura-slot {
+  align-items: center;
+  background: rgb(var(--orathia-background-rgb) / 0.42);
+  border: 1px solid var(--orathia-card-border);
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  min-width: 0;
+  padding: 8px;
+}
+.wardrobe-aura-thumbnail {
+  align-items: center;
+  background-repeat: no-repeat;
+  background-size: 800% 400%;
+  display: inline-flex;
+  flex: 0 0 52px;
+  height: 52px;
+  image-rendering: pixelated;
+  justify-content: center;
+  overflow: hidden;
+  width: 52px;
+}
+.wardrobe-aura-thumbnail.is-none {
+  background: var(--orathia-panel) !important;
+  border: 1px dashed var(--orathia-card-border);
+  color: var(--orathia-cream-muted);
+  font-family: OraPixel, monospace;
+  font-size: 22px;
+}
+.wardrobe-aura-slot-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.wardrobe-aura-slot-label,
+.wardrobe-character-picker > label {
+  color: var(--orathia-cream-muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+.wardrobe-aura-slot-copy strong {
+  color: var(--orathia-text);
+  font-size: 13px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.wardrobe-aura-slot-copy small {
+  color: var(--orathia-cream-muted);
+  font-size: 9px;
+  font-weight: 800;
+}
+.wardrobe-aura-slot .pixel-button {
+  min-height: 44px;
+  padding-inline: 10px;
+}
+.wardrobe-character-picker {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+}
+.wardrobe-character-picker select {
+  background: var(--orathia-panel);
+  border: 1px solid var(--orathia-card-border);
+  color: var(--orathia-text);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.3;
+  min-height: 48px;
+  min-width: 0;
+  padding: 10px;
+  width: 100%;
+}
+.wardrobe-character-picker select option {
+  background: var(--orathia-panel);
+  color: var(--orathia-text);
+  font-size: 15px;
+}
+.wardrobe-character-picker select:focus-visible,
+.wardrobe-aura-filters button:focus-visible,
+.wardrobe-aura-option:focus-visible,
+.wardrobe-sheet-close:focus-visible {
+  outline: 2px solid var(--orathia-achievement);
+  outline-offset: 2px;
+}
+.wardrobe-character-picker p {
+  color: var(--orathia-cream-muted);
+  font-size: 11px;
+  margin: 0;
+}
+.wardrobe-character-picker .pixel-button {
+  min-height: 48px;
+  width: 100%;
+}
+.wardrobe-sheet-layer {
+  align-items: end;
+  background: rgb(4 14 10 / 0.72);
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
+  position: fixed;
+  z-index: 80;
+}
+.wardrobe-aura-sheet {
+  background: var(--orathia-surface);
+  border: 1px solid var(--orathia-card-border);
+  box-sizing: border-box;
+  box-shadow: 0 -10px 40px rgb(0 0 0 / 0.35);
+  display: grid;
+  gap: 12px;
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  height: min(82dvh, 680px);
+  max-height: calc(100dvh - 24px - env(safe-area-inset-bottom));
+  max-width: 620px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 10px 12px 12px;
+  width: 100%;
+}
+.wardrobe-aura-sheet.is-head-accessory-sheet {
+  height: auto;
+  max-height: calc(100dvh - 24px - env(safe-area-inset-bottom));
+}
+.wardrobe-aura-sheet.is-head-accessory-sheet .wardrobe-aura-sheet-scroll {
+  max-height: min(42dvh, 340px);
+}
+.wardrobe-sheet-handle {
+  background: var(--orathia-cream-muted);
+  border-radius: 999px;
+  height: 4px;
+  justify-self: center;
+  opacity: 0.7;
+  width: 44px;
+}
+.wardrobe-sheet-heading {
+  align-items: start;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+.wardrobe-sheet-heading h2 {
+  color: var(--orathia-achievement);
+  font-family: OraPixel, monospace;
+  font-size: clamp(17px, 5vw, 24px);
+  line-height: 1.2;
+  margin: 0;
+}
+.wardrobe-sheet-heading p:not(.orathia-eyebrow) {
+  color: var(--orathia-cream-muted);
+  font-size: 11px;
+  margin: 6px 0 0;
+}
+.wardrobe-sheet-close {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--orathia-card-border);
+  color: var(--orathia-text);
+  display: inline-flex;
+  flex: 0 0 44px;
+  font-size: 24px;
+  height: 44px;
+  justify-content: center;
+  line-height: 1;
+  width: 44px;
+}
+.wardrobe-aura-filters {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.wardrobe-aura-filters button {
+  background: var(--orathia-panel);
+  border: 1px solid var(--orathia-card-border);
+  color: var(--orathia-cream-muted);
+  font-size: 10px;
+  font-weight: 800;
+  min-height: 44px;
+  padding: 6px 3px;
+}
+.wardrobe-aura-filters button.is-active {
+  background: var(--orathia-raised);
+  border-color: var(--orathia-achievement);
+  color: var(--orathia-text);
+}
+.wardrobe-aura-sheet-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px;
+}
+.wardrobe-aura-option-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.wardrobe-aura-option {
+  align-items: center;
+  background: rgb(var(--orathia-background-rgb) / 0.55);
+  border: 1px solid var(--orathia-card-border);
+  color: var(--orathia-text);
+  display: grid;
+  gap: 5px;
+  justify-items: center;
+  min-height: 122px;
+  min-width: 0;
+  padding: 8px 4px;
+  text-align: center;
+}
+.wardrobe-aura-option .wardrobe-aura-thumbnail {
+  flex-basis: 56px;
+  height: 56px;
+  width: 56px;
+}
+.wardrobe-aura-option.is-selected {
+  border-color: var(--orathia-achievement);
+  box-shadow: inset 0 0 0 2px rgb(var(--orathia-achievement-rgb) / 0.22);
+}
+.wardrobe-aura-option.is-equipped:not(.is-selected) {
+  border-color: var(--orathia-accent);
+}
+.wardrobe-aura-option.is-locked {
+  opacity: 0.5;
+}
+.wardrobe-aura-option:disabled {
+  cursor: not-allowed;
+}
+.wardrobe-aura-option-name {
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.wardrobe-aura-option-state {
+  color: var(--orathia-cream-muted);
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1.15;
+  min-height: 18px;
+}
+.wardrobe-sheet-actions {
+  background: var(--orathia-surface);
+  border-top: 1px solid var(--orathia-card-border);
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-top: 8px;
+}
+.wardrobe-sheet-actions .pixel-button {
+  min-height: 48px;
+  width: 100%;
+}
+.wardrobe-collection {
+  display: grid;
+  gap: 12px;
+}
+
+@media (max-width: 380px) {
+  .wardrobe-preview {
+    grid-template-columns: minmax(118px, 0.9fr) minmax(0, 1.1fr);
+  }
+  .wardrobe-aura-slot {
+    grid-template-columns: 46px minmax(0, 1fr) auto;
+    gap: 7px;
+    padding: 7px;
+  }
+  .wardrobe-aura-slot .wardrobe-aura-thumbnail {
+    flex-basis: 46px;
+    height: 46px;
+    width: 46px;
+  }
+  .wardrobe-aura-slot .pixel-button {
+    padding-inline: 7px;
+  }
+  .wardrobe-aura-option {
+    min-height: 116px;
+  }
+}
+.wardrobe-card {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+}
+.wardrobe-card.is-locked {
+  opacity: 0.62;
+}
+.wardrobe-card-art {
+  background: rgb(var(--orathia-background-rgb) / 0.42);
+  min-width: 0;
+  padding: 4px 12px 0;
+}
+.wardrobe-card-copy h3 {
+  color: var(--orathia-text);
+  font-size: clamp(13px, 3.6vw, 16px);
+  line-height: 1.25;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.wardrobe-card-copy p {
+  color: var(--orathia-cream-muted);
+  font-size: 11px;
+  font-weight: 800;
+  margin: 5px 0 0;
+}
+.wardrobe-card .pixel-button {
+  min-height: 44px;
+  padding-inline: 8px;
+  width: 100%;
+}
+.aura-validation {
+  display: grid;
+  gap: 18px;
+  padding-bottom: calc(88px + env(safe-area-inset-bottom));
+}
+.aura-validation-shell {
+  padding: 16px;
+}
+.aura-validation-shell .aura-validation {
+  padding-bottom: 16px;
+}
+.aura-validation-heading,
+.aura-validation-section-heading {
+  align-items: end;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+}
+.aura-validation-heading h1,
+.aura-validation-section-heading h2 {
+  color: var(--orathia-achievement);
+  font-family: OraPixel, monospace;
+  line-height: 1.2;
+  margin: 0;
+}
+.aura-validation-heading h1 {
+  font-size: clamp(20px, 6vw, 30px);
+}
+.aura-validation-section-heading h2 {
+  font-size: clamp(16px, 4vw, 22px);
+}
+.aura-validation-heading p:not(.orathia-eyebrow) {
+  margin: 8px 0 0;
+}
+.aura-validation-defaults,
+.aura-validation-variants {
+  display: grid;
+  gap: 12px;
+}
+.aura-validation-default-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.aura-validation-card,
+.aura-validation-variant {
+  background: rgb(var(--orathia-background-rgb) / 0.36);
+  border: 1px solid var(--orathia-card-border);
+  min-width: 0;
+  padding: 10px;
+}
+.aura-validation-card {
+  display: grid;
+  gap: 6px;
+}
+.aura-validation-character {
+  min-width: 0;
+}
+.aura-validation-card h3 {
+  font-size: 14px;
+  margin: 0;
+}
+.aura-validation-card p,
+.aura-validation-card small {
+  color: var(--orathia-cream-muted);
+  font-size: 11px;
+  font-weight: 800;
+  margin: 0;
+}
+.aura-validation-variant-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.aura-validation-variant {
+  display: grid;
+  gap: 4px;
+}
+.aura-validation-variant-art {
+  min-width: 0;
+}
+.aura-validation-variant strong {
+  color: var(--orathia-text);
+  font-size: 9px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.you-customize-button {
+  margin-top: 10px;
+  text-align: center;
+  width: 100%;
+}
+@media (max-width: 380px) {
+  .wardrobe-header {
+    align-items: start;
+    flex-direction: column;
+  }
+  .wardrobe-header .pixel-button {
+    width: 100%;
+  }
+  .wardrobe-preview {
+    grid-template-columns: 96px minmax(0, 1fr);
+    padding: 10px;
+  }
+  .wardrobe-mode-actions {
+    grid-template-columns: 1fr;
+  }
+  .wardrobe-card {
+    padding: 8px;
+  }
+  .wardrobe-aura-card {
+    padding: 8px;
+  }
+  .aura-validation-heading {
+    align-items: start;
+    flex-direction: column;
+  }
+}
+
 /* YOU Profile — shared reusable frame with live profile data above it. */
 .you-page {
   --you-surface: #1e4038;
@@ -966,6 +1740,17 @@
 .you-page .you-identity-card {
   min-height: 430px;
 }
+.you-page .ora-player-identity {
+  margin-bottom: 10px;
+}
+.you-profile-guild {
+  color: var(--you-text);
+  font-size: 12px;
+  font-weight: 800;
+  margin: 0 0 10px;
+  position: relative;
+  z-index: 1;
+}
 .you-page .you-profile-stage {
   position: relative;
   z-index: 1;
@@ -997,6 +1782,14 @@
   height: 132px;
   right: 4%;
   width: 132px;
+}
+.you-page .you-profile-stage .you-profile-character {
+  position: absolute;
+  bottom: -2px;
+  right: 2%;
+  z-index: 2;
+  width: 132px;
+  height: 132px;
 }
 .you-page .you-identity-card form {
   display: grid;
@@ -1055,6 +1848,244 @@
 .you-page .activity-history-status {
   color: var(--orathia-progress);
 }
+
+.wardrobe-title-section {
+  display: grid;
+  gap: 12px;
+}
+.wardrobe-title-card {
+  align-items: center;
+  background: rgb(var(--orathia-background-rgb) / 0.46);
+  border: 1px solid var(--orathia-card-border);
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto;
+  min-width: 0;
+  padding: 10px;
+}
+.wardrobe-title-preview {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+  min-height: 44px;
+}
+.wardrobe-title-preview .ora-title--standalone {
+  width: 100%;
+}
+.wardrobe-title-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.wardrobe-title-copy strong,
+.wardrobe-title-copy small {
+  overflow-wrap: anywhere;
+}
+.wardrobe-title-copy small {
+  color: var(--orathia-cream-muted);
+  font-size: 10px;
+  font-weight: 800;
+}
+.wardrobe-title-none {
+  align-items: center;
+  border: 1px dashed var(--orathia-card-border);
+  color: var(--orathia-cream-muted);
+  display: inline-flex;
+  font-size: 10px;
+  font-weight: 800;
+  justify-content: center;
+  min-height: 42px;
+  padding: 5px 8px;
+  text-align: center;
+}
+.wardrobe-upcoming-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.wardrobe-upcoming-grid span {
+  border: 1px dashed var(--orathia-card-border);
+  color: var(--orathia-cream-muted);
+  display: grid;
+  font-size: 11px;
+  font-weight: 800;
+  gap: 4px;
+  padding: 10px;
+}
+.wardrobe-upcoming-grid small {
+  color: var(--orathia-accent);
+  font-size: 9px;
+}
+.wardrobe-title-sheet {
+  height: min(88dvh, 720px);
+}
+.wardrobe-title-family-filters {
+  display: grid;
+  gap: 5px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.wardrobe-title-family-filters button {
+  background: var(--orathia-panel);
+  border: 1px solid var(--orathia-card-border);
+  color: var(--orathia-cream-muted);
+  font-size: 9px;
+  font-weight: 800;
+  min-height: 40px;
+  padding: 5px 2px;
+}
+.wardrobe-title-family-filters button.is-active {
+  border-color: var(--orathia-accent);
+  color: var(--orathia-text);
+}
+.wardrobe-title-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.wardrobe-title-option {
+  align-items: center;
+  background: rgb(var(--orathia-background-rgb) / 0.55);
+  border: 1px solid var(--orathia-card-border);
+  color: var(--orathia-text);
+  display: grid;
+  gap: 7px;
+  justify-items: center;
+  min-height: 92px;
+  min-width: 0;
+  padding: 8px;
+  text-align: center;
+}
+.wardrobe-title-option .ora-title--standalone {
+  max-width: 100%;
+  width: 100%;
+}
+.wardrobe-title-option .ora-title--standalone.ora-title--text {
+  font-size: clamp(9px, 2.1vw, 12px);
+}
+.wardrobe-title-option strong,
+.wardrobe-title-option small {
+  overflow-wrap: anywhere;
+}
+.wardrobe-title-option small {
+  color: var(--orathia-cream-muted);
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.wardrobe-title-option.is-selected {
+  border-color: var(--orathia-achievement);
+  box-shadow: inset 0 0 0 2px rgb(var(--orathia-achievement-rgb) / 0.22);
+}
+.wardrobe-title-option.is-equipped:not(.is-selected) {
+  border-color: var(--orathia-accent);
+}
+.wardrobe-title-option.is-locked {
+  opacity: 0.5;
+}
+
+.admin-title-row-preview {
+  align-items: center;
+  display: flex;
+  flex: 0 0 auto;
+  height: 42px;
+  justify-content: center;
+  min-width: 0;
+  width: 100%;
+}
+.admin-title-row-preview .ora-title {
+  max-height: 42px;
+  width: 100%;
+}
+.admin-title-row-preview .ora-title__nameplate-text {
+  font-size: clamp(8px, 0.65vw, 9px) !important;
+}
+.admin-title-row-preview .ora-title--text {
+  font-size: clamp(9px, 0.8vw, 12px);
+}
+.admin-title-live-preview {
+  align-items: center;
+  background: #101f32;
+  border: 1px solid #355575;
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  margin-bottom: 12px;
+  padding: 14px;
+}
+.admin-title-live-preview .ora-title {
+  max-width: 100%;
+  max-height: 48px;
+  width: min(100%, 220px);
+}
+.admin-title-live-preview .ora-title__nameplate-text {
+  font-size: clamp(6px, 0.7vw, 10px) !important;
+}
+.admin-title-live-preview p {
+  color: #c8d6e5;
+  font-size: 11px;
+  margin: 0;
+  text-align: center;
+}
+.admin-title-grant {
+  border-top: 1px solid #355575;
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 14px;
+}
+.admin-title-management .admin-aura-row {
+  grid-template-areas:
+    'preview preview preview'
+    'copy status actions';
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  row-gap: 10px;
+}
+.admin-title-management .admin-title-row-preview {
+  grid-area: preview;
+  height: 40px;
+}
+.admin-title-management .admin-title-row-preview .ora-title {
+  max-height: 40px;
+  width: min(100%, 260px);
+}
+.admin-title-management .admin-title-row-preview .ora-title--nameplate {
+  height: 32px;
+  max-height: none;
+  width: min(100%, 154px);
+  background-size: 100% 100%;
+}
+.admin-title-management .admin-title-row-preview .ora-title__nameplate-text {
+  display: flex;
+  font-size: clamp(5px, 0.4vw, 6px) !important;
+}
+.admin-title-management .admin-aura-row-copy {
+  grid-area: copy;
+}
+.admin-title-management .admin-aura-row > .admin-status {
+  grid-area: status;
+  align-self: center;
+}
+.admin-title-management .admin-aura-row-actions {
+  grid-area: actions;
+  align-self: center;
+}
+@media (max-width: 620px) {
+  .admin-title-management .admin-aura-row {
+    grid-template-areas:
+      'preview preview'
+      'copy status'
+      'actions actions';
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .admin-title-management .admin-aura-row-actions {
+    justify-self: stretch;
+  }
+  .admin-title-management .admin-title-row-preview .ora-title--nameplate {
+    height: 32px;
+    width: min(100%, 154px);
+  }
+}
 @media (max-width: 380px) {
   .you-page .you-profile-stage {
     height: 154px;
@@ -1084,6 +2115,128 @@
   gap: 16px;
   flex-wrap: wrap;
   margin-bottom: 16px;
+}
+
+.admin-character-management {
+  display: grid;
+  gap: 16px;
+}
+.admin-character-management h2 {
+  margin: 0;
+}
+.admin-section-heading {
+  align-items: start;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+}
+.admin-section-heading > div:first-child {
+  min-width: 0;
+}
+.admin-section-heading p:not(.admin-kicker) {
+  margin: 8px 0 0;
+  max-width: 52rem;
+}
+.admin-character-versions {
+  display: grid;
+  flex: 0 0 auto;
+  gap: 6px;
+  text-align: right;
+}
+.admin-character-versions span {
+  color: var(--orathia-accent);
+  font-size: 12px;
+  font-weight: 800;
+}
+.admin-character-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.admin-character-list {
+  display: grid;
+  gap: 12px;
+}
+.admin-character-row {
+  background: rgb(9 21 15 / 0.22);
+  border: 1px solid var(--orathia-card-border);
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+}
+.admin-character-row-content {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(110px, 0.26fr) minmax(0, 1fr);
+}
+.admin-character-preview {
+  align-self: start;
+  min-width: 0;
+}
+.admin-character-fields {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.admin-character-row-heading {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+.admin-character-row-heading strong {
+  color: var(--orathia-achievement);
+  overflow-wrap: anywhere;
+}
+.admin-character-row-heading label {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+  white-space: nowrap;
+}
+.admin-character-row label {
+  color: var(--orathia-cream-muted);
+  display: grid;
+  font-size: 11px;
+  font-weight: 800;
+  gap: 5px;
+  letter-spacing: 0.05em;
+}
+.admin-character-row input {
+  min-height: 44px;
+  min-width: 0;
+  width: 100%;
+}
+.admin-character-row select {
+  background: var(--admin-input, var(--orathia-surface));
+  border: 1px solid var(--orathia-card-border);
+  color: var(--orathia-text);
+  min-height: 44px;
+  min-width: 0;
+  padding: 8px;
+  width: 100%;
+}
+.admin-character-range {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 640px) {
+  .admin-section-heading {
+    flex-direction: column;
+  }
+  .admin-character-versions {
+    text-align: left;
+  }
+  .admin-character-actions > * {
+    flex: 1 1 calc(50% - 8px);
+  }
+  .admin-character-row-content {
+    grid-template-columns: 1fr;
+  }
+  .admin-character-preview {
+    max-width: 150px;
+  }
 }
 .admin-center .admin-toolbar .admin-field-hint {
   margin: 0;
@@ -1164,6 +2317,39 @@
 .admin-center .admin-activity-table .admin-row-actions {
   display: flex;
   justify-content: flex-start;
+}
+.admin-ocr-table {
+  overflow-x: auto;
+  border: 1px solid var(--admin-border);
+}
+.admin-ocr-row {
+  display: grid;
+  grid-template-columns: 0.45fr 1.3fr 1.35fr 1.15fr 1.2fr 1fr 1.5fr;
+  gap: 10px;
+  min-width: 1100px;
+  padding: 12px;
+  border-bottom: 1px solid var(--admin-border);
+  background: var(--admin-panel);
+  color: var(--admin-text);
+}
+.admin-ocr-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--admin-header);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.admin-ocr-row > span {
+  overflow-wrap: anywhere;
+}
+.admin-ocr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.admin-ocr-actions .admin-button {
+  min-height: 44px;
 }
 @media (max-width: 700px) {
   .admin-center .admin-toolbar {
@@ -1608,6 +2794,44 @@
   width: clamp(160px, 46vw, 186px);
   z-index: 2;
 }
+.orathia-promenade .ora-character {
+  bottom: 0;
+  right: 3%;
+  position: absolute;
+  z-index: 2;
+  width: clamp(160px, 46vw, 186px);
+  height: clamp(160px, 46vw, 186px);
+}
+
+@media (max-width: 639px) {
+  .orathia-hero-card {
+    aspect-ratio: auto;
+    min-height: 320px;
+  }
+  .orathia-hero-copy {
+    max-width: 100%;
+    padding: 12px 4px;
+  }
+  .orathia-hero-copy .ora-player-identity {
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px;
+  }
+  .orathia-hero-copy .ora-avatar-portrait {
+    width: clamp(48px, 14vw, 64px);
+  }
+  .orathia-hero-copy .ora-player-identity__nickname {
+    font-size: clamp(16px, 4vw, 20px);
+  }
+  .orathia-hero-copy .ora-title--hud.ora-title--nameplate {
+    width: min(100%, 220px);
+  }
+  .orathia-phaser,
+  .orathia-promenade .ora-character {
+    height: clamp(120px, 32vw, 144px);
+    width: clamp(120px, 32vw, 144px);
+  }
+}
 .orathia-phaser canvas {
   display: block;
   height: 100% !important;
@@ -1622,6 +2846,9 @@
   height: 100%;
   image-rendering: pixelated;
   width: 100%;
+}
+.ora-character .orathia-runner-fallback {
+  display: none;
 }
 .orathia-level-card .orathia-card-artwork {
   background-image: linear-gradient(
@@ -1802,9 +3029,8 @@
   border: 0;
 }
 @media (max-width: 380px) {
-  .orathia-hero-copy {
-    max-width: 56%;
-    padding-inline-start: 16px;
+  .orathia-hero-card {
+    min-height: 340px;
   }
   .orathia-hero-copy .orathia-card-heading h2 {
     font-size: clamp(18px, 4.8vw, 26px);
@@ -2096,6 +3322,10 @@
 .admin-strava-table .admin-table-head,
 .admin-strava-table .admin-data-row {
   grid-template-columns: 1.3fr 1.1fr 1.1fr 1.2fr 1fr 0.7fr 0.9fr 0.9fr;
+}
+.admin-strava-history-table .admin-table-head,
+.admin-strava-history-table .admin-data-row {
+  grid-template-columns: 1.3fr 1.1fr 1.2fr 1.2fr 1.3fr 0.6fr 0.9fr;
 }
 .admin-strava-table .admin-row-actions {
   display: flex;
@@ -2700,6 +3930,84 @@
 .run-page .run-latest-panel .pixel-button:focus-visible {
   background: var(--run-accent);
   color: var(--orathia-action-ink);
+}
+.run-page .run-ocr-panel {
+  --ora-frame-surface: var(--run-surface);
+}
+.run-page .run-ocr-panel .pixel-panel-frame-content {
+  display: flex;
+  flex-direction: column;
+}
+.run-page .run-ocr-panel .ocr-upload-feedback,
+.run-page .run-ocr-panel .ocr-latest {
+  order: -1;
+}
+.run-page .run-ocr-panel input[type='file'] {
+  min-height: 48px;
+  padding: 10px;
+  border-style: dashed;
+}
+.run-page .run-ocr-panel .ocr-selected-file {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+  padding: 12px;
+  border: 2px solid var(--run-accent);
+  background: rgb(20 46 42 / 0.86);
+}
+.run-page .run-ocr-panel .ocr-selected-file span {
+  color: var(--run-achievement);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.run-page .run-ocr-panel .ocr-selected-file strong {
+  overflow-wrap: anywhere;
+}
+.run-page .run-ocr-panel .ocr-selected-file + .pixel-button {
+  width: 100%;
+}
+.ocr-quota,
+.ocr-latest {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 12px;
+  border: 2px solid var(--run-accent);
+  background: rgb(20 46 42 / 0.86);
+}
+.ocr-quota {
+  color: var(--run-achievement);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.ocr-upload-feedback {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+  padding: 12px;
+  border: 2px solid var(--run-accent);
+  background: rgb(20 46 42 / 0.86);
+  color: var(--run-accent);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.ocr-screenshot-preview {
+  display: block;
+  width: 100%;
+  max-height: 360px;
+  margin-top: 12px;
+  object-fit: contain;
+  border: 2px solid var(--run-accent);
+  background: var(--run-background);
+}
+.ocr-latest strong {
+  color: var(--run-achievement);
+  letter-spacing: 0.06em;
+}
+.ocr-latest span {
+  overflow-wrap: anywhere;
 }
 .run-page .status-message {
   border-color: var(--run-achievement);

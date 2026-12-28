@@ -34,10 +34,153 @@ export interface ParticipantData {
   guild: string | null;
 }
 
+export type TitleFamily = 'CLASSIC' | 'ROYAL' | 'ELEMENTAL';
+export type TitleDisplayType = 'TEXT' | 'NAMEPLATE';
+export type TitleRarity =
+  | 'COMMON'
+  | 'UNCOMMON'
+  | 'RARE'
+  | 'EPIC'
+  | 'LEGENDARY'
+  | 'MYTHIC';
+export type TitleUnlockMethod = 'LEVEL' | 'QUEST_REWARD' | 'MANUAL_GRANT';
+
+export interface TitleData {
+  id: string;
+  title_id: string;
+  name: string;
+  description?: string | null;
+  family: string;
+  display_type: TitleDisplayType;
+  rarity: string;
+  nameplate_asset_ref?: string | null;
+  nameplate_text_safe_area?: { x: number; y: number; width: number; height: number } | null;
+  text_color?: string | null;
+  text_gradient?: { angleDeg?: number; colors?: string[] } | null;
+  text_outline?: { color?: string; width?: number } | null;
+  glow_config?: { enabled?: boolean; color?: string; blur?: number } | null;
+  ornament?: string | null;
+  unlock_method: TitleUnlockMethod | string;
+  unlock_config?: { minimum_level?: number } | null;
+  required_level?: number | null;
+  enabled: boolean;
+  sort_order: number;
+  unlocked: boolean;
+  equipped: boolean;
+  locked_reason?: string | null;
+  owner_count?: number;
+}
+
+export interface TitleState {
+  active_title: TitleData | null;
+  catalog: TitleData[];
+  owned_count: number;
+  level: number;
+}
+
+export interface CharacterEvolutionData {
+  id: string;
+  name: string;
+  min_level: number;
+  max_level: number | null;
+  theme_color: string;
+  visual_effect: string | null;
+  sprite_asset: string;
+  enabled: boolean;
+  sort_order: number;
+  unlocked?: boolean;
+  eligible?: boolean;
+  equipped?: boolean;
+  locked_reason?: string | null;
+  fallback?: boolean;
+  default_aura?: AuraSelection | null;
+  secondary_aura?: AuraSelection | null;
+  aura?: AuraSelection | null;
+}
+
+export const AURA_TYPES = ['flame', 'power', 'shield', 'orbit', 'sparkle'] as const;
+export const AURA_COLORS = ['blue', 'green', 'red', 'gold'] as const;
+export const COSMETIC_COLORS = ['blue', 'green', 'red', 'gold', 'orange', 'default'] as const;
+
+export type AuraType = (typeof AURA_TYPES)[number];
+export type AuraColor = (typeof AURA_COLORS)[number];
+export type CosmeticColor = (typeof COSMETIC_COLORS)[number];
+export const HEAD_EFFECT_TYPES = ['halo', 'crown'] as const;
+export type HeadEffectType = (typeof HEAD_EFFECT_TYPES)[number];
+export const STORM_AURA_TYPES = ['storm'] as const;
+export type StormAuraType = (typeof STORM_AURA_TYPES)[number];
+export const WINGS_TYPES = ['wings'] as const;
+export type WingsType = (typeof WINGS_TYPES)[number];
+export type CosmeticType = AuraType | HeadEffectType | StormAuraType | WingsType;
+export type CosmeticSlot = 'PRIMARY_AURA' | 'SECONDARY_AURA' | 'HEAD_ACCESSORY' | 'WINGS';
+
+export interface AuraSelection {
+  type: CosmeticType;
+  color: CosmeticColor;
+  aura_id?: string;
+  name?: string;
+  animation_fps?: number;
+  animation_loop?: boolean;
+  display_scale?: number;
+  display_width?: number;
+  display_height?: number;
+  opacity?: number;
+  offset_x?: number;
+  offset_y?: number;
+  render_layer?: 'behind-character' | 'above-character';
+}
+
+export interface AuraOption extends AuraSelection {
+  id: string;
+  label: string;
+  name?: string;
+  category?: string;
+  rarity?: string;
+  description?: string | null;
+  active?: boolean;
+  required_level?: number | null;
+  unlock_condition?: string;
+  auto_equip_priority?: number;
+  asset_ref?: string | null;
+  slot?: CosmeticSlot;
+  display_order?: number;
+  unlocked: boolean;
+  equipped: boolean;
+  locked_reason?: string | null;
+}
+
+export interface CharacterState {
+  version: number;
+  level: number;
+  mode: 'AUTO' | 'CUSTOM';
+  current: CharacterEvolutionData & { fallback: boolean };
+  collection: CharacterEvolutionData[];
+  unlocked_count: number;
+  primary_aura?: AuraSelection | null;
+  equipped_aura: AuraSelection | null;
+  secondary_aura: AuraSelection | null;
+  head_accessory?: AuraSelection | null;
+  equipped_head_effect?: AuraSelection | null;
+  equipped_storm_aura?: AuraSelection | null;
+  wings?: AuraSelection | null;
+  equipped_wings?: AuraSelection | null;
+  primary_aura_catalog?: AuraOption[];
+  secondary_aura_catalog?: AuraOption[];
+  head_accessory_catalog?: AuraOption[];
+  aura_catalog: AuraOption[];
+  head_effect_catalog?: AuraOption[];
+  storm_aura_catalog?: AuraOption[];
+  wings_catalog?: AuraOption[];
+  aura_unlocked_count?: number;
+  head_effect_unlocked_count?: number;
+  wings_unlocked_count?: number;
+}
+
 export interface ParticipantStats {
   total_xp: number;
   current_level: number;
   current_level_name: string;
+  current_level_xp: number;
   next_level_xp: number | null;
   total_activities: number;
   total_distance_km: number;
@@ -51,6 +194,7 @@ export interface QuestData {
   target_value: number;
   unit: string;
   reward_xp: number;
+  reward_title_id?: string | null;
   period_type: string;
   starts_at: string | null;
   ends_at: string | null;
@@ -155,6 +299,57 @@ export interface AdminSessionData {
   permissions: string[];
   expires_in_seconds?: number;
   must_change_password?: boolean;
+}
+
+export interface AdminCharacterConfig {
+  id: string;
+  name: string;
+  min_level: number;
+  max_level: number | null;
+  theme_color: string;
+  visual_effect: string | null;
+  sprite_asset: string;
+  enabled: boolean;
+  sort_order: number;
+  default_aura_type?: AuraType | null;
+  default_aura_color?: AuraColor | null;
+  secondary_aura_type?: AuraType | null;
+  secondary_aura_color?: AuraColor | null;
+}
+
+export interface AdminAura {
+  id: string;
+  aura_id: string;
+  type: CosmeticType;
+  color: CosmeticColor;
+  label: string;
+  name: string;
+  category: string;
+  rarity: string;
+  description: string | null;
+  active: boolean;
+  auto_equip_priority: number;
+  unlock_condition: 'MINIMUM_LEVEL';
+  required_level: number | null;
+  animation_fps: number;
+  animation_loop: boolean;
+  display_scale: number;
+  display_width: number;
+  display_height: number;
+  opacity: number;
+  offset_x: number;
+  offset_y: number;
+  render_layer: 'behind-character' | 'above-character';
+  asset_ref: string | null;
+  slot: CosmeticSlot;
+  display_order: number;
+  unlocked?: boolean;
+  equipped?: boolean;
+  locked_reason?: string | null;
+}
+
+export interface AdminTitle extends TitleData {
+  owner_count: number;
 }
 
 export interface AdminParticipant {

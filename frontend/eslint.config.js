@@ -12,6 +12,7 @@ export default [
       parser: tsParser,
       globals: {
         document: 'readonly',
+        URLSearchParams: 'readonly',
         fetch: 'readonly',
         Response: 'readonly',
         window: 'readonly',
@@ -27,6 +28,9 @@ export default [
         HTMLDivElement: 'readonly',
         HTMLElement: 'readonly',
         HTMLFormElement: 'readonly',
+        File: 'readonly',
+        FormData: 'readonly',
+        URL: 'readonly',
         HTMLParagraphElement: 'readonly',
         RequestInit: 'readonly',
         crypto: 'readonly',
@@ -53,7 +57,7 @@ export default [
   },
   {
     files: ['e2e/**/*.{ts,tsx}'],
-    languageOptions: { globals: { document: 'readonly' } },
+    languageOptions: { globals: { document: 'readonly', URL: 'readonly' } },
   },
   {
     files: ['src/sw-template.js'],

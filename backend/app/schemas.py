@@ -34,6 +34,24 @@ class NicknameRequest(BaseModel):
     nickname: str
 
 
+class AuraSelectionRequest(BaseModel):
+    type: str
+    color: str
+
+
+class CharacterEquipmentRequest(BaseModel):
+    mode: str
+    character_id: str | None = None
+    primary_aura_id: str | None = None
+    secondary_aura_id: str | None = None
+    head_accessory_id: str | None = None
+    wings_id: str | None = None
+    aura: AuraSelectionRequest | None = None
+    secondary_aura: AuraSelectionRequest | None = None
+    head_effect_id: str | None = None
+    storm_aura_id: str | None = None
+
+
 class GPSPointRequest(BaseModel):
     sequence: int
     latitude: float
@@ -65,6 +83,19 @@ class ActivityImportRejectRequest(BaseModel):
 class ActivityImportBulkRequest(BaseModel):
     submission_ids: list[str] = Field(min_length=1, max_length=100)
     reason: str | None = Field(default=None, max_length=500)
+
+
+class OCRCorrectionRequest(BaseModel):
+    activity_date: str | None = None
+    distance_km: float | None = Field(default=None, gt=0)
+    duration_seconds: int | None = Field(default=None, gt=0)
+    activity_start_time: str | None = None
+    activity_title: str | None = None
+    athlete_name: str | None = None
+
+
+class OCRApprovalRequest(BaseModel):
+    reason: str | None = Field(default=None, min_length=3, max_length=500)
 
 
 class AttendanceRequest(BaseModel):
@@ -189,6 +220,53 @@ class AdminConfigurationRequest(BaseModel):
     active: bool = True
 
 
+class AdminCharacterEvolution(BaseModel):
+    id: str
+    name: str
+    min_level: int = Field(ge=1)
+    max_level: int | None = Field(default=None, ge=1)
+    theme_color: str
+    visual_effect: str | None = None
+    default_aura_type: str | None = None
+    default_aura_color: str | None = None
+    secondary_aura_type: str | None = None
+    secondary_aura_color: str | None = None
+    sprite_asset: str
+    enabled: bool = True
+    sort_order: int = 0
+
+
+class AdminCharacterDraftRequest(BaseModel):
+    characters: list[AdminCharacterEvolution] = Field(min_length=1, max_length=100)
+
+
+class AdminCharacterApplyRequest(BaseModel):
+    confirmed: bool = False
+
+
+class AdminAuraUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=500)
+    category: str | None = Field(default=None, min_length=1, max_length=48)
+    rarity: str | None = Field(default=None, min_length=1, max_length=32)
+    active: bool | None = None
+    auto_equip_priority: int | None = Field(default=None, ge=-100000, le=100000)
+    unlock_condition: str | None = None
+    required_level: int | None = Field(default=None, ge=1)
+    animation_fps: int | None = Field(default=None, ge=1, le=60)
+    animation_loop: bool | None = None
+    display_scale: float | None = Field(default=None, ge=0.25, le=3)
+    display_width: float | None = Field(default=None, ge=0.25, le=3)
+    display_height: float | None = Field(default=None, ge=0.25, le=3)
+    opacity: float | None = Field(default=None, ge=0, le=1)
+    offset_x: float | None = Field(default=None, ge=-200, le=200)
+    offset_y: float | None = Field(default=None, ge=-200, le=200)
+    render_layer: str | None = None
+    slot: str | None = Field(default=None, min_length=1, max_length=32)
+    display_order: int | None = Field(default=None, ge=-100000, le=100000)
+    reset_visual_settings: bool = False
+
+
 class AdminAttendanceRewardRequest(BaseModel):
     event_id: str | None = None
     reward_type: str
@@ -231,6 +309,7 @@ class AdminQuestRequest(BaseModel):
     target_value: float
     unit: str
     reward_xp: int
+    reward_title_id: str | None = None
     period_type: str = "daily"
     starts_at: str | None = None
     ends_at: str | None = None
@@ -243,11 +322,59 @@ class AdminQuestUpdateRequest(BaseModel):
     target_value: float | None = None
     unit: str | None = None
     reward_xp: int | None = None
+    reward_title_id: str | None = None
     period_type: str | None = None
     starts_at: str | None = None
     ends_at: str | None = None
     active: bool | None = None
     archived: bool | None = None
+
+
+class TitleEquipmentRequest(BaseModel):
+    title_id: str | None = None
+
+
+class AdminTitleRequest(BaseModel):
+    title_id: str
+    name: str
+    description: str | None = None
+    family: str
+    display_type: str
+    rarity: str
+    nameplate_asset_ref: str | None = None
+    nameplate_text_safe_area: dict | None = None
+    text_color: str | None = None
+    text_gradient: dict | None = None
+    text_outline: dict | None = None
+    glow_config: dict | None = None
+    ornament: str | None = None
+    unlock_method: str = "LEVEL"
+    unlock_config: dict | None = None
+    enabled: bool = True
+    sort_order: int = 0
+
+
+class AdminTitleUpdateRequest(BaseModel):
+    name: str | None = None
+    description: str | None = None
+    family: str | None = None
+    display_type: str | None = None
+    rarity: str | None = None
+    nameplate_asset_ref: str | None = None
+    nameplate_text_safe_area: dict | None = None
+    text_color: str | None = None
+    text_gradient: dict | None = None
+    text_outline: dict | None = None
+    glow_config: dict | None = None
+    ornament: str | None = None
+    unlock_method: str | None = None
+    unlock_config: dict | None = None
+    enabled: bool | None = None
+    sort_order: int | None = None
+
+
+class AdminTitleGrantRequest(BaseModel):
+    participant_query: str
 
 
 class AdminDivisionRequest(BaseModel):

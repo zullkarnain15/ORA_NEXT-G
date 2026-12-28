@@ -122,6 +122,7 @@ def level_payload(session: Session, total_xp: int) -> dict:
     return {
         "current_level": current.level,
         "current_level_name": current.name,
+        "current_level_xp": current.required_total_xp,
         "next_level_xp": next_level.required_total_xp if next_level else None,
     }
 
@@ -263,6 +264,7 @@ def stats_payload(session: Session, participant: Participant) -> dict:
         "total_xp": total_xp,
         "current_level": level["current_level"],
         "current_level_name": level["current_level_name"],
+        "current_level_xp": level["current_level_xp"],
         "next_level_xp": level["next_level_xp"],
         "total_activities": int(activity_count or 0),
         "total_distance_km": float(distance or 0),
@@ -422,7 +424,14 @@ def submit_activity(session: Session, participant: Participant, payload: dict) -
     if not activity_id or not idempotency_key:
         raise DomainError("MISSING_ACTIVITY_ID", "activity_id dan idempotency_key wajib diisi.")
     source_system = str(payload.get("source_system", "manual")).strip().lower()
-    if source_system not in {"manual", "gps", "offline", "strava_sync", "strava_import"}:
+    if source_system not in {
+        "manual",
+        "gps",
+        "offline",
+        "strava_sync",
+        "strava_import",
+        "ocr_import",
+    }:
         raise DomainError(
             "UNSUPPORTED_ACTIVITY_SOURCE",
             "Supported sources are manual, gps, offline, strava_sync, and strava_import.",
@@ -710,6 +719,7 @@ def _quest_progress(session: Session, participant: Participant, quest: Quest) ->
         "target_value": float(target),
         "unit": quest.unit,
         "reward_xp": quest.reward_xp,
+        "reward_title_id": quest.reward_title_id,
         "period_type": quest.period_type,
         "starts_at": quest.starts_at.isoformat() if quest.starts_at else None,
         "ends_at": quest.ends_at.isoformat() if quest.ends_at else None,
@@ -762,6 +772,16 @@ def claim_quest(session: Session, participant: Participant, quest_id: str) -> di
     legacy_business_key = f"quest:{quest.id}:{key}"
 
     def recover_existing_reward(reward: RewardTransaction) -> dict:
+        if quest.reward_title_id:
+            from .title_services import grant_title
+
+            grant_title(
+                session,
+                participant,
+                quest.reward_title_id,
+                source="QUEST_REWARD",
+                reward_reference=business_key,
+            )
         recovered = QuestClaim(
             participant_id=participant.id,
             quest_id=quest.id,
@@ -821,6 +841,16 @@ def claim_quest(session: Session, participant: Participant, quest_id: str) -> di
         "quest",
         utc_now(),
     )
+    if quest.reward_title_id:
+        from .title_services import grant_title
+
+        grant_title(
+            session,
+            participant,
+            quest.reward_title_id,
+            source="QUEST_REWARD",
+            reward_reference=business_key,
+        )
     try:
         session.commit()
     except IntegrityError:

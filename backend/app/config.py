@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     app_name: str = "ORA_NEXT-G"
     app_version: str = "0.1.0"
     environment: str = Field(default="development", validation_alias="ORA_ENV")
+    local_uat_nik: str | None = Field(default=None, validation_alias="ORA_LOCAL_UAT_NIK")
     log_level: str = Field(default="INFO", validation_alias="ORA_LOG_LEVEL")
     allowed_origins: list[str] = Field(default_factory=list, validation_alias="ORA_ALLOWED_ORIGINS")
     database_url: str | None = Field(default=None, validation_alias="ORA_DATABASE_URL")
@@ -57,6 +58,21 @@ class Settings(BaseSettings):
     )
     admin_session_ttl_seconds: int = Field(
         default=28800, validation_alias="ORA_ADMIN_SESSION_TTL_SECONDS", ge=300, le=86400
+    )
+    ocr_max_bytes: int = Field(
+        default=8 * 1024 * 1024, validation_alias="ORA_OCR_MAX_BYTES", ge=1_000_000, le=20_000_000
+    )
+    ocr_max_width: int = Field(
+        default=4096, validation_alias="ORA_OCR_MAX_WIDTH", ge=512, le=8192
+    )
+    ocr_max_height: int = Field(
+        default=8192, validation_alias="ORA_OCR_MAX_HEIGHT", ge=512, le=12000
+    )
+    ocr_tesseract_command: str = Field(
+        default="tesseract", validation_alias="ORA_OCR_TESSERACT_COMMAND"
+    )
+    ocr_processing_stale_seconds: int = Field(
+        default=900, validation_alias="ORA_OCR_PROCESSING_STALE_SECONDS", ge=60, le=3600
     )
 
     model_config = SettingsConfigDict(

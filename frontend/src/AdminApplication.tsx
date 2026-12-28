@@ -13,6 +13,10 @@ import {
   type StravaAccountResponse,
 } from './api';
 import { Panel, PixelButton, PixelDialog, Status } from './ui/Pixel';
+import { CharacterRenderer } from './ui/CharacterRenderer';
+import { AuraManagement } from './AuraManagement';
+import { TitleManagement } from './TitleManagement';
+import { AURA_COLORS, AURA_TYPES } from './types';
 import {
   STRAVA_ACTIVE_JOB_STORAGE_KEY,
   STRAVA_STAGES,
@@ -26,9 +30,12 @@ import {
 } from './stravaProgress';
 import type {
   AdminDashboardData,
+  AdminCharacterConfig,
   AdminParticipant,
   AdminSessionData,
+  AdminTitle,
   ActivityData,
+  CharacterEvolutionData,
 } from './types';
 import './prototype/prototype.css';
 
@@ -43,6 +50,9 @@ type Tab =
   | 'events'
   | 'reports'
   | 'master-data'
+  | 'characters'
+  | 'aura-management'
+  | 'title-management'
   | 'admin-users'
   | 'audit';
 
@@ -74,7 +84,7 @@ const RUN_FEATURES = [
   {
     key: 'OCR_SUBMISSION_ENABLED',
     name: 'OCR Submission',
-    description: 'Reserved for a future OCR feature.',
+    description: 'Participant screenshot activity submission using OCR.',
     defaultEnabled: false,
   },
 ] as const;
@@ -87,8 +97,35 @@ function configurationEnabled(value: string | undefined, fallback: boolean) {
       );
 }
 
+function formatExtractedActivityDate(value: unknown) {
+  if (typeof value !== 'string' || !value) return 'N/A';
+  const date = new Date(`${value}T00:00:00+07:00`);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+function formatOcrDuration(value: unknown) {
+  const seconds = Number(value);
+  if (!Number.isFinite(seconds)) return 'N/A';
+  return `${Math.round(seconds / 60)} menit`;
+}
+
+function ocrReviewStatus(status: string, approvalStatus: string | null) {
+  if (status === 'PENDING_REVIEW') return 'SUBMITTED';
+  return approvalStatus || status;
+}
+
 function messageOf(error: unknown) {
   return error instanceof Error ? error.message : 'Admin request failed.';
+}
+
+function newAdminIdempotencyKey(prefix: string) {
+  const uuid = globalThis.crypto?.randomUUID?.();
+  return `${prefix}-${uuid ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
 }
 
 function normalizeAdminSession(
@@ -553,6 +590,214 @@ function AdminDateTimeFields({
   );
 }
 
+function CharacterManagement({ canWrite }: { canWrite: boolean }) {
+  const [active, setActive] = useState<AdminCharacterConfig[]>([]);
+  const [draft, setDraft] = useState<AdminCharacterConfig[]>([]);
+  const [activeVersion, setActiveVersion] = useState<number | null>(null);
+  const [draftVersion, setDraftVersion] = useState<number | null>(null);
+  const [busy, setBusy] = useState('');
+  const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
+  const [preview, setPreview] = useState<{ valid: boolean; error: string | null; version: number } | null>(null);
+
+  const load = useCallback(async () => {
+    setBusy('load');
+    try {
+      const result = await api.adminCharacters();
+      setActive(result.data.active);
+      setDraft(result.data.draft.length ? result.data.draft : result.data.active);
+      setActiveVersion(result.data.active_version);
+      setDraftVersion(result.data.draft_version);
+      setFeedback(null);
+    } catch (reason) {
+      setFeedback({ kind: 'error', message: messageOf(reason) });
+    } finally {
+      setBusy('');
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  function update(index: number, field: keyof AdminCharacterConfig, value: string | number | boolean | null) {
+    setDraft((current) => current.map((row, rowIndex) => (rowIndex === index ? { ...row, [field]: value } : row)));
+    setPreview(null);
+  }
+
+  async function saveDraft() {
+    setBusy('save');
+    try {
+      const result = await api.adminSaveCharacterDraft(draft);
+      setActive(result.data.active);
+      setDraft(result.data.draft);
+      setActiveVersion(result.data.active_version);
+      setDraftVersion(result.data.draft_version);
+      setFeedback({ kind: 'success', message: 'Character evolution draft saved.' });
+    } catch (reason) {
+      setFeedback({ kind: 'error', message: messageOf(reason) });
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function previewDraft() {
+    setBusy('preview');
+    try {
+      const result = await api.adminPreviewCharacters();
+      setPreview({ valid: result.data.valid, error: result.data.error, version: result.data.version });
+      setFeedback({ kind: result.data.valid ? 'success' : 'error', message: result.data.valid ? 'Draft is ready to apply.' : result.data.error ?? 'Draft is invalid.' });
+    } catch (reason) {
+      setFeedback({ kind: 'error', message: messageOf(reason) });
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function applyDraft() {
+    if (!preview?.valid || !window.confirm('Apply this character evolution to participants?')) return;
+    setBusy('apply');
+    try {
+      const result = await api.adminApplyCharacters(true);
+      setFeedback({ kind: 'success', message: `Evolution v${result.data.version} applied to ${result.data.affected_participants} participant(s).` });
+      await load();
+    } catch (reason) {
+      setFeedback({ kind: 'error', message: messageOf(reason) });
+    } finally {
+      setBusy('');
+    }
+  }
+
+  function addCharacter() {
+    const index = draft.length;
+    setDraft((current) => [
+      ...current,
+      {
+        id: `character-${index + 1}`,
+        name: 'New Character',
+        min_level: 1,
+        max_level: null,
+        theme_color: '#43C6B4',
+        visual_effect: null,
+        default_aura_type: 'sparkle',
+        default_aura_color: 'blue',
+        secondary_aura_type: null,
+        secondary_aura_color: null,
+        sprite_asset: 'characters/v1/novice-adventurer.png',
+        enabled: false,
+        sort_order: index,
+      },
+    ]);
+    setPreview(null);
+  }
+
+  return (
+    <section className="admin-character-management" aria-labelledby="character-management-title">
+      <div className="admin-section-heading">
+        <div>
+          <p className="admin-kicker">CHARACTER SYSTEM V1</p>
+          <h2 id="character-management-title">CHARACTER EVOLUTION MASTER</h2>
+          <p>Draft cosmetic evolution ranges without changing XP, levels, rewards or participant records.</p>
+        </div>
+        <div className="admin-character-versions">
+          <span>ACTIVE v{activeVersion ?? '—'}</span>
+          <span>DRAFT v{draftVersion ?? '—'}</span>
+        </div>
+      </div>
+      {feedback && <Status kind={feedback.kind === 'error' ? 'error' : 'empty'}>{feedback.message}</Status>}
+      <div className="admin-character-actions">
+        <PixelButton secondary onClick={addCharacter} disabled={!canWrite || Boolean(busy)}>
+          ADD EVOLUTION
+        </PixelButton>
+        <PixelButton onClick={() => void saveDraft()} disabled={!canWrite || Boolean(busy)}>
+          {busy === 'save' ? 'SAVING...' : 'SAVE DRAFT'}
+        </PixelButton>
+        <PixelButton secondary onClick={() => void previewDraft()} disabled={Boolean(busy)}>
+          {busy === 'preview' ? 'CHECKING...' : 'PREVIEW'}
+        </PixelButton>
+        <PixelButton onClick={() => void applyDraft()} disabled={!canWrite || !preview?.valid || Boolean(busy)}>
+          {busy === 'apply' ? 'APPLYING...' : 'APPLY EVOLUTION'}
+        </PixelButton>
+      </div>
+      <div className="admin-character-list">
+        {draft.map((row, index) => {
+          const previewCharacter: CharacterEvolutionData = {
+            ...row,
+            default_aura:
+              row.default_aura_type && row.default_aura_color
+                ? { type: row.default_aura_type, color: row.default_aura_color }
+                : null,
+            secondary_aura:
+              row.secondary_aura_type && row.secondary_aura_color
+                ? { type: row.secondary_aura_type, color: row.secondary_aura_color }
+                : null,
+          };
+          return (
+          <article className="admin-character-row" key={`${row.id}-${index}`}>
+            <div className="admin-character-row-content">
+              <div className="admin-character-preview">
+                <CharacterRenderer
+                  character={previewCharacter}
+                  aura={previewCharacter.default_aura}
+                  secondaryAura={previewCharacter.secondary_aura}
+                  label={`${row.name} aura preview`}
+                />
+              </div>
+              <div className="admin-character-fields">
+            <div className="admin-character-row-heading">
+              <strong>{row.id}</strong>
+              <label>
+                <input type="checkbox" checked={row.enabled} disabled={!canWrite} onChange={(event) => update(index, 'enabled', event.target.checked)} />
+                ENABLED
+              </label>
+            </div>
+            <label>NAME<input value={row.name} disabled={!canWrite} onChange={(event) => update(index, 'name', event.target.value)} /></label>
+            <label>STABLE ID<input value={row.id} disabled aria-readonly="true" /></label>
+            <div className="admin-character-range">
+              <label>MIN LEVEL<input type="number" min="1" value={row.min_level} disabled={!canWrite} onChange={(event) => update(index, 'min_level', Number(event.target.value))} /></label>
+              <label>MAX LEVEL<input type="number" min="1" value={row.max_level ?? ''} placeholder="Unlimited" disabled={!canWrite} onChange={(event) => update(index, 'max_level', event.target.value ? Number(event.target.value) : null)} /></label>
+            </div>
+            <label>THEME COLOR<input value={row.theme_color} disabled={!canWrite} onChange={(event) => update(index, 'theme_color', event.target.value)} /></label>
+            <label>VISUAL EFFECT<input value={row.visual_effect ?? ''} placeholder="red-foot-aura" disabled={!canWrite} onChange={(event) => update(index, 'visual_effect', event.target.value || null)} /></label>
+            <div className="admin-character-range">
+              <label>DEFAULT AURA TYPE
+                <select value={row.default_aura_type ?? ''} disabled={!canWrite} onChange={(event) => update(index, 'default_aura_type', event.target.value || null)}>
+                  <option value="">Legacy fallback</option>
+                  {AURA_TYPES.map((type) => <option key={type} value={type}>{type.toUpperCase()}</option>)}
+                </select>
+              </label>
+              <label>DEFAULT AURA COLOR
+                <select value={row.default_aura_color ?? ''} disabled={!canWrite} onChange={(event) => update(index, 'default_aura_color', event.target.value || null)}>
+                  <option value="">Legacy fallback</option>
+                  {AURA_COLORS.map((color) => <option key={color} value={color}>{color.toUpperCase()}</option>)}
+                </select>
+              </label>
+            </div>
+            <div className="admin-character-range">
+              <label>SECONDARY AURA TYPE
+                <select value={row.secondary_aura_type ?? ''} disabled={!canWrite} onChange={(event) => update(index, 'secondary_aura_type', event.target.value || null)}>
+                  <option value="">NONE</option>
+                  {AURA_TYPES.map((type) => <option key={type} value={type}>{type.toUpperCase()}</option>)}
+                </select>
+              </label>
+              <label>SECONDARY AURA COLOR
+                <select value={row.secondary_aura_color ?? ''} disabled={!canWrite} onChange={(event) => update(index, 'secondary_aura_color', event.target.value || null)}>
+                  <option value="">NONE</option>
+                  {AURA_COLORS.map((color) => <option key={color} value={color}>{color.toUpperCase()}</option>)}
+                </select>
+              </label>
+            </div>
+            <label>SPRITE ASSET<input value={row.sprite_asset} disabled={!canWrite} onChange={(event) => update(index, 'sprite_asset', event.target.value)} /></label>
+              </div>
+            </div>
+          </article>
+          );
+        })}
+      </div>
+      {active.length > 0 && <p className="admin-field-hint">Participants keep owned characters across configuration versions. Apply only after Preview reports valid ranges.</p>}
+    </section>
+  );
+}
+
 function AdminConsole({
   session,
   onLogout,
@@ -647,6 +892,7 @@ function AdminConsole({
   const [quests, setQuests] = useState<
     Awaited<ReturnType<typeof api.adminQuests>>['data']['items']
   >([]);
+  const [titleCatalog, setTitleCatalog] = useState<AdminTitle[]>([]);
   const [events, setEvents] = useState<
     Awaited<ReturnType<typeof api.adminEvents>>['data']['items']
   >([]);
@@ -658,6 +904,8 @@ function AdminConsole({
     kind: 'success' | 'error';
     message: string;
   } | null>(null);
+  const [ocrDailyLimit, setOcrDailyLimit] = useState('2');
+  const [ocrDailyLimitBusy, setOcrDailyLimitBusy] = useState(false);
   const [audit, setAudit] = useState<
     Array<{
       id: string;
@@ -687,14 +935,14 @@ function AdminConsole({
   const [manualActivityOpen, setManualActivityOpen] = useState(false);
   const [manualActivityBusy, setManualActivityBusy] = useState(false);
   const [manualActivityKey, setManualActivityKey] = useState(
-    () => `admin-activity-${crypto.randomUUID()}`,
+    () => newAdminIdempotencyKey('admin-activity'),
   );
   const [activityQuery, setActivityQuery] = useState('');
   const [activityStatus, setActivityStatus] = useState('');
   const [activitySource, setActivitySource] = useState('');
   const [activityOffset, setActivityOffset] = useState(0);
   const [activityTotal, setActivityTotal] = useState(0);
-  const [activitySubtab, setActivitySubtab] = useState<'history' | 'queue'>(
+  const [activitySubtab, setActivitySubtab] = useState<'history' | 'queue' | 'ocr'>(
     'history',
   );
   const [activityImports, setActivityImports] = useState<
@@ -702,6 +950,11 @@ function AdminConsole({
   >([]);
   const [activityImportQuery, setActivityImportQuery] = useState('');
   const [activityImportStatus, setActivityImportStatus] = useState('');
+  const [ocrImports, setOcrImports] = useState<
+    Awaited<ReturnType<typeof api.adminOcrSubmissions>>['data']['items']
+  >([]);
+  const [ocrSelection, setOcrSelection] = useState<string[]>([]);
+  const [ocrApprovalReason, setOcrApprovalReason] = useState('');
   const [activityQueueBusy, setActivityQueueBusy] = useState<string | null>(
     null,
   );
@@ -724,6 +977,7 @@ function AdminConsole({
   const [questTarget, setQuestTarget] = useState('1');
   const [questUnit, setQuestUnit] = useState('km');
   const [questRewardXp, setQuestRewardXp] = useState('10');
+  const [questRewardTitleId, setQuestRewardTitleId] = useState('');
   const [questPeriod, setQuestPeriod] = useState('daily');
   const [questStartDate, setQuestStartDate] = useState('');
   const [questEndDate, setQuestEndDate] = useState('');
@@ -768,7 +1022,7 @@ function AdminConsole({
   const [xpAmount, setXpAmount] = useState('');
   const [xpReason, setXpReason] = useState('');
   const [xpAdjustmentKey, setXpAdjustmentKey] = useState(
-    () => `admin-xp-${crypto.randomUUID()}`,
+    () => newAdminIdempotencyKey('admin-xp'),
   );
   const [xpPreview, setXpPreview] = useState<{
     previous_xp: number;
@@ -812,6 +1066,20 @@ function AdminConsole({
     Boolean(stravaCurrentSession?.observed_athlete_id);
   const load = useCallback(async () => {
     setError('');
+    // Strava control is optional in local UAT; it must not block core admin data.
+    const stravaAccountRequest = api.adminStravaControlAccount().catch(() => ({
+      data: {
+        account: {} as StravaAccountResponse['account'],
+        session: {},
+      },
+      meta: { request_id: 'strava-not-configured' },
+    }));
+    const stravaRecoveryRequest = api
+      .adminStravaControlRecoveryHistory()
+      .catch(() => ({
+        data: { items: [] },
+        meta: { request_id: 'strava-not-configured' },
+      }));
     try {
       const [
         dash,
@@ -826,6 +1094,7 @@ function AdminConsole({
         rows,
         importRows,
         questRows,
+        titleRows,
         eventRows,
         masterRows,
         logs,
@@ -851,8 +1120,8 @@ function AdminConsole({
           stravaHistoryOffset,
         ),
         api.adminStravaControlStatus(),
-        api.adminStravaControlAccount(),
-        api.adminStravaControlRecoveryHistory(),
+        stravaAccountRequest,
+        stravaRecoveryRequest,
         api.adminStravaControlScheduler(),
         api.adminGuilds(),
         api.adminActivities(
@@ -870,6 +1139,7 @@ function AdminConsole({
           questActiveFilter,
           questArchivedFilter,
         ),
+        api.adminTitles(),
         api.adminEvents(),
         api.adminMasterData(),
         api.adminAudit(),
@@ -913,7 +1183,12 @@ function AdminConsole({
       setActivities(rows.data.items);
       setActivityTotal(rows.data.total);
       setActivityImports(importRows.data.items);
+      void api
+        .adminOcrSubmissions()
+        .then((ocrRows) => setOcrImports(ocrRows.data.items))
+        .catch(() => undefined);
       setQuests(questRows.data.items);
+      setTitleCatalog(titleRows.data.items);
       setEvents(eventRows.data.items);
       setMasterData(masterRows.data);
       setAudit(logs.data.items);
@@ -1134,7 +1409,7 @@ function AdminConsole({
             athlete_id: mappingAthlete.athlete_id || athleteId,
             participant_id: selectedParticipant.participant_id,
             participant_nik: selectedParticipant.nik,
-            idempotency_key: `admin-map-${crypto.randomUUID()}`,
+            idempotency_key: newAdminIdempotencyKey('admin-map'),
             confirmed: true,
           });
       const processed = response.data.processed ?? 0;
@@ -1420,6 +1695,42 @@ function AdminConsole({
       setRunFeatureBusy(null);
     }
   }
+  useEffect(() => {
+    const current = masterData?.configurations.find(
+      (item) => item.key === 'OCR_DAILY_SUBMISSION_LIMIT',
+    );
+    if (current) setOcrDailyLimit(current.value);
+  }, [masterData]);
+  async function saveOcrDailyLimit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const limit = Number(ocrDailyLimit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+      setRunFeatureFeedback({
+        kind: 'error',
+        message: 'OCR daily limit must be a whole number from 1 to 100.',
+      });
+      return;
+    }
+    setOcrDailyLimitBusy(true);
+    setRunFeatureFeedback(null);
+    try {
+      await api.adminCreateConfiguration({
+        key: 'OCR_DAILY_SUBMISSION_LIMIT',
+        value: String(limit),
+        data_type: 'integer',
+        description: 'Maximum confirmed OCR submissions per participant per Jakarta day.',
+      });
+      await load();
+      setRunFeatureFeedback({
+        kind: 'success',
+        message: `OCR daily submission limit saved: ${limit}.`,
+      });
+    } catch (reason) {
+      setRunFeatureFeedback({ kind: 'error', message: messageOf(reason) });
+    } finally {
+      setOcrDailyLimitBusy(false);
+    }
+  }
   async function createAttendanceReward(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     try {
@@ -1473,7 +1784,7 @@ function AdminConsole({
       setXpParticipantId('');
       setXpAmount('');
       setXpReason('');
-      setXpAdjustmentKey(`admin-xp-${crypto.randomUUID()}`);
+      setXpAdjustmentKey(newAdminIdempotencyKey('admin-xp'));
       await load();
     } catch (reason) {
       setError(messageOf(reason));
@@ -1511,6 +1822,7 @@ function AdminConsole({
         target_value: Number(questTarget),
         unit: questUnit,
         reward_xp: Number(questRewardXp),
+        reward_title_id: questRewardTitleId || null,
         period_type: questPeriod,
         starts_at: jakartaIso(questStartDate, '00:00'),
         ends_at: jakartaIso(questEndDate, '23:59', true),
@@ -1518,6 +1830,7 @@ function AdminConsole({
       setQuestName('');
       setQuestStartDate('');
       setQuestEndDate('');
+      setQuestRewardTitleId('');
       await load();
     } catch (reason) {
       setError(messageOf(reason));
@@ -1658,7 +1971,7 @@ function AdminConsole({
       setManualDistance('');
       setManualDuration('');
       setManualActivityDate(todayJakartaDate());
-      setManualActivityKey(`admin-activity-${crypto.randomUUID()}`);
+      setManualActivityKey(newAdminIdempotencyKey('admin-activity'));
       setManualActivityOpen(false);
       await load();
     } catch (reason) {
@@ -1682,6 +1995,38 @@ function AdminConsole({
       setActivityQueueFeedback({ kind: 'error', message: messageOf(reason) });
     } finally {
       setActivityQueueBusy(null);
+    }
+  }
+  async function approveOcr(id: string) {
+    if (!session.permissions.includes('activities.write')) return;
+    try {
+      await api.adminOcrApprove(id, ocrApprovalReason);
+      setOcrApprovalReason('');
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
+  }
+  async function bulkApproveOcr() {
+    if (!session.permissions.includes('activities.write') || ocrSelection.length === 0) return;
+    if (!window.confirm(`Approve ${ocrSelection.length} OCR submission(s)?`)) return;
+    try {
+      await api.adminOcrBulkApprove(ocrSelection, ocrApprovalReason);
+      setOcrSelection([]);
+      setOcrApprovalReason('');
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
+  }
+  async function rejectOcr(id: string) {
+    const reason = window.prompt('Reject reason (required):', '')?.trim() || '';
+    if (reason.length < 3) return;
+    try {
+      await api.adminOcrReject(id, reason);
+      await load();
+    } catch (errorReason) {
+      setError(messageOf(errorReason));
     }
   }
   async function toggleQuest(quest: (typeof quests)[number]) {
@@ -1860,6 +2205,9 @@ function AdminConsole({
     ['events', 'EVENTS / QR'],
     ['reports', 'REPORTS'],
     ['master-data', 'MASTER DATA'],
+    ['characters', 'CHARACTERS'],
+    ['aura-management', 'AURA MANAGEMENT'],
+    ['title-management', 'TITLE MASTER'],
     ['admin-users', 'ADMIN USERS'],
     ['audit', 'AUDIT'],
   ];
@@ -3100,7 +3448,7 @@ function AdminConsole({
                       aria-label="Strava athletes"
                     >
                       <div className="admin-table-head" role="row">
-                        <span role="columnheader">ATHLETE</span>
+                        <span role="columnheader">NAMA STRAVA</span>
                         <span role="columnheader">ATHLETE ID</span>
                         <span role="columnheader">SOURCE</span>
                         <span role="columnheader">PARTICIPANT</span>
@@ -3116,7 +3464,7 @@ function AdminConsole({
                           key={athlete.athlete_id}
                         >
                           <strong role="cell">
-                            {athlete.athlete_name || 'Unknown athlete'}
+                            {athlete.athlete_name || '—'}
                           </strong>
                           <span role="cell">{athlete.athlete_id}</span>
                           <span role="cell">
@@ -3414,11 +3762,12 @@ function AdminConsole({
                       {stravaHistoryTotal} ACTIVITIES
                     </div>
                     <div
-                      className="admin-table admin-strava-table"
+                      className="admin-table admin-strava-table admin-strava-history-table"
                       role="table"
                       aria-label="Strava activity history"
                     >
                       <div className="admin-table-head" role="row">
+                        <span role="columnheader">NAMA STRAVA</span>
                         <span role="columnheader">ATHLETE ID</span>
                         <span role="columnheader">ACTIVITY</span>
                         <span role="columnheader">PARTICIPANT</span>
@@ -3432,6 +3781,7 @@ function AdminConsole({
                           role="row"
                           key={item.id}
                         >
+                          <span role="cell">{item.athlete_name || '—'}</span>
                           <span role="cell">{item.athlete_id || '—'}</span>
                           <strong role="cell">{item.activity_id}</strong>
                           <span role="cell">
@@ -3557,8 +3907,47 @@ function AdminConsole({
                   >
                     STRAVA LINK IMPORT QUEUE
                   </button>
+                  <button
+                    className={activitySubtab === 'ocr' ? 'selected' : ''}
+                    type="button"
+                    onClick={() => setActivitySubtab('ocr')}
+                  >
+                    OCR SUBMISSIONS
+                  </button>
                 </div>
-                {activitySubtab === 'queue' ? (
+                {activitySubtab === 'ocr' ? (
+                  <section className="admin-activity-import-review" aria-labelledby="ocr-submissions-title">
+                    <div className="admin-toolbar admin-ocr-toolbar">
+                      <div>
+                        <h3 id="ocr-submissions-title">OCR SUBMISSIONS</h3>
+                        <p className="admin-field-hint">Only extracted activity data is retained. Screenshot files are not stored on the server. GOOD and REVIEW remain subject to backend revalidation.</p>
+                      </div>
+                      <div className="admin-filter-grid">
+                        <label>APPROVAL REASON / NOTES<input value={ocrApprovalReason} onChange={(event) => setOcrApprovalReason(event.target.value)} /></label>
+                        <button className="admin-button" type="button" disabled={ocrSelection.length === 0 || !session.permissions.includes('activities.write')} onClick={() => void bulkApproveOcr()}>
+                          BULK APPROVE ({ocrSelection.length})
+                        </button>
+                      </div>
+                    </div>
+                    {ocrImports.length === 0 ? <Status kind="empty">NO OCR SUBMISSIONS</Status> : (
+                      <div className="admin-ocr-table" role="table" aria-label="OCR submissions">
+                        <div className="admin-ocr-row admin-ocr-head" role="row"><span>SELECT</span><span>PARTICIPANT / NIK</span><span>ACTIVITY</span><span>ACTIVITY DATE</span><span>VALIDATION</span><span>APPROVAL</span><span>ACTIONS</span></div>
+                        {ocrImports.map((item) => {
+                          const eligible = item.validation_status !== 'DUPLICATE' && item.status !== 'APPROVED' && item.status !== 'REJECTED';
+                          return <div className="admin-ocr-row" role="row" key={item.id}>
+                            <span><input aria-label={`Select OCR submission ${item.id}`} type="checkbox" checked={ocrSelection.includes(item.id)} disabled={!eligible} onChange={(event) => setOcrSelection((current) => event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id))} /></span>
+                            <span>{item.nickname || '—'}<br />{item.nik || 'NIK unavailable'}<br />{item.guild || 'No guild'}</span>
+                            <span>{String(item.activity.activity_title || 'Running')}<br />{String(item.activity.distance_km || '—')} KM<br />Durasi: {formatOcrDuration(item.activity.duration_seconds)}</span>
+                            <span>{item.validation_status || 'PROCESSING'}<br />{item.validation_reasons.join(', ') || '—'}</span>
+                            <span>ACTIVITY DATE<br />{formatExtractedActivityDate(item.activity.activity_date)}</span>
+                            <span>{ocrReviewStatus(item.status, item.approval_status)}</span>
+                            <span className="admin-ocr-actions">{eligible && <button className="admin-button" type="button" onClick={() => void approveOcr(item.id)}>APPROVE</button>}{eligible && <button className="admin-button secondary" type="button" onClick={() => void rejectOcr(item.id)}>REJECT</button>}</span>
+                          </div>;
+                        })}
+                      </div>
+                    )}
+                  </section>
+                ) : activitySubtab === 'queue' ? (
                   <section
                     className="admin-activity-import-review"
                     aria-labelledby="activity-import-review-title"
@@ -4150,6 +4539,19 @@ function AdminConsole({
                       onChange={(event) => setQuestRewardXp(event.target.value)}
                       required
                     />
+                    <label htmlFor="quest-reward-title">TITLE REWARD</label>
+                    <select
+                      id="quest-reward-title"
+                      value={questRewardTitleId}
+                      onChange={(event) => setQuestRewardTitleId(event.target.value)}
+                    >
+                      <option value="">NO TITLE REWARD</option>
+                      {titleCatalog.map((title) => (
+                        <option key={title.title_id} value={title.title_id}>
+                          {title.name} · {title.unlock_method}
+                        </option>
+                      ))}
+                    </select>
                     <label htmlFor="quest-period">PERIOD</label>
                     <select
                       id="quest-period"
@@ -4193,6 +4595,7 @@ function AdminConsole({
                     </span>
                     <span>
                       {quest.reward_xp} XP - {quest.period_type}
+                      {quest.reward_title_id ? ` · TITLE REWARD` : ''}
                       {quest.starts_at
                         ? ` - ${new Date(quest.starts_at).toLocaleDateString('id-ID')}`
                         : ''}
@@ -4630,7 +5033,6 @@ function AdminConsole({
                       current?.value,
                       feature.defaultEnabled,
                     );
-                    const reserved = feature.key === 'OCR_SUBMISSION_ENABLED';
                     const canManage =
                       session.permissions.includes('config.write');
                     return (
@@ -4645,11 +5047,7 @@ function AdminConsole({
                         >
                           {enabled ? 'ACTIVE' : 'INACTIVE'}
                         </span>
-                        {reserved ? (
-                          <span className="admin-status inactive">
-                            RESERVED
-                          </span>
-                        ) : canManage ? (
+                        {canManage ? (
                           <button
                             className="admin-button"
                             type="button"
@@ -4669,6 +5067,39 @@ function AdminConsole({
                       </div>
                     );
                   })}
+                  <form
+                    className="admin-inline-form"
+                    onSubmit={(event) => void saveOcrDailyLimit(event)}
+                  >
+                    <label htmlFor="ocr-daily-submission-limit">
+                      MAX OCR SUBMISSIONS / PARTICIPANT / DAY
+                    </label>
+                    <input
+                      id="ocr-daily-submission-limit"
+                      type="number"
+                      min="1"
+                      max="100"
+                      inputMode="numeric"
+                      value={ocrDailyLimit}
+                      onChange={(event) => setOcrDailyLimit(event.target.value)}
+                      disabled={
+                        !session.permissions.includes('config.write') ||
+                        ocrDailyLimitBusy
+                      }
+                      required
+                    />
+                    {session.permissions.includes('config.write') ? (
+                      <button
+                        className="admin-button"
+                        type="submit"
+                        disabled={ocrDailyLimitBusy}
+                      >
+                        {ocrDailyLimitBusy ? 'SAVING...' : 'SAVE OCR LIMIT'}
+                      </button>
+                    ) : (
+                      <span className="admin-status">READ ONLY</span>
+                    )}
+                  </form>
                 </Panel>
                 <Panel title="APPLICATION CONFIGURATION" icon="lock.png">
                   {session.permissions.includes('config.write') && (
@@ -4764,6 +5195,21 @@ function AdminConsole({
                   ))}
                 </Panel>
               </>
+            )}
+            {tab === 'characters' && (
+              <CharacterManagement
+                canWrite={session.permissions.includes('character.write')}
+              />
+            )}
+            {tab === 'aura-management' && (
+              <AuraManagement
+                canWrite={session.permissions.includes('aura.write')}
+              />
+            )}
+            {tab === 'title-management' && (
+              <TitleManagement
+                canWrite={session.permissions.includes('title.write')}
+              />
             )}
             {tab === 'audit' && (
               <Panel title="AUDIT HISTORY" icon="trophy.png">

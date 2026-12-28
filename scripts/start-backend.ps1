@@ -1,3 +1,8 @@
+param(
+  [string]$BindHost = '127.0.0.1',
+  [string]$LocalUatNik = ''
+)
+
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $backend = Join-Path $root 'backend'
@@ -20,7 +25,17 @@ if (Test-Path $pidFile) {
   if (Get-Process -Id $existing -ErrorAction SilentlyContinue) { Write-Host "Backend already running with PID $existing"; exit 0 }
   Remove-Item $pidFile -Force
 }
-$process = Start-Process -FilePath $python -ArgumentList '-m','uvicorn','app.main:app','--host','127.0.0.1','--port','8000' -WorkingDirectory $backend -PassThru
+$previousLocalUatNik = $env:ORA_LOCAL_UAT_NIK
+if ($LocalUatNik) { $env:ORA_LOCAL_UAT_NIK = $LocalUatNik }
+try {
+  $process = Start-Process -FilePath $python -ArgumentList '-m','uvicorn','app.main:app','--host',$BindHost,'--port','8000' -WorkingDirectory $backend -PassThru
+} finally {
+  if ($null -eq $previousLocalUatNik) {
+    Remove-Item Env:ORA_LOCAL_UAT_NIK -ErrorAction SilentlyContinue
+  } else {
+    $env:ORA_LOCAL_UAT_NIK = $previousLocalUatNik
+  }
+}
 $process.Id | Set-Content $pidFile
 for($attempt = 1; $attempt -le 20; $attempt++) {
   try {
