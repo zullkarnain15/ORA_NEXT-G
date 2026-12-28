@@ -1617,6 +1617,19 @@ def admin_create_configuration(
     key = payload.key.strip()
     if not key or not payload.value.strip():
         raise DomainError("INVALID_CONFIGURATION", "Configuration key and value are required.")
+    if key == "OCR_DAILY_SUBMISSION_LIMIT":
+        try:
+            ocr_limit = int(payload.value.strip())
+        except ValueError as exc:
+            raise DomainError(
+                "INVALID_CONFIGURATION",
+                "OCR daily submission limit must be a whole number from 1 to 100.",
+            ) from exc
+        if not 1 <= ocr_limit <= 100:
+            raise DomainError(
+                "INVALID_CONFIGURATION",
+                "OCR daily submission limit must be a whole number from 1 to 100.",
+            )
     latest = session.scalar(
         select(Configuration)
         .where(Configuration.config_key == key)

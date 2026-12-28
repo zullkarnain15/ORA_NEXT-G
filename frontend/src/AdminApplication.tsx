@@ -84,7 +84,7 @@ const RUN_FEATURES = [
   {
     key: 'OCR_SUBMISSION_ENABLED',
     name: 'OCR Submission',
-    description: 'Reserved for a future OCR feature.',
+    description: 'Participant screenshot activity submission using OCR.',
     defaultEnabled: false,
   },
 ] as const;
@@ -882,6 +882,8 @@ function AdminConsole({
     kind: 'success' | 'error';
     message: string;
   } | null>(null);
+  const [ocrDailyLimit, setOcrDailyLimit] = useState('2');
+  const [ocrDailyLimitBusy, setOcrDailyLimitBusy] = useState(false);
   const [audit, setAudit] = useState<
     Array<{
       id: string;
@@ -1669,6 +1671,42 @@ function AdminConsole({
       setRunFeatureFeedback({ kind: 'error', message: messageOf(reason) });
     } finally {
       setRunFeatureBusy(null);
+    }
+  }
+  useEffect(() => {
+    const current = masterData?.configurations.find(
+      (item) => item.key === 'OCR_DAILY_SUBMISSION_LIMIT',
+    );
+    if (current) setOcrDailyLimit(current.value);
+  }, [masterData]);
+  async function saveOcrDailyLimit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const limit = Number(ocrDailyLimit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+      setRunFeatureFeedback({
+        kind: 'error',
+        message: 'OCR daily limit must be a whole number from 1 to 100.',
+      });
+      return;
+    }
+    setOcrDailyLimitBusy(true);
+    setRunFeatureFeedback(null);
+    try {
+      await api.adminCreateConfiguration({
+        key: 'OCR_DAILY_SUBMISSION_LIMIT',
+        value: String(limit),
+        data_type: 'integer',
+        description: 'Maximum confirmed OCR submissions per participant per Jakarta day.',
+      });
+      await load();
+      setRunFeatureFeedback({
+        kind: 'success',
+        message: `OCR daily submission limit saved: ${limit}.`,
+      });
+    } catch (reason) {
+      setRunFeatureFeedback({ kind: 'error', message: messageOf(reason) });
+    } finally {
+      setOcrDailyLimitBusy(false);
     }
   }
   async function createAttendanceReward(event: FormEvent<HTMLFormElement>) {
@@ -4970,7 +5008,6 @@ function AdminConsole({
                       current?.value,
                       feature.defaultEnabled,
                     );
-                    const reserved = feature.key === 'OCR_SUBMISSION_ENABLED';
                     const canManage =
                       session.permissions.includes('config.write');
                     return (
@@ -4985,11 +5022,7 @@ function AdminConsole({
                         >
                           {enabled ? 'ACTIVE' : 'INACTIVE'}
                         </span>
-                        {reserved ? (
-                          <span className="admin-status inactive">
-                            RESERVED
-                          </span>
-                        ) : canManage ? (
+                        {canManage ? (
                           <button
                             className="admin-button"
                             type="button"
@@ -5009,6 +5042,39 @@ function AdminConsole({
                       </div>
                     );
                   })}
+                  <form
+                    className="admin-inline-form"
+                    onSubmit={(event) => void saveOcrDailyLimit(event)}
+                  >
+                    <label htmlFor="ocr-daily-submission-limit">
+                      MAX OCR SUBMISSIONS / PARTICIPANT / DAY
+                    </label>
+                    <input
+                      id="ocr-daily-submission-limit"
+                      type="number"
+                      min="1"
+                      max="100"
+                      inputMode="numeric"
+                      value={ocrDailyLimit}
+                      onChange={(event) => setOcrDailyLimit(event.target.value)}
+                      disabled={
+                        !session.permissions.includes('config.write') ||
+                        ocrDailyLimitBusy
+                      }
+                      required
+                    />
+                    {session.permissions.includes('config.write') ? (
+                      <button
+                        className="admin-button"
+                        type="submit"
+                        disabled={ocrDailyLimitBusy}
+                      >
+                        {ocrDailyLimitBusy ? 'SAVING...' : 'SAVE OCR LIMIT'}
+                      </button>
+                    ) : (
+                      <span className="admin-status">READ ONLY</span>
+                    )}
+                  </form>
                 </Panel>
                 <Panel title="APPLICATION CONFIGURATION" icon="lock.png">
                   {session.permissions.includes('config.write') && (

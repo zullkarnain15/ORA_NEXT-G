@@ -49,3 +49,12 @@ def test_duplicate_is_visible_as_duplicate_to_player():
         approval_status = "PENDING"
 
     assert player_submission_status(Row()) == "DUPLICATE"
+
+
+def test_pending_review_is_visible_as_submitted_to_player():
+    class Row:
+        source_kind = "OCR_IMPORT"
+        processing_status = "COMPLETED"
+        status = "PENDING_REVIEW"
+
+    assert player_submission_status(Row()) == "SUBMITTED"

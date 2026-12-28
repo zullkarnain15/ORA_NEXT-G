@@ -302,6 +302,43 @@ function formatActivityDate(startedAt: string) {
   });
 }
 
+function formatExtractedActivityDate(value: unknown) {
+  if (typeof value !== 'string' || !value) return '';
+  const date = new Date(`${value}T00:00:00+07:00`);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+function ocrStatusLabel(status: string) {
+  if (status === 'PENDING_REVIEW') return 'SUBMITTED';
+  if (status === 'READY') return 'OCR READY';
+  return status;
+}
+
+function ocrUserMessage(status: string) {
+  switch (status) {
+    case 'PENDING_REVIEW':
+    case 'SUBMITTED':
+      return 'Menunggu persetujuan penyelenggara.';
+    case 'PROCESSING':
+      return 'Screenshot sedang diproses.';
+    case 'READY':
+      return 'Hasil OCR siap dikirim untuk persetujuan.';
+    case 'APPROVED':
+      return 'Aktivitas sudah disetujui penyelenggara.';
+    case 'REJECTED':
+      return 'Submission ditolak penyelenggara.';
+    case 'DUPLICATE':
+      return 'Screenshot terdeteksi sebagai aktivitas duplicate.';
+    default:
+      return 'Status submission diperbarui.';
+  }
+}
+
 function formatActivityDuration(seconds: number) {
   return `${Math.round(seconds / 60)} MIN`;
 }
@@ -881,7 +918,6 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
     Awaited<ReturnType<typeof api.ocrImportHistory>>['data']['items']
   >([]);
   const [ocrQuota, setOcrQuota] = useState({ limit: 2, used: 0, remaining: 2 });
-  const [ocrFilePreview, setOcrFilePreview] = useState('');
   const [ocrBusy, setOcrBusy] = useState(false);
   const [ocrMessage, setOcrMessage] = useState('');
   const featureFlags = featureState.flags;
@@ -1016,7 +1052,6 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
     if (!file) return;
     setOcrBusy(true);
     setOcrMessage('');
-    setOcrFilePreview(URL.createObjectURL(file));
     try {
       await api.ocrImportUpload(file);
       await refreshOcrHistory();
@@ -1193,14 +1228,13 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
                 onChange={(event) => void uploadOcrScreenshot(event.target.files?.[0])}
                 disabled={ocrBusy || ocrQuota.remaining === 0}
               />
-              {ocrFilePreview && (
-                <img className="ocr-screenshot-preview" src={ocrFilePreview} alt="Selected activity screenshot preview" />
-              )}
               {ocrMessage && <p className="activity-import-user-message" role="status">{ocrMessage}</p>}
               {ocrHistory[0] && (
                 <div className="ocr-latest" role="status">
-                  <strong>{ocrHistory[0].status}</strong>
+                  <strong>{ocrStatusLabel(ocrHistory[0].status)}</strong>
+                  <span>{ocrUserMessage(ocrHistory[0].status)}</span>
                   {Boolean(ocrHistory[0].activity.activity_title) && <span>{String(ocrHistory[0].activity.activity_title)}</span>}
+                  {Boolean(ocrHistory[0].activity.activity_date) && <span>Tanggal aktivitas: {formatExtractedActivityDate(ocrHistory[0].activity.activity_date)}</span>}
                   {Boolean(ocrHistory[0].activity.distance_km) && <span>{String(ocrHistory[0].activity.distance_km)} KM · {String(ocrHistory[0].activity.duration_seconds)} SEC</span>}
                   {ocrHistory[0].validation_reasons.length > 0 && <span>{ocrHistory[0].validation_reasons.join(', ')}</span>}
                   {ocrHistory[0].failure_reason && <span>{ocrHistory[0].failure_reason}</span>}

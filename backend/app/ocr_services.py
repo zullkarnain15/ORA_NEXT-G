@@ -205,4 +205,6 @@ def player_submission_status(row: ActivityImportSubmission) -> str:
         return "REJECTED"
     if row.status == "DUPLICATE":
         return "DUPLICATE"
+    if row.status == "PENDING_REVIEW":
+        return "SUBMITTED"
     return "PENDING_REVIEW"
