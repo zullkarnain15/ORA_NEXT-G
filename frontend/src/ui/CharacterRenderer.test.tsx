@@ -1,10 +1,20 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { CharacterRenderer, idleFrame } from './CharacterRenderer';
+import { CharacterRenderer, homeSequenceFrame, idleFrame } from './CharacterRenderer';
 
 describe('CharacterRenderer', () => {
   it('holds the grounded pose between short blinks', () => {
     expect([0, 2649, 2650, 2799, 2800].map(idleFrame)).toEqual([0, 0, 2, 2, 0]);
+  });
+
+  it('cycles Home from idle to walk without a run state', () => {
+    expect([0, 2999, 3000, 5999, 6000].map((elapsed) => homeSequenceFrame(elapsed).state)).toEqual([
+      'IDLE',
+      'IDLE',
+      'WALK',
+      'WALK',
+      'IDLE',
+    ]);
   });
   it('renders the sprite and separate champion effect layers', () => {
     render(
@@ -64,7 +74,7 @@ describe('CharacterRenderer', () => {
     });
   });
 
-  it('keeps the auto sequence running in place', () => {
+  it('keeps the auto sequence idle and walking in place', () => {
     render(
       <CharacterRenderer
         autoSequence
@@ -82,13 +92,13 @@ describe('CharacterRenderer', () => {
         }}
       />,
     );
-    expect(document.querySelector('.ora-character')).toHaveAttribute('data-animation-state', 'RUN');
+    expect(document.querySelector('.ora-character')).toHaveAttribute('data-animation-state', 'IDLE');
     expect(document.querySelector('.ora-character')).toHaveAttribute('data-facing', 'RIGHT');
     expect(document.querySelector('.ora-character__actor')).toHaveStyle({
       transform: 'translateX(0%)',
     });
     expect(document.querySelector('.ora-character__sprite')).toHaveStyle({
-      backgroundPosition: '0% 100%',
+      backgroundPosition: '0% 0%',
     });
   });
 

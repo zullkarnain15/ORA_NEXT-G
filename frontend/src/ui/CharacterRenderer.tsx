@@ -234,6 +234,7 @@ const frameRates: Record<CharacterAnimationState, number> = {
   RUN: 11,
 };
 
+const homeSequenceDurationMs = { IDLE: 3000, WALK: 3000 } as const;
 const characterOpticalOffsetPx = -5;
 const auraOpticalOffsetPercent = 6;
 const frontVisualDirection: CharacterFacing = 'RIGHT';
@@ -269,6 +270,17 @@ function localOffsetForFacing(offset: number, direction: CharacterFacing) {
 
 export function idleFrame(elapsedMs: number) {
   return elapsedMs % 2800 >= 2650 ? 2 : 0;
+}
+
+export function homeSequenceFrame(elapsedMs: number) {
+  const cycle = Math.max(0, elapsedMs) % (homeSequenceDurationMs.IDLE + homeSequenceDurationMs.WALK);
+  if (cycle < homeSequenceDurationMs.IDLE) {
+    return { state: 'IDLE' as const, frameIndex: idleFrame(cycle) };
+  }
+  return {
+    state: 'WALK' as const,
+    frameIndex: Math.floor((cycle / 1000) * frameRates.WALK) % frameCounts.WALK,
+  };
 }
 
 function CompatibilityCanvas({ className }: { className: string }) {
@@ -498,7 +510,7 @@ export function CharacterRenderer({
 
     const renderStatic = () => {
       const direction = autoSequence ? 'RIGHT' : facing;
-      render(autoSequence ? 'RUN' : animation, 0, 0, direction);
+      render(autoSequence ? 'IDLE' : animation, 0, 0, direction);
       renderAura(0, frontVisualDirection);
       renderStormAura(0, frontVisualDirection);
       renderHeadEffect(0);
@@ -522,9 +534,8 @@ export function CharacterRenderer({
         return;
       }
       if (autoSequence) {
-        const elapsed = Math.max(0, time - startedAt);
-        const frameIndex = Math.floor((elapsed / 1000) * frameRates.RUN) % frameCounts.RUN;
-        render('RUN', frameIndex, 0, 'RIGHT');
+        const sequenceFrame = homeSequenceFrame(time - startedAt);
+        render(sequenceFrame.state, sequenceFrame.frameIndex, 0, 'RIGHT');
       } else {
         const elapsed = Math.max(0, time - startedAt) * Math.max(0.1, animationSpeed);
         const frameIndex = animation === 'IDLE' ? idleFrame(elapsed) : Math.floor((elapsed / 1000) * frameRates[animation]) % frameCounts[animation];
