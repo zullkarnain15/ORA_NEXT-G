@@ -148,10 +148,8 @@
 .ora-title__nameplate-text {
   align-items: center;
   display: flex;
-  font-size: clamp(6px, 4.5cqw, 13px);
   justify-content: center;
   line-height: 1;
-  letter-spacing: -0.02em;
   min-width: 0;
   overflow: hidden;
   position: absolute;
@@ -168,6 +166,7 @@
 }
 
 .ora-title--hud.ora-title--nameplate {
+  min-height: 0;
   width: min(100%, 220px);
 }
 

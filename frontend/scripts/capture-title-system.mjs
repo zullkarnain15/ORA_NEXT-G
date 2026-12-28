@@ -84,14 +84,32 @@ try {
   const homeNone = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await mockApi(homeNone, null);
   await homeNone.goto('http://127.0.0.1:5173/home', { waitUntil: 'networkidle' });
-  await homeNone.getByText('WELCOME BACK').waitFor().catch(() => undefined);
+  await homeNone.getByText('RUNNER', { exact: true }).first().waitFor();
   await homeNone.screenshot({ path: `${outputDir}/home-without-title.png`, fullPage: true });
   await homeNone.close();
 
   const homeTitle = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  await mockApi(homeTitle, titlePlate);
+  await mockApi(homeTitle, titles.find((title) => title.id === 'astral-sovereign'));
   await homeTitle.goto('http://127.0.0.1:5173/home', { waitUntil: 'networkidle' });
   await homeTitle.getByText('RUNNER').first().waitFor();
+  await homeTitle.evaluate(() => document.fonts.ready);
+  for (const width of [320, 360, 384, 430, 390]) {
+    await homeTitle.setViewportSize({ width, height: 844 });
+    const labels = homeTitle.locator('.orathia-hero-card .ora-title__nameplate-text');
+    if (await labels.count() !== 2) throw new Error('Expected HUD and character titles.');
+    for (const label of await labels.all()) {
+      const fits = await label.evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const text = range.getBoundingClientRect();
+        const safe = element.getBoundingClientRect();
+        return text.width > 0 && text.width <= safe.width + 1 &&
+          Math.abs(text.left + text.width / 2 - safe.left - safe.width / 2) < 1 &&
+          Math.abs(text.top + text.height / 2 - safe.top - safe.height / 2) < 2;
+      });
+      if (!fits) throw new Error(`Astral Sovereign does not fit at ${width}px.`);
+    }
+  }
   await homeTitle.screenshot({ path: `${outputDir}/home-with-nameplate-title.png`, fullPage: true });
   await homeTitle.close();
 
@@ -99,6 +117,12 @@ try {
   await mockApi(profile, titleText);
   await profile.goto('http://127.0.0.1:5173/profile', { waitUntil: 'networkidle' });
   await profile.getByRole('heading', { name: 'ADVENTURER PROFILE' }).waitFor();
+  if (await profile.locator('.you-profile-stage .ora-title--character').count() !== 0) {
+    throw new Error('Profile character title should be hidden below the feet.');
+  }
+  if (await profile.locator('.you-identity-card .ora-title--hud').count() !== 1) {
+    throw new Error('Profile HUD title should remain visible.');
+  }
   await profile.screenshot({ path: `${outputDir}/you-rpg-profile.png`, fullPage: true });
   await profile.close();
 

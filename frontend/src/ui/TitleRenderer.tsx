@@ -60,6 +60,9 @@ export function TitleRenderer({
     : undefined;
   if (asset) {
     const safe = title.nameplate_text_safe_area ?? { x: 106, y: 56, width: 556, height: 48 };
+    // OraPixel uses square monospace cells. Reserve a cell of padding for the outline.
+    const cells = Array.from(title.name.toUpperCase()).length + 1;
+    const fontSize = Math.min(safe.width / cells, safe.height * 0.8);
     return (
       <span
         className={`ora-title ora-title--nameplate ora-title--${mode} ${className}`.trim()}
@@ -71,8 +74,9 @@ export function TitleRenderer({
           className="ora-title__nameplate-text"
           style={{
             ...textStyle,
+            fontSize: `${(fontSize / 768) * 100}cqw`,
             left: `${(safe.x / 768) * 100}%`,
-            top: `${(Math.min(160 - safe.height, safe.y + 8) / 160) * 100}%`,
+            top: `${(safe.y / 160) * 100}%`,
             width: `${(safe.width / 768) * 100}%`,
             height: `${(safe.height / 160) * 100}%`,
           }}
