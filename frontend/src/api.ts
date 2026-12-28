@@ -423,10 +423,12 @@ export const api = {
     rarity?: string;
     active?: string;
     slot?: string;
+    limit?: number;
+    offset?: number;
   } = {}) => {
     const params = new globalThis.URLSearchParams();
     Object.entries(filters).forEach(([key, value]) => {
-      if (value) params.set(key, value);
+      if (value !== undefined && value !== '') params.set(key, String(value));
     });
     return request<{
       items: AdminAura[];
@@ -1046,6 +1048,7 @@ export const api = {
         unit: string;
         reward_xp: number;
         reward_title_id?: string | null;
+        reward_aura_id?: string | null;
         period_type: string;
         starts_at: string | null;
         ends_at: string | null;
@@ -1062,6 +1065,7 @@ export const api = {
     unit: string;
     reward_xp: number;
     reward_title_id?: string | null;
+    reward_aura_id?: string | null;
     period_type: string;
     starts_at?: string;
     ends_at?: string;
@@ -1080,6 +1084,7 @@ export const api = {
       unit?: string;
       reward_xp?: number;
       reward_title_id?: string | null;
+      reward_aura_id?: string | null;
       period_type?: string;
       starts_at?: string;
       ends_at?: string;

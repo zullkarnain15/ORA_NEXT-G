@@ -2967,6 +2967,7 @@ def admin_get_quests(
                     "unit": row.unit,
                     "reward_xp": row.reward_xp,
                     "reward_title_id": row.reward_title_id,
+                    "reward_aura_id": row.reward_aura_id,
                     "period_type": row.period_type,
                     "starts_at": row.starts_at.isoformat() if row.starts_at else None,
                     "ends_at": row.ends_at.isoformat() if row.ends_at else None,
@@ -2989,6 +2990,12 @@ def admin_create_quest(
 
         if not session.get(TitleCatalog, payload.reward_title_id):
             raise DomainError("TITLE_NOT_FOUND", "Quest reward title not found.", 404)
+    if payload.reward_aura_id:
+        from .models import AuraCatalog
+
+        aura = session.get(AuraCatalog, payload.reward_aura_id)
+        if not aura or not aura.active:
+            raise DomainError("AURA_NOT_AVAILABLE", "Quest reward cosmetic is not active or not found.", 404)
     quest = Quest(
         name=payload.name,
         quest_type=payload.quest_type,
@@ -2996,6 +3003,7 @@ def admin_create_quest(
         unit=payload.unit,
         reward_xp=payload.reward_xp,
         reward_title_id=payload.reward_title_id,
+        reward_aura_id=payload.reward_aura_id,
         period_type=payload.period_type,
         starts_at=parse_datetime(payload.starts_at) if payload.starts_at else None,
         ends_at=parse_datetime(payload.ends_at) if payload.ends_at else None,
@@ -3023,6 +3031,8 @@ def admin_update_quest(
     if not quest:
         raise DomainError("QUEST_NOT_FOUND", "Quest not found.", 404)
     values = payload.model_dump(exclude_none=True)
+    if "reward_aura_id" in payload.model_fields_set:
+        values["reward_aura_id"] = payload.reward_aura_id
     for field in ("name", "quest_type", "unit", "period_type"):
         if field in values:
             value = str(values[field]).strip()
@@ -3041,6 +3051,14 @@ def admin_update_quest(
             if not session.get(TitleCatalog, values["reward_title_id"]):
                 raise DomainError("TITLE_NOT_FOUND", "Quest reward title not found.", 404)
         quest.reward_title_id = values["reward_title_id"]
+    if "reward_aura_id" in values:
+        if values["reward_aura_id"]:
+            from .models import AuraCatalog
+
+            aura = session.get(AuraCatalog, values["reward_aura_id"])
+            if not aura or not aura.active:
+                raise DomainError("AURA_NOT_AVAILABLE", "Quest reward cosmetic is not active or not found.", 404)
+        quest.reward_aura_id = values["reward_aura_id"] or None
     for field in ("starts_at", "ends_at"):
         if field in values:
             setattr(quest, field, parse_datetime(values[field]) if values[field] else None)
@@ -3098,6 +3116,7 @@ def admin_duplicate_quest(
         target_value=source.target_value,
         unit=source.unit,
         reward_xp=source.reward_xp,
+        reward_aura_id=source.reward_aura_id,
         period_type=source.period_type,
         starts_at=source.starts_at,
         ends_at=source.ends_at,

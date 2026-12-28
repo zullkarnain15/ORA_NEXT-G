@@ -132,6 +132,16 @@ def get_aura(session: Session, aura_id: str) -> AuraCatalog:
     return row
 
 
+def grant_quest_aura(session: Session, participant: Participant, aura_id: str) -> None:
+    """Grant within the caller's quest transaction, safely on repeated claims."""
+    session.execute(
+        insert(AuraOwnership).values(
+            id=uuid4(), participant_id=participant.id, aura_id=aura_id,
+            source="QUEST_REWARD", unlocked_at=utc_now(),
+        ).on_conflict_do_nothing(constraint="uq_aura_ownership")
+    )
+
+
 def manual_grant_aura(session: Session, principal: dict, aura_id: str, participant_query: str) -> dict:
     aura = get_aura(session, aura_id)
     if not aura.active:

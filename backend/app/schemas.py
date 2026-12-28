@@ -310,6 +310,7 @@ class AdminQuestRequest(BaseModel):
     unit: str
     reward_xp: int
     reward_title_id: str | None = None
+    reward_aura_id: str | None = None
     period_type: str = "daily"
     starts_at: str | None = None
     ends_at: str | None = None
@@ -323,6 +324,7 @@ class AdminQuestUpdateRequest(BaseModel):
     unit: str | None = None
     reward_xp: int | None = None
     reward_title_id: str | None = None
+    reward_aura_id: str | None = None
     period_type: str | None = None
     starts_at: str | None = None
     ends_at: str | None = None

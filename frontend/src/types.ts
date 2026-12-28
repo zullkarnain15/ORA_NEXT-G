@@ -195,6 +195,7 @@ export interface QuestData {
   unit: string;
   reward_xp: number;
   reward_title_id?: string | null;
+  reward_aura_id?: string | null;
   period_type: string;
   starts_at: string | null;
   ends_at: string | null;

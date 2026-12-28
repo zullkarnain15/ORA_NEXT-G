@@ -893,6 +893,8 @@ function AdminConsole({
     Awaited<ReturnType<typeof api.adminQuests>>['data']['items']
   >([]);
   const [titleCatalog, setTitleCatalog] = useState<AdminTitle[]>([]);
+  const [questAuraCatalog, setQuestAuraCatalog] = useState<Awaited<ReturnType<typeof api.adminAuras>>['data']['items']>([]);
+  const [questAuraLoadError, setQuestAuraLoadError] = useState('');
   const [events, setEvents] = useState<
     Awaited<ReturnType<typeof api.adminEvents>>['data']['items']
   >([]);
@@ -978,6 +980,30 @@ function AdminConsole({
   const [questUnit, setQuestUnit] = useState('km');
   const [questRewardXp, setQuestRewardXp] = useState('10');
   const [questRewardTitleId, setQuestRewardTitleId] = useState('');
+  const [questRewardAuraId, setQuestRewardAuraId] = useState('');
+  const [questEditingAura, setQuestEditingAura] = useState<string | null>(null);
+  const [questAuraDraft, setQuestAuraDraft] = useState('');
+  const [questAuraBusy, setQuestAuraBusy] = useState(false);
+  useEffect(() => {
+    if (tab !== 'quests' || !session.permissions.includes('aura.read')) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const items: Awaited<ReturnType<typeof api.adminAuras>>['data']['items'] = [];
+        let total = 0;
+        do {
+          const result = await api.adminAuras({ active: 'ACTIVE', limit: 100, offset: items.length });
+          total = result.data.total;
+          if (!result.data.items.length) break;
+          items.push(...result.data.items);
+        } while (items.length < total);
+        if (!cancelled) { setQuestAuraCatalog(items); setQuestAuraLoadError(''); }
+      } catch {
+        if (!cancelled) setQuestAuraLoadError('Unable to load Aura rewards.');
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [tab, session.permissions]);
   const [questPeriod, setQuestPeriod] = useState('daily');
   const [questStartDate, setQuestStartDate] = useState('');
   const [questEndDate, setQuestEndDate] = useState('');
@@ -1823,6 +1849,7 @@ function AdminConsole({
         unit: questUnit,
         reward_xp: Number(questRewardXp),
         reward_title_id: questRewardTitleId || null,
+        reward_aura_id: questRewardAuraId || null,
         period_type: questPeriod,
         starts_at: jakartaIso(questStartDate, '00:00'),
         ends_at: jakartaIso(questEndDate, '23:59', true),
@@ -1831,9 +1858,24 @@ function AdminConsole({
       setQuestStartDate('');
       setQuestEndDate('');
       setQuestRewardTitleId('');
+      setQuestRewardAuraId('');
       await load();
     } catch (reason) {
       setError(messageOf(reason));
+    }
+  }
+  async function saveQuestAura(questId: string) {
+    if (questAuraBusy) return;
+    setQuestAuraBusy(true);
+    setError('');
+    try {
+      await api.adminUpdateQuest(questId, { reward_aura_id: questAuraDraft || null });
+      setQuestEditingAura(null);
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setQuestAuraBusy(false);
     }
   }
   async function createEvent(event: FormEvent<HTMLFormElement>) {
@@ -4425,7 +4467,7 @@ function AdminConsole({
             {tab === 'quests' && (
               <Panel title="QUEST AND REWARD CONFIGURATION" icon="quest.png">
                 <form
-                  className="admin-filter-grid"
+                  className="admin-filter-grid admin-quest-filter"
                   onSubmit={(event) => {
                     event.preventDefault();
                     void load();
@@ -4481,7 +4523,7 @@ function AdminConsole({
                 </form>
                 {session.permissions.includes('quests.write') && (
                   <form
-                    className="admin-inline-form"
+                    className="admin-inline-form admin-quest-create"
                     onSubmit={(event) => void createQuest(event)}
                   >
                     <label htmlFor="quest-name">QUEST NAME</label>
@@ -4552,6 +4594,12 @@ function AdminConsole({
                         </option>
                       ))}
                     </select>
+                    <label htmlFor="quest-reward-aura">AURA REWARD</label>
+                    <select id="quest-reward-aura" value={questRewardAuraId} onChange={(event) => setQuestRewardAuraId(event.target.value)} disabled={Boolean(questAuraLoadError)}>
+                      <option value="">NO AURA REWARD</option>
+                      {questAuraCatalog.map((aura) => <option key={aura.id} value={aura.id}>{aura.name} · {aura.slot}</option>)}
+                    </select>
+                    <small className="admin-field-hint">For quest-only rewards, leave the cosmetic's required level unset in Aura Management.</small>
                     <label htmlFor="quest-period">PERIOD</label>
                     <select
                       id="quest-period"
@@ -4587,6 +4635,7 @@ function AdminConsole({
                     </button>
                   </form>
                 )}
+                {questAuraLoadError && <Status kind="error">{questAuraLoadError}</Status>}
                 {quests.map((quest) => (
                   <div className="admin-row" key={quest.id}>
                     <strong>{quest.name}</strong>
@@ -4596,12 +4645,27 @@ function AdminConsole({
                     <span>
                       {quest.reward_xp} XP - {quest.period_type}
                       {quest.reward_title_id ? ` · TITLE REWARD` : ''}
+                      {quest.reward_aura_id ? ` · AURA: ${questAuraCatalog.find((aura) => aura.id === quest.reward_aura_id)?.name ?? quest.reward_aura_id}` : ''}
                       {quest.starts_at
                         ? ` - ${new Date(quest.starts_at).toLocaleDateString('id-ID')}`
                         : ''}
                     </span>
                     {session.permissions.includes('quests.write') && (
                       <>
+                        {questEditingAura === quest.id ? (
+                          <div className="admin-quest-reward-edit">
+                            <label htmlFor={`quest-aura-${quest.id}`}>AURA REWARD</label>
+                            <select id={`quest-aura-${quest.id}`} value={questAuraDraft} onChange={(event) => setQuestAuraDraft(event.target.value)} disabled={questAuraBusy || Boolean(questAuraLoadError)}>
+                              <option value="">NO AURA REWARD</option>
+                              {questAuraDraft && !questAuraCatalog.some((aura) => aura.id === questAuraDraft) && <option value={questAuraDraft}>{questAuraDraft} (inactive)</option>}
+                              {questAuraCatalog.map((aura) => <option key={aura.id} value={aura.id}>{aura.name} · {aura.slot}</option>)}
+                            </select>
+                            <button className="admin-button" type="button" disabled={questAuraBusy || Boolean(questAuraLoadError)} onClick={() => void saveQuestAura(quest.id)}>SAVE AURA</button>
+                            <button className="admin-button secondary" type="button" disabled={questAuraBusy} onClick={() => setQuestEditingAura(null)}>CANCEL</button>
+                          </div>
+                        ) : (
+                          <button className="admin-button secondary" type="button" onClick={() => { setQuestEditingAura(quest.id); setQuestAuraDraft(quest.reward_aura_id ?? ''); }}>SET AURA</button>
+                        )}
                         <button
                           className="admin-button"
                           type="button"

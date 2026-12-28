@@ -192,6 +192,9 @@ class Quest(TimestampMixin, Base):
     reward_title_id: Mapped[str | None] = mapped_column(
         String(120), ForeignKey("title_catalog.title_id", ondelete="RESTRICT")
     )
+    reward_aura_id: Mapped[str | None] = mapped_column(
+        String(120), ForeignKey("aura_catalog.aura_id", ondelete="RESTRICT")
+    )
     period_type: Mapped[str] = mapped_column(String(24), nullable=False)
     starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

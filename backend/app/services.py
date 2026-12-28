@@ -720,6 +720,7 @@ def _quest_progress(session: Session, participant: Participant, quest: Quest) ->
         "unit": quest.unit,
         "reward_xp": quest.reward_xp,
         "reward_title_id": quest.reward_title_id,
+        "reward_aura_id": quest.reward_aura_id,
         "period_type": quest.period_type,
         "starts_at": quest.starts_at.isoformat() if quest.starts_at else None,
         "ends_at": quest.ends_at.isoformat() if quest.ends_at else None,
@@ -782,6 +783,10 @@ def claim_quest(session: Session, participant: Participant, quest_id: str) -> di
                 source="QUEST_REWARD",
                 reward_reference=business_key,
             )
+        if quest.reward_aura_id:
+            from .aura_services import grant_quest_aura
+
+            grant_quest_aura(session, participant, quest.reward_aura_id)
         recovered = QuestClaim(
             participant_id=participant.id,
             quest_id=quest.id,
@@ -851,6 +856,10 @@ def claim_quest(session: Session, participant: Participant, quest_id: str) -> di
             source="QUEST_REWARD",
             reward_reference=business_key,
         )
+    if quest.reward_aura_id:
+        from .aura_services import grant_quest_aura
+
+        grant_quest_aura(session, participant, quest.reward_aura_id)
     try:
         session.commit()
     except IntegrityError:

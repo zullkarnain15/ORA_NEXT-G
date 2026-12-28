@@ -3286,6 +3286,46 @@
   gap: 5px;
   align-content: end;
 }
+.admin-center .admin-quest-filter,
+.admin-center .admin-quest-create {
+  display: grid;
+  grid-template-columns: minmax(115px, 0.5fr) minmax(0, 1fr);
+  gap: 10px 14px;
+  align-items: center;
+}
+.admin-center .admin-quest-filter > button,
+.admin-center .admin-quest-create > .admin-date-fields,
+.admin-center .admin-quest-create > .admin-field-hint,
+.admin-center .admin-quest-create > button {
+  grid-column: 1 / -1;
+}
+.admin-center .admin-quest-filter > input,
+.admin-center .admin-quest-filter > select,
+.admin-center .admin-quest-create > input,
+.admin-center .admin-quest-create > select,
+.admin-center .admin-quest-reward-edit select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+}
+.admin-center .admin-quest-reward-edit {
+  display: grid;
+  gap: 8px;
+  min-width: min(100%, 230px);
+}
+@media (max-width: 520px) {
+  .admin-center .admin-quest-filter,
+  .admin-center .admin-quest-create {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .admin-center .admin-quest-filter > input,
+  .admin-center .admin-quest-filter > select,
+  .admin-center .admin-quest-create > input,
+  .admin-center .admin-quest-create > select {
+    margin-bottom: 8px;
+  }
+}
 .admin-button.danger,
 .admin-status.inactive,
 .admin-status.suspended {

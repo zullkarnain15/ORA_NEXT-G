@@ -45,6 +45,7 @@ const adminTitles = titles.map((item) => ({ ...item, owner_count: item.unlocked 
 function adminData(pathname) {
   if (pathname.endsWith('/auth/me')) return { actor: 'ora_admin', role: 'SUPER_ADMIN', permissions: ['title.read', 'title.write', 'quests.write', 'dashboard.read', 'participants.read', 'aura.read', 'character.read'] };
   if (pathname.endsWith('/titles')) return { items: adminTitles, total: adminTitles.length };
+  if (pathname.endsWith('/auras')) return { items: [{ id: 'guardian_wings', aura_id: 'guardian_wings', type: 'wings', color: 'default', name: 'Guardian Wings', label: 'Guardian Wings', slot: 'WINGS', active: true }], total: 1, limit: 100, offset: 0 };
   if (pathname.includes('/titles/') && pathname.endsWith('/owners')) return { items: [{ participant_id: 'visual', nik: 'VISUAL-UAT', nickname: 'RUNNER', unlock_source: 'LEVEL', unlocked_at: new Date().toISOString() }] };
   if (pathname.includes('/dashboard') || pathname.includes('/reports')) return { active_participants: 1, total_activities: 12, total_distance_km: 48.2, guild_count: 1, generated_at: new Date().toISOString() };
   if (pathname.endsWith('/master-data')) return { levels: [{ level: 52, name: 'Orathian Champion', required_total_xp: 5000 }], configurations: [], attendance_rewards: [] };
@@ -67,9 +68,9 @@ async function mockApi(page, activeTitle) {
   await page.route('**/api/v1/**', async (route) => {
     const url = new URL(route.request().url());
     let data = {};
-    if (url.pathname.endsWith('/auth/me')) data = { ...participant, title: titleState(activeTitle) };
+    if (url.pathname.startsWith('/api/v1/admin/')) data = adminData(url.pathname);
+    else if (url.pathname.endsWith('/auth/me')) data = { ...participant, title: titleState(activeTitle) };
     else if (url.pathname.endsWith('/character/wardrobe')) data = state;
-    else if (url.pathname.startsWith('/api/v1/admin/')) data = adminData(url.pathname);
     else if (url.pathname.endsWith('/titles')) data = titleState(activeTitle);
     else if (url.pathname.endsWith('/activities')) data = { activities: [], total: 0 };
     else if (url.pathname.endsWith('/quests')) data = { quests: [] };
@@ -182,8 +183,24 @@ try {
   await admin.getByRole('button', { name: 'EDIT' }).first().click();
   await admin.screenshot({ path: `${outputDir}/admin-title-edit-preview.png`, fullPage: true });
   await admin.getByRole('button', { name: 'QUESTS', exact: true }).click();
-  await admin.getByText('TITLE REWARD').waitFor();
+  await admin.getByText('TITLE REWARD', { exact: true }).waitFor();
+  await admin.getByLabel('AURA REWARD').first().waitFor();
+  await admin.getByRole('option', { name: /Guardian Wings/ }).waitFor({ state: 'attached' });
   await admin.screenshot({ path: `${outputDir}/admin-quest-title-reward.png`, fullPage: true });
+  await admin.getByLabel('QUEST NAME').fill('Synthetic Aura Quest');
+  await admin.getByLabel('AURA REWARD').selectOption('guardian_wings');
+  const createRequest = admin.waitForRequest((request) => request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/admin/quests');
+  await admin.getByRole('button', { name: 'CREATE QUEST' }).click();
+  if ((await createRequest).postDataJSON().reward_aura_id !== 'guardian_wings') throw new Error('Quest create did not send Aura reward.');
+  await admin.getByRole('button', { name: 'SET AURA' }).click();
+  await admin.getByLabel('AURA REWARD').last().selectOption('guardian_wings');
+  const updateRequest = admin.waitForRequest((request) => request.method() === 'PATCH' && new URL(request.url()).pathname === '/api/v1/admin/quests/quest-title');
+  await admin.getByRole('button', { name: 'SAVE AURA' }).click();
+  if ((await updateRequest).postDataJSON().reward_aura_id !== 'guardian_wings') throw new Error('Quest update did not send Aura reward.');
+  await admin.setViewportSize({ width: 390, height: 844 });
+  const questOverflow = await admin.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  if (questOverflow) throw new Error('Admin quest horizontal overflow at 390px.');
+  await admin.screenshot({ path: `${outputDir}/admin-quest-aura-mobile.png`, fullPage: true });
   await admin.close();
 } finally {
   await browser.close();
