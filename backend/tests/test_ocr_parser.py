@@ -1,6 +1,7 @@
 from datetime import date
 
 from app.ocr import extract_activity
+from app.ocr_services import player_submission_status
 
 
 def test_extracts_map_and_non_map_strava_activity_text_without_coordinates():
@@ -38,3 +39,13 @@ def test_relative_dates_are_supported_without_guessing_required_metrics():
     )
     assert result["extracted"]["activity_date"] == "2026-12-24"
     assert result["extracted"]["missing_required_fields"] == []
+
+
+def test_duplicate_is_visible_as_duplicate_to_player():
+    class Row:
+        source_kind = "OCR_IMPORT"
+        processing_status = "COMPLETED"
+        status = "DUPLICATE"
+        approval_status = "PENDING"
+
+    assert player_submission_status(Row()) == "DUPLICATE"

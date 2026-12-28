@@ -232,7 +232,18 @@ def extract_activity(
             ):
                 name_match = re.match(r"(.*)", candidate)
                 break
-    title_match = re.search(r"\b([A-Z][A-Za-z]+\s+Run)\b", text)
+        if name_match is None:
+            prefix_tokens = re.findall(r"[A-Za-z]+", text[: date_marker.start()][-80:])
+            for length in (2, 3, 4):
+                candidate = prefix_tokens[-length:]
+                if len(candidate) == length and all(
+                    len(word) > 1 and word[0].isupper() and word[1:].islower()
+                    for word in candidate
+                ):
+                    name_match = re.match(r"(.*)", " ".join(candidate))
+                    break
+    title_matches = re.findall(r"\b([A-Z][A-Za-z]+\s+Run)\b", text)
+    title_match = re.match(r"(.*)", title_matches[-1]) if title_matches else None
     extracted: dict[str, Any] = {
         "activity_type": "Running"
         if re.search(r"\b(?:run|running)\b", text, re.IGNORECASE)
