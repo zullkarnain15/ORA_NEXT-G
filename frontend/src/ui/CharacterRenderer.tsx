@@ -233,6 +233,8 @@ const frameRates: Record<CharacterAnimationState, number> = {
   WALK: 8,
   RUN: 11,
 };
+const frontFacingRow = 0;
+const frontFacingFrameCount = frameCounts.IDLE;
 
 const sequenceDurationMs = { IDLE: 3000, WALK: 3000, RUN: 4000 } as const;
 const travelPercent = 12;
@@ -407,11 +409,13 @@ export function CharacterRenderer({
     let requestId: number | null = null;
 
     const render = (state: CharacterAnimationState, frameIndex: number, offset: number, direction: CharacterFacing) => {
-      const row = state === 'IDLE' ? 0 : state === 'WALK' ? 1 : 2;
-      const col = Math.min(frameCounts[state] - 1, Math.max(0, frameIndex));
+      // The atlas's first row is the approved front-facing design. Reuse those
+      // frames for WALK/RUN so the character never turns into a side profile.
+      const row = frontFacingRow;
+      const col = frameIndex % frontFacingFrameCount;
       frame.style.backgroundPosition = `${(col / 5) * 100}% ${(row / 2) * 100}%`;
       frame.style.transform = `translateX(${localOffsetForFacing(characterOpticalOffsetPx, direction)}px)`;
-      visual.style.transform = direction === 'LEFT' ? 'scaleX(-1)' : 'scaleX(1)';
+      visual.style.transform = 'scaleX(1)';
       if (headFrame && headEffectLayer) {
         const [x, y] = headAnchors[character!.id][row][col];
         headFrame.style.left = `calc(${x}% + ${localOffsetForFacing(characterOpticalOffsetPx, direction)}px)`;

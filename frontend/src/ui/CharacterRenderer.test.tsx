@@ -36,6 +36,33 @@ describe('CharacterRenderer', () => {
     expect(document.querySelector('.ora-character__sprite')).toBeInTheDocument();
   });
 
+  it('keeps walking and running on the front-facing sprite row', () => {
+    render(
+      <CharacterRenderer
+        animation="RUN"
+        facing="LEFT"
+        animate={false}
+        character={{
+          id: 'novice-adventurer',
+          name: 'Novice Adventurer',
+          min_level: 1,
+          max_level: 9,
+          theme_color: '#4D9DE0',
+          visual_effect: null,
+          sprite_asset: 'characters/v1/novice-adventurer.png',
+          enabled: true,
+          sort_order: 0,
+        }}
+      />,
+    );
+    expect(document.querySelector('.ora-character__sprite')).toHaveStyle({
+      backgroundPosition: '0% 0%',
+    });
+    expect(document.querySelector('.ora-character__visual')).toHaveStyle({
+      transform: 'scaleX(1)',
+    });
+  });
+
   it('keeps an empty visual slot when character data is not available', () => {
     const { container } = render(<CharacterRenderer character={undefined} />);
     expect(container.firstElementChild).toHaveAttribute('aria-hidden', 'true');
