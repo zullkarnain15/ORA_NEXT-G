@@ -170,6 +170,14 @@ def test_strava_verification_is_pending_before_import_and_admin_approval_is_bind
     assert import_after_verification.status_code == 200, import_after_verification.text
     assert import_after_verification.json()["data"]["status"] in {"QUEUED", "PROCESSING", "FAILED", "DELIVERED"}
 
-    revoked = admin.post(f"/api/v1/admin/strava/verifications/{item['id']}/revoke")
-    assert revoked.status_code == 200, revoked.text
+    unbound = admin.post(f"/api/v1/admin/strava/verifications/{item['id']}/unbind")
+    assert unbound.status_code == 200, unbound.text
+    assert unbound.json()["data"]["status"] == "REVOKED"
+    with session_factory(engine)() as session:
+        assert (
+            session.query(StravaAthleteMapping)
+            .filter_by(participant_id=participant.id, athlete_id=athlete_id, active=True)
+            .count()
+            == 0
+        )
     assert participant_client.get("/api/v1/strava/account/verification").json()["data"]["status"] == "NOT_CONNECTED"

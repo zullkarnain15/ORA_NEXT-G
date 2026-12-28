@@ -160,6 +160,65 @@ class Configuration(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
 
+class Season(TimestampMixin, Base):
+    __tablename__ = "seasons"
+    __table_args__ = (
+        UniqueConstraint("season_number", name="uq_seasons_number"),
+        CheckConstraint("end_date >= start_date", name="ck_seasons_date_order"),
+        Index("ix_seasons_status_period", "status", "start_date", "end_date"),
+        Index(
+            "uq_seasons_active",
+            "status",
+            unique=True,
+            postgresql_where=text("status = 'ACTIVE'"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    season_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    end_date: Mapped[date] = mapped_column(Date, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="DRAFT", nullable=False)
+    created_by: Mapped[str] = mapped_column(String(120), nullable=False)
+    activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    archived_by: Mapped[str | None] = mapped_column(String(120))
+    total_participants: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    total_distance_km: Mapped[Decimal] = mapped_column(
+        Numeric(14, 3), default=Decimal("0"), nullable=False
+    )
+    total_xp: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    individual_ranking: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON)
+    guild_ranking: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON)
+
+
+class SeasonParticipantStat(Base):
+    __tablename__ = "season_participant_stats"
+    __table_args__ = (
+        UniqueConstraint(
+            "season_id", "participant_id", name="uq_season_participant_stats_identity"
+        ),
+        Index("ix_season_participant_stats_season_xp", "season_id", "season_xp"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    season_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("seasons.id", ondelete="RESTRICT"), nullable=False
+    )
+    participant_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("participants.id", ondelete="RESTRICT"), nullable=False
+    )
+    season_xp: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    season_distance_km: Mapped[Decimal] = mapped_column(
+        Numeric(14, 3), default=Decimal("0"), nullable=False
+    )
+    season_activity_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
+    )
+
+
 class Level(Base):
     __tablename__ = "levels"
     __table_args__ = (

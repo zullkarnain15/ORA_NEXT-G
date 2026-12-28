@@ -3414,6 +3414,151 @@
   background: var(--admin-header);
   color: var(--admin-text);
 }
+.admin-subtabs button.active {
+  background: var(--admin-accent);
+  color: var(--admin-bg);
+}
+.admin-season-management {
+  display: grid;
+  gap: 16px;
+}
+.admin-season-management .pixel-panel {
+  margin: 0;
+}
+.admin-season-current-grid,
+.admin-season-draft-row,
+.admin-season-history-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+}
+.admin-season-current-grid > div:first-child,
+.admin-season-draft-row > div:first-child,
+.admin-season-history-row > div:first-child {
+  display: grid;
+  gap: 5px;
+}
+.admin-season-current-grid strong,
+.admin-season-draft-row strong,
+.admin-season-history-row strong {
+  color: var(--admin-text);
+  font-size: 20px;
+}
+.admin-season-label,
+.admin-season-help {
+  color: var(--admin-accent);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.admin-season-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--admin-border);
+  padding-top: 12px;
+}
+.admin-season-metrics span,
+.admin-season-draft-row span,
+.admin-season-history-row span {
+  color: var(--admin-text);
+  opacity: 0.82;
+}
+.admin-season-metrics strong {
+  color: var(--admin-accent);
+  font-size: 16px;
+}
+.admin-season-status {
+  align-self: start;
+  white-space: nowrap;
+}
+.admin-season-status--ended,
+.admin-season-status--archived {
+  color: var(--admin-text);
+}
+.admin-season-form,
+.admin-season-transition {
+  margin-bottom: 0;
+}
+.admin-season-form label,
+.admin-season-transition label,
+.admin-season-preview label {
+  display: grid;
+  gap: 5px;
+  color: var(--admin-text);
+  font-size: 12px;
+  font-weight: 800;
+}
+.admin-season-form input,
+.admin-season-transition input,
+.admin-season-preview input {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--admin-border);
+  border-radius: 6px;
+  background: var(--admin-input);
+  color: var(--admin-text);
+  padding: 8px 10px;
+  font: inherit;
+}
+.admin-season-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.admin-season-actions .admin-button,
+.admin-season-preview .admin-button,
+.admin-season-form .admin-button,
+.admin-season-transition .admin-button {
+  min-height: 44px;
+}
+.admin-season-help {
+  margin: 0;
+  opacity: 0.85;
+}
+.admin-season-transition {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.admin-season-transition p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.admin-season-preview {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--admin-accent);
+  border-radius: 8px;
+  background: var(--admin-input);
+}
+.admin-season-preview strong {
+  color: var(--admin-accent);
+}
+.admin-season-history-row {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--admin-border);
+}
+.admin-season-history-row:last-child {
+  border-bottom: 0;
+}
+@media (max-width: 720px) {
+  .admin-season-current-grid,
+  .admin-season-draft-row,
+  .admin-season-history-row,
+  .admin-season-transition {
+    grid-template-columns: 1fr;
+  }
+  .admin-season-status {
+    justify-self: start;
+  }
+}
 .admin-strava-disabled-operations {
   display: none !important;
 }
@@ -3466,6 +3611,126 @@
   color: var(--admin-primary);
   font-size: 12px;
   font-weight: 800;
+}
+.admin-import-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 16px;
+}
+.admin-import-summary > div,
+.admin-import-report > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--admin-border);
+  border-radius: 7px;
+  background: var(--admin-panel);
+}
+.admin-import-summary span,
+.admin-import-report span {
+  color: var(--admin-muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.admin-import-summary strong {
+  color: var(--admin-accent);
+  font-size: 20px;
+}
+.admin-import-card {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 12px;
+  padding: 16px;
+  border: 1px solid var(--admin-border);
+  border-radius: 9px;
+  background: var(--admin-header);
+}
+.admin-import-card-heading,
+.admin-import-card-footer {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.admin-import-card-heading > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.admin-import-card-heading strong {
+  overflow-wrap: anywhere;
+}
+.admin-import-card-heading span,
+.admin-import-card-footer a,
+.admin-import-error {
+  color: var(--admin-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.admin-import-card-footer a {
+  color: var(--admin-primary);
+  font-weight: 800;
+}
+.admin-import-report {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.admin-import-report strong,
+.admin-import-report small {
+  overflow-wrap: anywhere;
+}
+.admin-import-report strong {
+  color: var(--admin-text);
+  font-size: 13px;
+}
+.admin-import-report small {
+  color: var(--admin-muted);
+  font-size: 11px;
+}
+.admin-import-report strong.is-ready {
+  color: var(--admin-success, #8cc36b);
+}
+.admin-import-report strong.is-incomplete,
+.admin-import-error {
+  color: var(--admin-danger, #e47c72);
+}
+.admin-import-error {
+  margin: 0;
+}
+.admin-center .admin-inline-form > label {
+  min-width: 0;
+}
+.admin-center .admin-inline-form > label > input,
+.admin-center .admin-inline-form > label > select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  margin-top: 5px;
+  border: 1px solid var(--admin-border);
+  border-radius: 6px;
+  background: var(--admin-input);
+  color: var(--admin-text);
+  padding: 8px 10px;
+  font: inherit;
+}
+@media (max-width: 700px) {
+  .admin-import-summary,
+  .admin-import-report {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .admin-import-card-heading,
+  .admin-import-card-footer {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .admin-import-card-footer .admin-button {
+    width: 100%;
+  }
 }
 .admin-action-menu {
   position: relative;

@@ -14,6 +14,7 @@ import type {
   LeaderboardData,
   ParticipantData,
   ParticipantStats,
+  SeasonSnapshot,
   QuestData,
   ReadinessData,
   RunFeatureFlags,
@@ -44,6 +45,37 @@ export type StravaAccountPayload =
   | StravaAccountResponse
   | Record<string, unknown>;
 
+export type AdminSeasonRankingEntry = {
+  rank: number;
+  participant_id?: string;
+  nickname?: string;
+  nik?: string;
+  guild_id?: string | null;
+  guild?: string | null;
+  name?: string;
+  member_count?: number;
+  season_xp: number;
+  season_distance_km: number;
+  season_activity_count: number;
+  current_level?: number;
+};
+
+export type AdminSeasonSummary = SeasonSnapshot & {
+  total_participants: number;
+  total_distance_km: number;
+  total_xp: number;
+  individual_ranking?: AdminSeasonRankingEntry[];
+  guild_ranking?: AdminSeasonRankingEntry[];
+  archived_at?: string | null;
+  archived_by?: string | null;
+};
+
+export type AdminSeasonManagement = {
+  current: AdminSeasonSummary | null;
+  drafts: SeasonSnapshot[];
+  history: AdminSeasonSummary[];
+};
+
 export type StravaRecoveryHistoryResponse = {
   items: Array<{
     changed_at?: string;
@@ -68,6 +100,27 @@ export type StravaVerificationStatus = {
   submitted_at: string | null;
   reviewed_at: string | null;
   rejection_reason: string | null;
+};
+
+export type ActivityImportExtractionReport = {
+  status: 'READY' | 'INCOMPLETE' | string;
+  extracted: boolean;
+  missing_required_fields: string[];
+  missing_optional_fields: string[];
+  activity_id: string | null;
+  athlete_id: string | null;
+  athlete_name: string | null;
+  activity_title: string | null;
+  activity_type: string | null;
+  start_date_utc: string | null;
+  activity_date: string | null;
+  distance_km: number | string | null;
+  duration_seconds: number | string | null;
+  elapsed_time_seconds: number | string | null;
+  pace_seconds_per_km: number | string | null;
+  elevation_gain_meters: number | string | null;
+  source_url: string | null;
+  submitted_url: string;
 };
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '/api/v1';
@@ -314,9 +367,12 @@ export const api = {
       body: JSON.stringify(payload),
       headers: { 'Content-Type': 'application/json' },
     }),
-  guild: () => request<GuildData>('/guild'),
-  leaderboard: (scope = 'GLOBAL', metric = 'TOTAL_XP') =>
-    request<LeaderboardData>(`/leaderboard?scope=${scope}&metric=${metric}`),
+  guild: (ranking = 'SEASON') =>
+    request<GuildData>(`/guild?ranking=${encodeURIComponent(ranking)}`),
+  leaderboard: (scope = 'GLOBAL', metric = 'TOTAL_XP', ranking = 'SEASON') =>
+    request<LeaderboardData>(
+      `/leaderboard?scope=${scope}&metric=${metric}&ranking=${encodeURIComponent(ranking)}`,
+    ),
   attendance: (qrToken: string) =>
     request<{ status: string; xp_awarded?: number }>('/attendance/check-in', {
       method: 'POST',
@@ -401,6 +457,71 @@ export const api = {
         xp_delta: number;
       }>;
     }>('/admin/master-data'),
+  adminSeasons: () => request<AdminSeasonManagement>('/admin/seasons'),
+  adminCreateSeason: (payload: {
+    name: string;
+    start_date: string;
+    end_date: string;
+  }) =>
+    request<SeasonSnapshot>('/admin/seasons', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminUpdateSeason: (
+    seasonId: string,
+    payload: { name: string; start_date: string; end_date: string },
+  ) =>
+    request<SeasonSnapshot>(`/admin/seasons/${encodeURIComponent(seasonId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminActivateSeason: (seasonId: string) =>
+    request<SeasonSnapshot>(
+      `/admin/seasons/${encodeURIComponent(seasonId)}/activate`,
+      { method: 'POST' },
+    ),
+  adminSeasonDetail: (seasonId: string) =>
+    request<AdminSeasonSummary>(
+      `/admin/seasons/${encodeURIComponent(seasonId)}`,
+    ),
+  adminSeasonTransitionPreview: (payload: {
+    current_season_id: string;
+    name: string;
+    start_date: string;
+    end_date: string;
+  }) =>
+    request<{
+      current: AdminSeasonSummary;
+      next: {
+        season_number: number;
+        name: string;
+        start_date: string;
+        end_date: string;
+      };
+      confirmation_text: string;
+      lifetime_preserved: boolean;
+    }>('/admin/seasons/transition-preview', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminSeasonTransition: (payload: {
+    current_season_id: string;
+    name: string;
+    start_date: string;
+    end_date: string;
+    confirmation: string;
+  }) =>
+    request<{
+      archived: AdminSeasonSummary;
+      current: SeasonSnapshot;
+    }>('/admin/seasons/transition', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
   adminCharacters: () =>
     request<{
       active_version: number | null;
@@ -658,6 +779,15 @@ export const api = {
       `/admin/participants/${encodeURIComponent(id)}`,
       { method: 'DELETE' },
     ),
+  adminDeleteParticipant: (id: string) =>
+    request<{
+      deleted: boolean;
+      participant_id: string;
+      nik_masked: string;
+      deleted_counts: Record<string, number>;
+    }>(`/admin/participants/${encodeURIComponent(id)}/permanent`, {
+      method: 'DELETE',
+    }),
   adminPreviewImport: (filename: string, content: string) =>
     request<{
       valid_rows: Array<Record<string, string>>;
@@ -749,6 +879,11 @@ export const api = {
       `/admin/strava/verifications/${encodeURIComponent(id)}/revoke`,
       { method: 'POST' },
     ),
+  adminUnbindStravaVerification: (id: string) =>
+    request<Record<string, unknown>>(
+      `/admin/strava/verifications/${encodeURIComponent(id)}/unbind`,
+      { method: 'POST' },
+    ),
   adminCreateStravaAthlete: (payload: {
     athlete_id: string;
     athlete_name: string;
@@ -830,10 +965,12 @@ export const api = {
         nickname: string | null;
         athlete_name: string | null;
         activity: Record<string, unknown>;
+        extraction_report: ActivityImportExtractionReport;
       }>;
       total: number;
       limit: number;
       offset: number;
+      status_counts: Record<string, number>;
     }>(
       `/admin/activity-imports?q=${encodeURIComponent(query)}&status=${encodeURIComponent(status)}&offset=${offset}`,
     ),

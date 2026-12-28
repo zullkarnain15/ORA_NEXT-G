@@ -9,6 +9,8 @@ import {
 } from 'react';
 import {
   api,
+  type AdminSeasonManagement,
+  type AdminSeasonSummary,
   type StravaAccountPayload,
   type StravaAccountResponse,
 } from './api';
@@ -137,6 +139,243 @@ function messageOf(error: unknown) {
 function newAdminIdempotencyKey(prefix: string) {
   const uuid = globalThis.crypto?.randomUUID?.();
   return `${prefix}-${uuid ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
+}
+
+function SeasonManagement({ session }: { session: AdminSessionData }) {
+  const [data, setData] = useState<AdminSeasonManagement | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftName, setDraftName] = useState('');
+  const [draftStartDate, setDraftStartDate] = useState('');
+  const [draftEndDate, setDraftEndDate] = useState('');
+  const [nextName, setNextName] = useState('');
+  const [nextStartDate, setNextStartDate] = useState('');
+  const [nextEndDate, setNextEndDate] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const [preview, setPreview] = useState<Awaited<ReturnType<typeof api.adminSeasonTransitionPreview>>['data'] | null>(null);
+  const [detail, setDetail] = useState<AdminSeasonSummary | null>(null);
+  const canWrite = session.permissions.includes('config.write');
+  const isSuperAdmin = session.role === 'SUPER_ADMIN';
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const result = await api.adminSeasons();
+      setData(result.data);
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const startNewDraft = () => {
+    setEditingId(null);
+    setDraftName('');
+    setDraftStartDate('');
+    setDraftEndDate('');
+    setNotice('');
+  };
+
+  const editDraft = (draft: AdminSeasonManagement['drafts'][number]) => {
+    setEditingId(draft.id);
+    setDraftName(draft.name);
+    setDraftStartDate(draft.start_date);
+    setDraftEndDate(draft.end_date);
+    setNotice('');
+  };
+
+  const saveDraft = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy('draft');
+    setError('');
+    setNotice('');
+    try {
+      let resultNotice = 'Draft season created.';
+      if (editingId) {
+        await api.adminUpdateSeason(editingId, { name: draftName, start_date: draftStartDate, end_date: draftEndDate });
+        resultNotice = 'Draft season updated.';
+      } else {
+        await api.adminCreateSeason({ name: draftName, start_date: draftStartDate, end_date: draftEndDate });
+      }
+      await load();
+      startNewDraft();
+      setNotice(resultNotice);
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const activateDraft = async (seasonId: string) => {
+    setBusy(`activate-${seasonId}`);
+    setError('');
+    try {
+      await api.adminActivateSeason(seasonId);
+      setNotice('Season activated.');
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const previewTransition = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!data?.current) return;
+    setBusy('preview');
+    setError('');
+    try {
+      const result = await api.adminSeasonTransitionPreview({
+        current_season_id: data.current.id,
+        name: nextName,
+        start_date: nextStartDate,
+        end_date: nextEndDate,
+      });
+      setPreview(result.data);
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const transition = async () => {
+    if (!data?.current || confirmation !== 'RESET SEASON') return;
+    setBusy('transition');
+    setError('');
+    try {
+      await api.adminSeasonTransition({
+        current_season_id: data.current.id,
+        name: nextName,
+        start_date: nextStartDate,
+        end_date: nextEndDate,
+        confirmation,
+      });
+      setNotice('Season transition completed. Lifetime progression was preserved.');
+      setConfirmation('');
+      setPreview(null);
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const showDetail = async (seasonId: string) => {
+    setBusy(`detail-${seasonId}`);
+    setError('');
+    try {
+      const result = await api.adminSeasonDetail(seasonId);
+      setDetail(result.data);
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  return (
+    <div className="admin-season-management">
+      {loading && <Status kind="loading">LOADING SEASON DATA...</Status>}
+      {error && <Status kind="error">{error}</Status>}
+      {notice && <Status kind="empty">{notice}</Status>}
+      {!loading && data?.current && (
+        <Panel title="CURRENT SEASON" icon="trophy.png">
+          <div className="admin-season-current-grid">
+            <div>
+              <span className="admin-season-label">SEASON {data.current.season_number}</span>
+              <strong>{data.current.name}</strong>
+              <span>{data.current.start_date} → {data.current.end_date}</span>
+            </div>
+            <span className={`admin-status admin-season-status admin-season-status--${data.current.status.toLowerCase()}`}>
+              {data.current.status}
+            </span>
+            <div className="admin-season-metrics">
+              <span><strong>{data.current.total_participants}</strong> PARTICIPANTS</span>
+              <span><strong>{data.current.total_xp}</strong> XP</span>
+              <span><strong>{data.current.total_distance_km.toFixed(1)}</strong> KM</span>
+            </div>
+          </div>
+        </Panel>
+      )}
+      {canWrite && (
+        <Panel title={editingId ? 'EDIT DRAFT SEASON' : 'SEASON CONFIGURATION'} icon="level.png">
+          <form className="admin-form-grid admin-season-form" onSubmit={(event) => void saveDraft(event)}>
+            <label htmlFor="season-name">NAME<input id="season-name" value={draftName} onChange={(event) => setDraftName(event.target.value)} required /></label>
+            <label htmlFor="season-start">START DATE<input id="season-start" type="date" value={draftStartDate} onChange={(event) => setDraftStartDate(event.target.value)} required /></label>
+            <label htmlFor="season-end">END DATE<input id="season-end" type="date" value={draftEndDate} onChange={(event) => setDraftEndDate(event.target.value)} required /></label>
+            <div className="admin-season-actions">
+              <button className="admin-button" type="submit" disabled={busy !== ''}>
+                {busy === 'draft' ? 'SAVING...' : editingId ? 'SAVE DRAFT' : 'CREATE DRAFT'}
+              </button>
+              {editingId && <button className="admin-button secondary" type="button" onClick={startNewDraft}>CANCEL</button>}
+            </div>
+          </form>
+          <p className="admin-season-help">Season dates use Asia/Jakarta activity dates. Lifetime XP and history remain unchanged.</p>
+        </Panel>
+      )}
+      {!loading && data?.drafts.map((draft) => (
+        <Panel title={`DRAFT · SEASON ${draft.season_number}`} icon="level.png" key={draft.id}>
+          <div className="admin-season-draft-row">
+            <div><strong>{draft.name}</strong><span>{draft.start_date} → {draft.end_date}</span></div>
+            <div className="admin-season-actions">
+              {canWrite && <button className="admin-button" type="button" onClick={() => editDraft(draft)}>EDIT</button>}
+              {isSuperAdmin && <button className="admin-button" type="button" disabled={busy !== ''} onClick={() => void activateDraft(draft.id)}>{busy === `activate-${draft.id}` ? 'ACTIVATING...' : 'ACTIVATE'}</button>}
+            </div>
+          </div>
+        </Panel>
+      ))}
+      {!loading && data?.current && isSuperAdmin && (
+        <Panel title="RESET & START NEW SEASON" icon="lock.png">
+          <form className="admin-season-transition" onSubmit={(event) => void previewTransition(event)}>
+            <p>Preview the archive snapshot before starting the next season. Lifetime progression is preserved.</p>
+            <label htmlFor="next-season-name">NEXT SEASON NAME<input id="next-season-name" value={nextName} onChange={(event) => setNextName(event.target.value)} required /></label>
+            <label htmlFor="next-season-start">START DATE<input id="next-season-start" type="date" value={nextStartDate} onChange={(event) => setNextStartDate(event.target.value)} required /></label>
+            <label htmlFor="next-season-end">END DATE<input id="next-season-end" type="date" value={nextEndDate} onChange={(event) => setNextEndDate(event.target.value)} required /></label>
+            <button className="admin-button" type="submit" disabled={busy !== ''}>{busy === 'preview' ? 'PREVIEWING...' : 'PREVIEW NEW SEASON'}</button>
+          </form>
+          {preview && (
+            <div className="admin-season-preview">
+              <strong>ARCHIVE {preview.current.name} → START {preview.next.name}</strong>
+              <span>{preview.current.total_participants} participants · {preview.current.total_xp} XP · {preview.current.total_distance_km.toFixed(1)} KM archived</span>
+              <label htmlFor="season-confirmation">TYPE RESET SEASON TO CONFIRM<input id="season-confirmation" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} placeholder="RESET SEASON" /></label>
+              <button className="admin-button danger" type="button" disabled={busy !== '' || confirmation !== 'RESET SEASON'} onClick={() => void transition()}>
+                {busy === 'transition' ? 'RESETTING...' : 'RESET SEASON'}
+              </button>
+            </div>
+          )}
+        </Panel>
+      )}
+      {!loading && data?.history.length ? (
+        <Panel title="SEASON HISTORY" icon="adventure.png">
+          {data.history.map((item) => (
+            <div className="admin-season-history-row" key={item.id}>
+              <div><strong>SEASON {item.season_number} · {item.name}</strong><span>{item.start_date} → {item.end_date}</span></div>
+              <div className="admin-season-actions"><span className="admin-status">ARCHIVED</span><button className="admin-button" type="button" disabled={busy !== ''} onClick={() => void showDetail(item.id)}>DETAIL</button></div>
+            </div>
+          ))}
+        </Panel>
+      ) : null}
+      {detail && (
+        <Panel title={`ARCHIVED DETAIL · SEASON ${detail.season_number}`} icon="trophy.png">
+          <div className="admin-season-metrics"><span><strong>{detail.total_participants}</strong> PARTICIPANTS</span><span><strong>{detail.total_xp}</strong> XP</span><span><strong>{detail.total_distance_km.toFixed(1)}</strong> KM</span></div>
+          <button className="admin-button secondary" type="button" onClick={() => setDetail(null)}>CLOSE DETAIL</button>
+        </Panel>
+      )}
+    </div>
+  );
 }
 
 function normalizeAdminSession(
@@ -836,6 +1075,7 @@ function AdminConsole({
   const [participantSubtab, setParticipantSubtab] = useState<
     'participants' | 'strava-verification'
   >('participants');
+  const [masterDataSubtab, setMasterDataSubtab] = useState<'catalog' | 'seasons'>('catalog');
   const [stravaVerifications, setStravaVerifications] = useState<
     Awaited<ReturnType<typeof api.adminStravaVerifications>>['data']['items']
   >([]);
@@ -988,6 +1228,9 @@ function AdminConsole({
   >([]);
   const [activityImportQuery, setActivityImportQuery] = useState('');
   const [activityImportStatus, setActivityImportStatus] = useState('');
+  const [activityImportStatusCounts, setActivityImportStatusCounts] = useState<
+    Record<string, number>
+  >({});
   const [ocrImports, setOcrImports] = useState<
     Awaited<ReturnType<typeof api.adminOcrSubmissions>>['data']['items']
   >([]);
@@ -1255,6 +1498,7 @@ function AdminConsole({
       setActivities(rows.data.items);
       setActivityTotal(rows.data.total);
       setActivityImports(importRows.data.items);
+      setActivityImportStatusCounts(importRows.data.status_counts ?? {});
       void api
         .adminOcrSubmissions()
         .then((ocrRows) => setOcrImports(ocrRows.data.items))
@@ -2287,6 +2531,34 @@ function AdminConsole({
       setParticipantMutationBusy(null);
     }
   }
+  async function deleteParticipantPermanently(person: AdminParticipant) {
+    if (participantMutationBusy) return;
+    const label = person.nickname || person.nik_masked;
+    if (
+      !window.confirm(
+        `PERMANENTLY DELETE ${label}? This removes activity history, import queue, XP, rewards, streaks, attendance, Strava binding, wardrobe ownership, credentials, and participant sessions. This cannot be undone.`,
+      )
+    ) {
+      return;
+    }
+    setParticipantMutationBusy(`delete:${person.participant_id}`);
+    setError('');
+    try {
+      const result = await api.adminDeleteParticipant(person.participant_id);
+      await load();
+      const deletedTables = Object.entries(result.data.deleted_counts)
+        .filter(([, count]) => count > 0)
+        .map(([table, count]) => `${table}: ${count}`)
+        .join(', ');
+      setParticipantNotice(
+        `Participant permanently deleted. ${deletedTables || 'No related rows found.'}`,
+      );
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setParticipantMutationBusy(null);
+    }
+  }
   async function verifyStravaAccount(
     item: (typeof stravaVerifications)[number],
   ) {
@@ -2341,6 +2613,29 @@ function AdminConsole({
     setError('');
     try {
       await api.adminRevokeStravaVerification(item.id);
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setStravaVerificationBusy(null);
+    }
+  }
+  async function unbindStravaAccount(
+    item: (typeof stravaVerifications)[number],
+  ) {
+    if (
+      session.role !== 'SUPER_ADMIN' ||
+      stravaVerificationBusy ||
+      !window.confirm(
+        'UNBIND this Strava account from the participant? Future imports will stop until a new binding is verified.',
+      )
+    ) {
+      return;
+    }
+    setStravaVerificationBusy(item.id);
+    setError('');
+    try {
+      await api.adminUnbindStravaVerification(item.id);
       await load();
     } catch (reason) {
       setError(messageOf(reason));
@@ -2528,31 +2823,27 @@ function AdminConsole({
                       className="admin-inline-form"
                       onSubmit={(event) => void createParticipant(event)}
                     >
-                      <label htmlFor="new-nik">NIK</label>
-                      <input
+                      <label htmlFor="new-nik">NIK<input
                         id="new-nik"
                         value={newNik}
                         onChange={(event) => setNewNik(event.target.value)}
                         required
-                      />
-                      <label htmlFor="new-nickname">NICKNAME</label>
-                      <input
+                      /></label>
+                      <label htmlFor="new-nickname">NICKNAME<input
                         id="new-nickname"
                         value={newNickname}
                         onChange={(event) => setNewNickname(event.target.value)}
                         required
-                      />
-                      <label htmlFor="new-pin">PIN</label>
-                      <input
+                      /></label>
+                      <label htmlFor="new-pin">PIN<input
                         id="new-pin"
                         type="password"
                         value={newPin}
                         onChange={(event) => setNewPin(event.target.value)}
                         minLength={4}
                         required
-                      />
-                      <label htmlFor="new-guild">GUILD</label>
-                      <select
+                      /></label>
+                      <label htmlFor="new-guild">GUILD<select
                         id="new-guild"
                         value={newGuild}
                         onChange={(event) => setNewGuild(event.target.value)}
@@ -2563,7 +2854,7 @@ function AdminConsole({
                             {guild.display_name || guild.name}
                           </option>
                         ))}
-                      </select>
+                      </select></label>
                       <button className="admin-button" type="submit">
                         CREATE PARTICIPANT
                       </button>
@@ -2577,15 +2868,13 @@ function AdminConsole({
                     void load();
                   }}
                 >
-                  <label htmlFor="participant-search">SEARCH</label>
-                  <input
+                  <label htmlFor="participant-search">SEARCH<input
                     id="participant-search"
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
                     placeholder="NIK or nickname"
-                  />
-                  <label htmlFor="participant-status-filter">STATUS</label>
-                  <select
+                  /></label>
+                  <label htmlFor="participant-status-filter">STATUS<select
                     id="participant-status-filter"
                     value={statusFilter}
                     onChange={(event) => setStatusFilter(event.target.value)}
@@ -2594,7 +2883,7 @@ function AdminConsole({
                     <option value="active">ACTIVE</option>
                     <option value="inactive">INACTIVE</option>
                     <option value="suspended">SUSPENDED</option>
-                  </select>
+                  </select></label>
                   <button className="admin-button" type="submit">
                     SEARCH
                   </button>
@@ -2721,6 +3010,19 @@ function AdminConsole({
                               `archive:${person.participant_id}`
                                 ? 'ARCHIVING...'
                                 : 'ARCHIVE'}
+                            </button>
+                            <button
+                              className="admin-button danger"
+                              type="button"
+                              disabled={participantMutationBusy !== null}
+                              onClick={() =>
+                                void deleteParticipantPermanently(person)
+                              }
+                            >
+                              {participantMutationBusy ===
+                              `delete:${person.participant_id}`
+                                ? 'DELETING...'
+                                : 'DELETE PERMANENTLY'}
                             </button>
                           </div>
                         </details>
@@ -2889,9 +3191,15 @@ function AdminConsole({
                                   </>
                                 )}
                                 {item.status === 'VERIFIED' && (
-                                  <button className="admin-button danger" type="button" disabled={stravaVerificationBusy !== null} onClick={() => void revokeStravaAccount(item)}>
-                                    {stravaVerificationBusy === item.id ? 'REVOKING...' : 'REVOKE BINDING'}
-                                  </button>
+                                  session.role === 'SUPER_ADMIN' ? (
+                                    <button className="admin-button danger" type="button" disabled={stravaVerificationBusy !== null} onClick={() => void unbindStravaAccount(item)}>
+                                      {stravaVerificationBusy === item.id ? 'UNBINDING...' : 'UNBIND BINDING'}
+                                    </button>
+                                  ) : (
+                                    <button className="admin-button danger" type="button" disabled={stravaVerificationBusy !== null} onClick={() => void revokeStravaAccount(item)}>
+                                      {stravaVerificationBusy === item.id ? 'REVOKING...' : 'REVOKE BINDING'}
+                                    </button>
+                                  )
                                 )}
                               </div>
                             )}
@@ -4234,8 +4542,8 @@ function AdminConsole({
                           STRAVA ACTIVITY QUEUE
                         </h3>
                         <p className="admin-field-hint">
-                          Valid mapped activities are processed automatically.
-                          Unmapped athletes remain available for recovery.
+                          Imports stay FIFO and one item is processed at a time.
+                          Extraction details below are the saved report; no screenshot is retained.
                         </p>
                       </div>
                       <div className="admin-filter-grid">
@@ -4271,61 +4579,54 @@ function AdminConsole({
                         </label>
                       </div>
                     </div>
+                    <div className="admin-import-summary" aria-label="Strava import queue summary">
+                      {(['QUEUED', 'PROCESSING', 'DELIVERED', 'FAILED'] as const).map((status) => (
+                        <div key={status}>
+                          <span>{status}</span>
+                          <strong>{activityImportStatusCounts[status] ?? 0}</strong>
+                        </div>
+                      ))}
+                    </div>
                     {activityImports.length === 0 ? (
                       <Status kind="empty">
                         NO ACTIVITY IMPORT SUBMISSIONS
                       </Status>
                     ) : (
-                      activityImports.map((item) => (
-                        <div className="admin-row" key={item.id}>
-                          <span>
-                            Participant:{' '}
-                            {item.nik || item.nickname || 'NIK unavailable'}
-                          </span>
-                          <span>
-                            Athlete: {item.athlete_name || 'Unknown athlete'}
-                          </span>
-                          <span>
-                            Submitted:{' '}
-                            {new Date(item.created_at).toLocaleString('id-ID')}
-                          </span>
-                          <strong>
-                            {String(
-                              item.activity.activity_title ||
-                                item.source_url ||
-                                'STRAVA ACTIVITY',
-                            )}
-                          </strong>
-                          <span>
-                            {item.activity_id} · Athlete{' '}
-                            {item.athlete_id || 'PENDING'}
-                          </span>
-                          {item.failure_reason && (
-                            <span>Failure: {item.failure_reason}</span>
-                          )}
-                          {session.permissions.includes('activities.write') &&
-                            item.status === 'FAILED' && (
-                              <button
-                                className="admin-button"
-                                type="button"
-                                disabled={activityQueueBusy !== null}
-                                onClick={() =>
-                                  void retryActivityImport(item.id)
-                                }
-                              >
-                                {activityQueueBusy === item.id
-                                  ? 'QUEUING...'
-                                  : 'RETRY'}
-                              </button>
-                            )}
-                          <span>
-                            {item.nik || 'NIK unavailable'} · {item.status}
-                          </span>
-                          <span>
-                            {String(item.activity.distance_km ?? '—')} KM
-                          </span>
-                        </div>
-                      ))
+                      activityImports.map((item) => {
+                        const report = item.extraction_report;
+                        const reportDate = report.activity_date || report.start_date_utc;
+                        return (
+                          <article className="admin-import-card" key={item.id}>
+                            <div className="admin-import-card-heading">
+                              <div>
+                                <strong>{String(report.activity_title || item.source_url || 'STRAVA ACTIVITY')}</strong>
+                                <span>{item.nik || item.nickname || 'NIK unavailable'} · submitted {new Date(item.created_at).toLocaleString('id-ID')}</span>
+                              </div>
+                              <span className={`admin-status ${item.status.toLowerCase()}`}>{item.status}</span>
+                            </div>
+                            <div className="admin-import-report" aria-label="Extraction report">
+                              <div><span>EXTRACTION</span><strong className={report.extracted ? 'is-ready' : 'is-incomplete'}>{report.status}</strong></div>
+                              <div><span>ATHLETE</span><strong>{report.athlete_name || item.athlete_name || '—'}</strong><small>ID {report.athlete_id || item.athlete_id || 'PENDING'}</small></div>
+                              <div><span>ACTIVITY ID</span><strong>{report.activity_id || item.activity_id || '—'}</strong></div>
+                              <div><span>ACTIVITY DATE</span><strong>{reportDate ? formatExtractedActivityDate(String(reportDate).slice(0, 10)) : 'N/A'}</strong></div>
+                              <div><span>DISTANCE</span><strong>{report.distance_km ?? '—'} KM</strong></div>
+                              <div><span>DURATION</span><strong>{formatOcrDuration(report.duration_seconds)}</strong></div>
+                              <div><span>PACE</span><strong>{report.pace_seconds_per_km != null ? `${report.pace_seconds_per_km} sec/km` : '—'}</strong></div>
+                              <div><span>ELEVATION</span><strong>{report.elevation_gain_meters != null ? `${report.elevation_gain_meters} m` : '—'}</strong></div>
+                            </div>
+                            {report.missing_required_fields.length > 0 && <p className="admin-field-hint">Missing required: {report.missing_required_fields.join(', ')}</p>}
+                            {item.failure_reason && <p className="admin-import-error">{item.failure_reason}</p>}
+                            <div className="admin-import-card-footer">
+                              <a href={report.source_url || item.source_url} target="_blank" rel="noreferrer">OPEN STRAVA LINK</a>
+                              {session.permissions.includes('activities.write') && item.status === 'FAILED' && (
+                                <button className="admin-button" type="button" disabled={activityQueueBusy !== null} onClick={() => void retryActivityImport(item.id)}>
+                                  {activityQueueBusy === item.id ? 'QUEUING...' : 'RETRY'}
+                                </button>
+                              )}
+                            </div>
+                          </article>
+                        );
+                      })
                     )}
                   </section>
                 ) : (
@@ -5181,6 +5482,27 @@ function AdminConsole({
             )}
             {tab === 'master-data' && (
               <>
+                <div className="admin-subtabs" role="tablist" aria-label="Master data sections">
+                  <button
+                    type="button"
+                    className={masterDataSubtab === 'catalog' ? 'active' : ''}
+                    role="tab"
+                    aria-selected={masterDataSubtab === 'catalog'}
+                    onClick={() => setMasterDataSubtab('catalog')}
+                  >
+                    MASTER DATA
+                  </button>
+                  <button
+                    type="button"
+                    className={masterDataSubtab === 'seasons' ? 'active' : ''}
+                    role="tab"
+                    aria-selected={masterDataSubtab === 'seasons'}
+                    onClick={() => setMasterDataSubtab('seasons')}
+                  >
+                    SEASON MANAGEMENT
+                  </button>
+                </div>
+                {masterDataSubtab === 'catalog' && <>
                 {session.permissions.includes('xp.adjust') && (
                   <Panel title="XP ADJUSTMENT" icon="trophy.png">
                     <form
@@ -5481,6 +5803,8 @@ function AdminConsole({
                     </div>
                   ))}
                 </Panel>
+                </>}
+                {masterDataSubtab === 'seasons' && <SeasonManagement session={session} />}
               </>
             )}
             {tab === 'characters' && (

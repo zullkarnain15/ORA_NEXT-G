@@ -619,6 +619,14 @@ function Home({
             : ' · MAX LEVEL'}
         </p>
       </OrathiaCard>
+      {stats.season && (
+        <div className="orathia-season-strip" aria-label="Current season summary">
+          <span className="eyebrow">SEASON {stats.season.season_number}</span>
+          <strong>{stats.season.name}</strong>
+          <span>{stats.season.season_xp} XP</span>
+          <span>RANK {stats.season.rank ? `#${stats.season.rank}` : '—'}</span>
+        </div>
+      )}
       <div className="orathia-stat-grid">
         <OrathiaStat
           label="ACTIVITIES"
@@ -1454,17 +1462,19 @@ function GuildPage({ session }: { session: Session }) {
   const [guild, setGuild] = useState<GuildData | null>(null);
   const [board, setBoard] = useState<LeaderboardData | null>(null);
   const [error, setError] = useState('');
+  const [rankingMode, setRankingMode] = useState<'SEASON' | 'LIFETIME'>('SEASON');
   const [view, setView] = useState<'MY_GUILD' | 'GLOBAL' | 'GUILDS'>(
     'MY_GUILD',
   );
   useEffect(() => {
-    void Promise.all([api.guild(), api.leaderboard('GLOBAL')])
+    setError('');
+    void Promise.all([api.guild(rankingMode), api.leaderboard('GLOBAL', 'TOTAL_XP', rankingMode)])
       .then(([guildResult, boardResult]) => {
         setGuild(guildResult.data);
         setBoard(boardResult.data);
       })
       .catch((reason) => setError(messageOf(reason)));
-  }, []);
+  }, [rankingMode]);
   return (
     <div className="guild-page">
       <header className="guild-page-header">
@@ -1472,6 +1482,24 @@ function GuildPage({ session }: { session: Session }) {
         <p>YOUR ADVENTURE COMMUNITY</p>
       </header>
       {error && <Status kind="error">{error}</Status>}
+      <div
+        className="tab-row guild-ranking-mode-tabs"
+        role="tablist"
+        aria-label="Ranking period"
+      >
+        {(['SEASON', 'LIFETIME'] as const).map((mode) => (
+          <button
+            key={mode}
+            type="button"
+            className={rankingMode === mode ? 'active' : ''}
+            role="tab"
+            aria-selected={rankingMode === mode}
+            onClick={() => setRankingMode(mode)}
+          >
+            {mode}
+          </button>
+        ))}
+      </div>
       <div
         className="tab-row guild-view-tabs"
         role="tablist"
@@ -1517,7 +1545,7 @@ function GuildPage({ session }: { session: Session }) {
       )}
       {view === 'GLOBAL' && (
         <Panel
-          title="GLOBAL RANKING"
+          title={`GLOBAL RANKING · ${rankingMode}`}
           icon="trophy.png"
           className="guild-panel guild-ranking-panel ora-pixel-frame"
           frameContent
@@ -1686,7 +1714,7 @@ function GuildPage({ session }: { session: Session }) {
       ) : null}
       {view === 'GUILDS' && (
         <Panel
-          title="GUILD RANKING"
+          title={`GUILD RANKING · ${rankingMode}`}
           icon="guild.png"
           className="guild-panel guild-ranking-panel ora-pixel-frame"
           frameContent

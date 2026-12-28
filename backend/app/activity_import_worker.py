@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 
 from .config import Settings
 from .database import configured_engine, session_factory
@@ -27,6 +27,10 @@ from .services import submit_activity
 from .strava_control import StravaControlError, request_browser_control
 
 logger = logging.getLogger("ora_next_g.activity_import")
+
+# All API processes may start the queue worker.  A PostgreSQL advisory lock
+# makes the single-flight guarantee process-wide, not just per Python process.
+ACTIVITY_IMPORT_QUEUE_LOCK_KEY = 86120317
 
 
 class ActivityExtractionError(Exception):
@@ -71,8 +75,21 @@ class ActivityImportQueueWorker:
         engine = configured_engine()
         if engine is None:
             return False
-        session = session_factory(engine)()
+        # Keep the session bound to this exact connection: PostgreSQL
+        # advisory locks are connection-scoped and the worker commits while it
+        # processes one item.
+        connection = engine.connect()
+        session = None
+        lock_acquired = False
         try:
+            lock_acquired = bool(
+                connection.scalar(
+                    select(func.pg_try_advisory_lock(ACTIVITY_IMPORT_QUEUE_LOCK_KEY))
+                )
+            )
+            if not lock_acquired:
+                return False
+            session = session_factory(connection)()
             row = session.scalar(
                 select(ActivityImportSubmission)
                 .where(
@@ -114,7 +131,13 @@ class ActivityImportQueueWorker:
             self._resolve_one(session, row, use_stored_payload=use_stored_payload)
             return True
         finally:
-            session.close()
+            if session is not None:
+                session.close()
+            if lock_acquired:
+                connection.scalar(
+                    select(func.pg_advisory_unlock(ACTIVITY_IMPORT_QUEUE_LOCK_KEY))
+                )
+            connection.close()
 
     def _process_ocr_one(self, session, row: ActivityImportSubmission) -> None:
         try:

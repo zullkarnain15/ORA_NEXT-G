@@ -249,7 +249,9 @@ def participant_context(session: Session, participant: Participant) -> dict:
     }
 
 
-def stats_payload(session: Session, participant: Participant) -> dict:
+def stats_payload(
+    session: Session, participant: Participant, *, include_season: bool = False
+) -> dict:
     balance = session.get(XPBalance, participant.id)
     total_xp = balance.total_xp if balance else 0
     activity_count, distance, duration = session.execute(
@@ -260,7 +262,7 @@ def stats_payload(session: Session, participant: Participant) -> dict:
         ).where(Activity.participant_id == participant.id, Activity.status == "accepted")
     ).one()
     level = level_payload(session, total_xp)
-    return {
+    result = {
         "total_xp": total_xp,
         "current_level": level["current_level"],
         "current_level_name": level["current_level_name"],
@@ -270,6 +272,11 @@ def stats_payload(session: Session, participant: Participant) -> dict:
         "total_distance_km": float(distance or 0),
         "total_duration_seconds": int(duration or 0),
     }
+    if include_season:
+        from .season_services import participant_season_snapshot
+
+        result["season"] = participant_season_snapshot(session, participant)
+    return result
 
 
 def login(
@@ -382,6 +389,8 @@ def _grant_xp(
     reward_type: str,
     occurred_at: datetime,
     metadata: dict | None = None,
+    *,
+    season_at: datetime | None = None,
 ) -> None:
     if xp < 0:
         raise DomainError("INVALID_REWARD", "XP reward cannot be negative.", 500)
@@ -416,6 +425,9 @@ def _grant_xp(
     balance.total_xp += xp
     balance.current_level = _active_level(session, balance.total_xp).level
     balance.recalculated_at = utc_now()
+    from .season_services import add_season_xp
+
+    add_season_xp(session, participant, xp, season_at or occurred_at)
 
 
 def submit_activity(session: Session, participant: Participant, payload: dict) -> dict:
@@ -479,6 +491,9 @@ def submit_activity(session: Session, participant: Participant, payload: dict) -
     )
     session.add(activity)
     session.flush()
+    from .season_services import add_season_activity
+
+    add_season_activity(session, participant, distance, started_at)
     for point in payload.get("gps_points", []) or []:
         session.add(ActivityGPSPoint(activity_id=activity.id, **point))
     xp = activity_xp(
@@ -495,6 +510,7 @@ def submit_activity(session: Session, participant: Participant, payload: dict) -
         f"activity:{activity.id}",
         "activity",
         ended_at,
+        season_at=started_at,
     )
     streak_day = local_date(ended_at)
     if not session.scalar(
@@ -1129,7 +1145,7 @@ def leaderboard(session: Session, participant: Participant, scope: str, metric: 
     }
 
 
-def guild_summary(session: Session, participant: Participant) -> dict:
+def guild_summary(session: Session, participant: Participant, ranking: str = "LIFETIME") -> dict:
     membership = session.scalars(
         select(ParticipantMembership).where(
             ParticipantMembership.participant_id == participant.id,
@@ -1142,6 +1158,77 @@ def guild_summary(session: Session, participant: Participant) -> dict:
         for item in _roster(session)
         if membership and item["membership"] and item["membership"].guild_id == membership.guild_id
     ]
+    ranking_mode = ranking.upper()
+    if ranking_mode == "SEASON":
+        from .season_services import season_guild_rankings, season_meta
+
+        season_rankings, season = season_guild_rankings(session)
+        if season:
+            from .models import SeasonParticipantStat
+
+            season_stats = {
+                row.participant_id: row
+                for row in session.scalars(
+                    select(SeasonParticipantStat).where(
+                        SeasonParticipantStat.season_id == season.id
+                    )
+                ).all()
+            }
+            current_guild_row = next(
+                (
+                    row
+                    for row in season_rankings
+                    if row["guild_id"] == (str(guild.id) if guild else None)
+                ),
+                None,
+            )
+            return {
+                "status": "ACTIVE" if guild else "NO_GUILD",
+                "ranking": "SEASON",
+                "season": season_meta(season),
+                "guild": {
+                    "id": str(guild.id),
+                    "name": guild.display_name or guild.name,
+                    "emblem": "/local-ora-assets/guild.png",
+                    "member_count": current_guild_row["member_count"] if current_guild_row else 0,
+                    "total_xp": current_guild_row["season_xp"] if current_guild_row else 0,
+                    "total_distance_km": current_guild_row["season_distance_km"] if current_guild_row else 0.0,
+                    "total_activities": current_guild_row["season_activity_count"] if current_guild_row else 0,
+                }
+                if guild
+                else None,
+                "members": [
+                    {
+                        "nickname": item["participant"].nickname or item["participant"].nik,
+                        "total_xp": int(season_stats.get(item["participant"].id).season_xp)
+                        if season_stats.get(item["participant"].id)
+                        else 0,
+                        "current_level": item["stats"]["current_level"],
+                        "total_distance_km": float(
+                            season_stats.get(item["participant"].id).season_distance_km
+                        )
+                        if season_stats.get(item["participant"].id)
+                        else 0.0,
+                    }
+                    for item in members
+                ],
+                "guild_rankings": [
+                    {
+                        "rank": row["rank"],
+                        "id": row["guild_id"] or "NO_GUILD",
+                        "emblem": "/local-ora-assets/guild.png",
+                        "name": row["name"],
+                        "member_count": row["member_count"],
+                        "total_xp": row["season_xp"],
+                        "total_distance_km": row["season_distance_km"],
+                        "season_xp": row["season_xp"],
+                        "season_distance_km": row["season_distance_km"],
+                        "season_activity_count": row["season_activity_count"],
+                    }
+                    for row in season_rankings[:50]
+                ],
+            }
+
     guild_rankings = []
     for guild_row in session.scalars(
         select(Guild).where(func.lower(Guild.status) == "active").order_by(Guild.name)
@@ -1166,6 +1253,8 @@ def guild_summary(session: Session, participant: Participant) -> dict:
         item["rank"] = index
     return {
         "status": "ACTIVE" if guild else "NO_GUILD",
+        "ranking": "LIFETIME",
+        "season": None,
         "guild": {
             "id": str(guild.id),
             "name": guild.display_name or guild.name,

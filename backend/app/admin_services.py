@@ -7,28 +7,44 @@ from datetime import timedelta
 from uuid import uuid4
 from xml.etree import ElementTree
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .config import Settings
 from .models import (
     Activity,
+    ActivityDuplicateRelation,
+    ActivityGPSPoint,
+    ActivityImportSubmission,
+    ActivitySyncAttempt,
     AdminCredential,
     AdminPermission,
     AdminRole,
     AdminRolePermission,
     AdminSession,
+    AttendanceRecord,
     AuditEvent,
+    AuraOwnership,
+    CharacterOwnership,
+    CharacterSetting,
     Division,
     Guild,
     Participant,
     ParticipantCredential,
     ParticipantMembership,
     ParticipantSession,
+    ParticipantTitleSetting,
+    QuestClaim,
+    RewardTransaction,
+    SeasonParticipantStat,
+    StravaAccountVerification,
     StravaAthlete,
     StravaAthleteMapping,
     StravaPendingActivity,
+    StreakFact,
+    TitleOwnership,
+    WardrobeGM,
     XPBalance,
     XPLedger,
 )
@@ -663,6 +679,9 @@ def commit_xp_adjustment(
             metadata_json={"reason": reason.strip()},
         )
     )
+    from .season_services import add_season_xp
+
+    add_season_xp(session, participant, delta, now)
     balance.total_xp = preview["resulting_xp"]
     balance.current_level = preview["resulting_level"]
     balance.recalculated_at = now
@@ -878,6 +897,117 @@ def archive_participant(session: Session, principal: dict, participant_id: str) 
     )
     session.commit()
     return {"archived": True, "status": participant.status.upper(), "sessions_revoked": revoked}
+
+
+def delete_participant_permanently(
+    session: Session, principal: dict, participant_id: str
+) -> dict:
+    if principal["role"] != "SUPER_ADMIN":
+        raise DomainError(
+            "PARTICIPANT_DELETE_FORBIDDEN",
+            "Permanent participant deletion requires SUPER_ADMIN.",
+            403,
+        )
+    participant = session.scalar(
+        select(Participant)
+        .where(Participant.public_id == participant_id)
+        .with_for_update()
+    ) or session.get(Participant, participant_id)
+    if not participant:
+        raise DomainError("PARTICIPANT_NOT_FOUND", "Participant not found.", 404)
+
+    participant_id_value = participant.id
+    activity_ids = list(
+        session.scalars(
+            select(Activity.id).where(Activity.participant_id == participant_id_value)
+        ).all()
+    )
+    deleted_counts: dict[str, int] = {}
+
+    def remove(model, condition) -> None:
+        result = session.execute(delete(model).where(condition))
+        deleted_counts[model.__tablename__] = int(result.rowcount or 0)
+
+    if activity_ids:
+        remove(
+            ActivityGPSPoint,
+            ActivityGPSPoint.activity_id.in_(activity_ids),
+        )
+        remove(
+            ActivitySyncAttempt,
+            ActivitySyncAttempt.activity_id.in_(activity_ids),
+        )
+        remove(
+            ActivityDuplicateRelation,
+            or_(
+                ActivityDuplicateRelation.duplicate_activity_id.in_(activity_ids),
+                ActivityDuplicateRelation.canonical_activity_id.in_(activity_ids),
+            ),
+        )
+    remove(
+        ActivityImportSubmission,
+        or_(
+            ActivityImportSubmission.participant_id == participant_id_value,
+            ActivityImportSubmission.imported_activity_id.in_(activity_ids)
+            if activity_ids
+            else ActivityImportSubmission.id.is_(None),
+        ),
+    )
+    if activity_ids:
+        remove(Activity, Activity.id.in_(activity_ids))
+    else:
+        deleted_counts[Activity.__tablename__] = 0
+
+    participant_models = (
+        ParticipantCredential,
+        WardrobeGM,
+        ParticipantSession,
+        ParticipantMembership,
+        QuestClaim,
+        SeasonParticipantStat,
+        XPLedger,
+        XPBalance,
+        StreakFact,
+        AttendanceRecord,
+        RewardTransaction,
+        StravaAthleteMapping,
+        StravaAccountVerification,
+        TitleOwnership,
+        ParticipantTitleSetting,
+        AuraOwnership,
+        CharacterOwnership,
+        CharacterSetting,
+    )
+    for model in participant_models:
+        remove(model, model.participant_id == participant_id_value)
+
+    audit_unlinked = session.execute(
+        update(AuditEvent)
+        .where(AuditEvent.participant_id == participant_id_value)
+        .values(participant_id=None)
+    )
+    deleted_counts["audit_events_unlinked"] = int(audit_unlinked.rowcount or 0)
+    nik_masked = _masked_nik(participant.nik)
+    public_id = str(participant.public_id)
+    _audit(
+        session,
+        principal,
+        "participant.delete",
+        "participant",
+        public_id,
+        "SUCCESS",
+        {"nik_masked": nik_masked, "deleted_counts": deleted_counts},
+        None,
+    )
+    session.delete(participant)
+    deleted_counts[Participant.__tablename__] = 1
+    session.commit()
+    return {
+        "deleted": True,
+        "participant_id": public_id,
+        "nik_masked": nik_masked,
+        "deleted_counts": deleted_counts,
+    }
 
 
 def register_strava_athlete(

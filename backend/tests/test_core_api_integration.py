@@ -15,10 +15,14 @@ from app.main import app
 from app.models import (
     Activity,
     ActivityDuplicateRelation,
+    ActivityGPSPoint,
     ActivityImportSubmission,
+    ActivitySyncAttempt,
     AdminCredential,
     AdminRole,
+    AdminSession,
     AttendanceRewardRule,
+    AuditEvent,
     Configuration,
     Division,
     Event,
@@ -28,11 +32,18 @@ from app.models import (
     ParticipantMembership,
     Quest,
     RewardTransaction,
+    Season,
+    SeasonParticipantStat,
+    StravaAccountVerification,
     StravaAthleteMapping,
+    StreakFact,
+    WardrobeGM,
+    XPBalance,
     XPLedger,
 )
-from app.security import hash_pin, hash_qr_token
-from app.services import _quest_progress, in_quest_period, period_key
+from app.season_services import season_leaderboard, transition_preview, transition_season
+from app.security import hash_pin, hash_qr_token, hash_session_token
+from app.services import _grant_xp, _quest_progress, in_quest_period, period_key, submit_activity
 from fastapi.testclient import TestClient
 
 pytestmark = pytest.mark.integration
@@ -835,6 +846,10 @@ def test_admin_roles_enforce_write_permissions(client, engine):
     assert pin_denied.status_code == 403
     archive_denied = viewer.delete(f"/api/v1/admin/participants/{participant_id}")
     assert archive_denied.status_code == 403
+    permanent_delete_denied = viewer.delete(
+        f"/api/v1/admin/participants/{participant_id}/permanent"
+    )
+    assert permanent_delete_denied.status_code == 403
     retry_denied = viewer.post(f"/api/v1/admin/activity-imports/{uuid4()}/retry")
     assert retry_denied.status_code == 403
 
@@ -1372,6 +1387,151 @@ def test_admin_participant_actions_preserve_identity_and_revoke_sessions(client,
         assert participant.status == "inactive"
 
 
+def test_super_admin_can_permanently_delete_participant_and_owned_data(client, engine):
+    suffix = uuid4().hex
+    username = f"delete-owner-{suffix}"
+    nik = f"DELETE-{suffix[:12]}"
+    nickname = f"D{suffix[:7]}"
+    with session_factory(engine)() as session:
+        seed_admin_catalog(session)
+        role = session.query(AdminRole).filter_by(code="SUPER_ADMIN").one()
+        session.add(
+            AdminCredential(
+                username=username,
+                credential_hash=hash_pin("delete-owner-password"),
+                role_id=role.id,
+                active=True,
+            )
+        )
+        participant = Participant(nik=nik, nickname=nickname, status="active")
+        session.add(participant)
+        session.flush()
+        started_at = datetime(2026, 12, 24, 6, 0, tzinfo=UTC)
+        activity = Activity(
+            participant_id=participant.id,
+            source_system="strava_import",
+            source_activity_id=f"activity-{suffix}",
+            idempotency_key=f"idempotency-{suffix}",
+            started_at=started_at,
+            ended_at=started_at + timedelta(minutes=20),
+            duration_seconds=1200,
+            distance_km=Decimal("4.06"),
+        )
+        duplicate = Activity(
+            participant_id=participant.id,
+            source_system="manual",
+            source_activity_id=f"duplicate-{suffix}",
+            idempotency_key=f"duplicate-idempotency-{suffix}",
+            started_at=started_at,
+            ended_at=started_at + timedelta(minutes=10),
+            duration_seconds=600,
+            distance_km=Decimal("2.00"),
+        )
+        session.add_all([activity, duplicate])
+        session.flush()
+        session.add_all(
+            [
+                ParticipantCredential(
+                    participant_id=participant.id,
+                    credential_hash=hash_pin("participant-password"),
+                    algorithm="scrypt",
+                    changed_at=started_at,
+                    created_at=started_at,
+                ),
+                WardrobeGM(participant_id=participant.id),
+                ActivityGPSPoint(
+                    activity_id=activity.id,
+                    sequence=1,
+                    latitude=Decimal("-6.2"),
+                    longitude=Decimal("106.8"),
+                    recorded_at=started_at,
+                ),
+                ActivitySyncAttempt(
+                    activity_id=activity.id,
+                    idempotency_key=f"sync-{suffix}",
+                    status="failed",
+                    attempt_count=1,
+                ),
+                ActivityDuplicateRelation(
+                    duplicate_activity_id=duplicate.id,
+                    canonical_activity_id=activity.id,
+                    reason="test duplicate",
+                ),
+                ActivityImportSubmission(
+                    participant_id=participant.id,
+                    activity_id=f"submission-{suffix}",
+                    athlete_id=f"athlete-{suffix}",
+                    source_url=f"https://www.strava.com/activities/{suffix}",
+                    payload={"test": True},
+                    status="QUEUED",
+                    imported_activity_id=activity.id,
+                ),
+                XPBalance(participant_id=participant.id, total_xp=100, current_level=2),
+                XPLedger(
+                    participant_id=participant.id,
+                    entry_type="ACTIVITY",
+                    source_entity="activity",
+                    source_id=str(activity.id),
+                    business_key=f"xp-{suffix}",
+                    xp_delta=100,
+                    rule_version="test",
+                    occurred_at=started_at,
+                    created_by="test",
+                ),
+                StreakFact(
+                    participant_id=participant.id,
+                    streak_type="RUN",
+                    date_key=started_at.date(),
+                    count=1,
+                    source_entity="activity",
+                    source_id=str(activity.id),
+                ),
+                RewardTransaction(
+                    participant_id=participant.id,
+                    business_key=f"reward-{suffix}",
+                    source_entity="activity",
+                    source_id=str(activity.id),
+                    reward_type="XP",
+                    xp_delta=100,
+                    occurred_at=started_at,
+                    created_by="test",
+                ),
+                StravaAthleteMapping(
+                    athlete_id=f"athlete-{suffix}",
+                    participant_id=participant.id,
+                    active=True,
+                    mapped_by=username,
+                ),
+                StravaAccountVerification(
+                    participant_id=participant.id,
+                    athlete_id=f"athlete-{suffix}",
+                    status="PENDING",
+                ),
+            ]
+        )
+        session.commit()
+
+    owner = TestClient(app)
+    login_response = owner.post(
+        "/api/v1/admin/auth/login",
+        json={"username": username, "password": "delete-owner-password"},
+    )
+    assert login_response.status_code == 200, login_response.text
+    deleted = owner.delete(f"/api/v1/admin/participants/{participant.public_id}/permanent")
+    assert deleted.status_code == 200, deleted.text
+    payload = deleted.json()["data"]
+    assert payload["deleted"] is True
+    assert payload["deleted_counts"]["activities"] == 2
+    assert payload["deleted_counts"]["activity_import_submissions"] == 1
+    assert payload["deleted_counts"]["xp_ledger"] == 1
+
+    with session_factory(engine)() as session:
+        assert session.query(Participant).filter_by(nik=nik).count() == 0
+        assert session.query(Activity).filter_by(source_activity_id=f"activity-{suffix}").count() == 0
+        assert session.query(XPBalance).filter_by(participant_id=participant.id).count() == 0
+        assert session.query(StravaAthleteMapping).filter_by(athlete_id=f"athlete-{suffix}").count() == 0
+
+
 def test_admin_activity_sources_and_import_retry_use_existing_tables(client, engine):
     suffix = uuid4().hex
     username = f"activity-owner-{suffix}"
@@ -1589,3 +1749,135 @@ def test_quest_progress_uses_started_at_for_boundaries_days_streak_and_sources(e
         assert in_quest_period(datetime(2026, 12, 10, 16, 59, 59, tzinfo=UTC), boundary_quest)
         assert not in_quest_period(datetime(2026, 12, 9, 16, 59, 59, tzinfo=UTC), boundary_quest)
         assert not in_quest_period(datetime(2026, 12, 10, 17, 0, tzinfo=UTC), boundary_quest)
+
+
+def test_season_attribution_is_duplicate_safe_and_transition_preserves_lifetime(engine):
+    suffix = uuid4().hex
+    participant = None
+    admin_session = None
+    season_ids = []
+    with session_factory(engine)() as session:
+        seed_admin_catalog(session)
+        role = session.query(AdminRole).filter_by(code="SUPER_ADMIN").one()
+        participant = Participant(
+            nik=f"SEASON-TEST-{suffix}", nickname="SEASON TEST", status="active"
+        )
+        session.add(participant)
+        session.flush()
+        admin_session = AdminSession(
+            role_id=role.id,
+            actor_key=f"season-test-{suffix}",
+            token_hash=hash_session_token(f"season-test-token-{suffix}"),
+            issued_at=datetime.now(UTC),
+            expires_at=datetime.now(UTC) + timedelta(hours=1),
+        )
+        session.add(admin_session)
+        session.flush()
+        season = Season(
+            season_number=900000 + int(suffix[:6], 16) % 100000,
+            name="Season Attribution Test",
+            start_date=datetime(2026, 12, 1).date(),
+            end_date=datetime(2026, 12, 31).date(),
+            status="ACTIVE",
+            created_by="season-test",
+        )
+        session.add(season)
+        session.commit()
+        season_ids.append(season.id)
+
+        try:
+            _grant_xp(
+                session,
+                participant,
+                25,
+                "test",
+                f"reward-{suffix}",
+                f"season-reward-{suffix}",
+                "TEST_REWARD",
+                datetime(2026, 12, 23, 7, 0, tzinfo=UTC),
+            )
+            session.commit()
+
+            payload = {
+                "activity_id": f"season-activity-{suffix}",
+                "idempotency_key": f"season-idempotency-{suffix}",
+                "source_system": "manual",
+                "started_at": datetime(2026, 12, 23, 8, 0, tzinfo=UTC),
+                "ended_at": datetime(2026, 12, 23, 8, 30, tzinfo=UTC),
+                "duration_seconds": 1800,
+                "distance_km": 5,
+            }
+            first = submit_activity(session, participant, payload)
+            duplicate = submit_activity(session, participant, payload)
+            stat = session.query(SeasonParticipantStat).filter_by(
+                season_id=season.id, participant_id=participant.id
+            ).one()
+            lifetime = session.query(XPBalance).filter_by(participant_id=participant.id).one()
+
+            assert first["status"] == "SAVED"
+            assert duplicate["status"] == "DUPLICATE"
+            assert stat.season_activity_count == 1
+            assert float(stat.season_distance_km) == 5.0
+            assert stat.season_xp >= 25
+            assert lifetime.total_xp >= stat.season_xp
+            seasonal_distance_board = season_leaderboard(
+                session, participant, "GLOBAL", "TOTAL_DISTANCE"
+            )
+            assert seasonal_distance_board["entries"][0]["total_distance_km"] == 5.0
+
+            principal = {"actor": admin_session.actor_key, "session": admin_session}
+            preview = transition_preview(
+                session,
+                str(season.id),
+                "Season 2",
+                datetime(2027, 1, 1).date(),
+                datetime(2027, 1, 31).date(),
+            )
+            assert preview["lifetime_preserved"] is True
+            transitioned = transition_season(
+                session,
+                principal,
+                str(season.id),
+                "Season 2",
+                datetime(2027, 1, 1).date(),
+                datetime(2027, 1, 31).date(),
+                "RESET SEASON",
+            )
+            season_ids.append(session.query(Season).filter_by(name="Season 2").one().id)
+            assert transitioned["archived"]["status"] == "ARCHIVED"
+            assert transitioned["archived"]["total_xp"] == stat.season_xp
+            assert lifetime.total_xp >= stat.season_xp
+        finally:
+            session.query(RewardTransaction).filter_by(participant_id=participant.id).delete(
+                synchronize_session=False
+            )
+            session.query(XPLedger).filter_by(participant_id=participant.id).delete(
+                synchronize_session=False
+            )
+            session.query(XPBalance).filter_by(participant_id=participant.id).delete(
+                synchronize_session=False
+            )
+            session.query(SeasonParticipantStat).filter(
+                SeasonParticipantStat.participant_id == participant.id
+            ).delete(synchronize_session=False)
+            session.query(Activity).filter_by(participant_id=participant.id).delete(
+                synchronize_session=False
+            )
+            session.query(StreakFact).filter_by(participant_id=participant.id).delete(
+                synchronize_session=False
+            )
+            if admin_session:
+                session.query(AuditEvent).filter_by(admin_session_id=admin_session.id).delete(
+                    synchronize_session=False
+                )
+                session.query(AdminSession).filter_by(id=admin_session.id).delete(
+                    synchronize_session=False
+                )
+            if season_ids:
+                session.query(Season).filter(Season.id.in_(season_ids)).delete(
+                    synchronize_session=False
+                )
+            session.query(Participant).filter_by(id=participant.id).delete(
+                synchronize_session=False
+            )
+            session.commit()

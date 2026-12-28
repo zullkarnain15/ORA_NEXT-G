@@ -185,6 +185,20 @@ export interface ParticipantStats {
   total_activities: number;
   total_distance_km: number;
   total_duration_seconds: number;
+  season?: SeasonSnapshot | null;
+}
+
+export interface SeasonSnapshot {
+  id: string;
+  season_number: number;
+  name: string;
+  start_date: string;
+  end_date: string;
+  status: string;
+  season_xp: number;
+  season_distance_km: number;
+  season_activity_count: number;
+  rank: number | null;
 }
 
 export interface QuestData {
@@ -239,6 +253,8 @@ export interface RunFeatureFlags {
 
 export interface GuildData {
   status: string;
+  ranking?: 'SEASON' | 'LIFETIME' | string;
+  season?: SeasonSnapshot | null;
   guild: {
     id: string;
     name: string;
@@ -247,6 +263,9 @@ export interface GuildData {
     total_xp: number;
     total_distance_km: number;
     total_activities: number;
+    season_xp?: number;
+    season_distance_km?: number;
+    season_activity_count?: number;
   } | null;
   members: Array<{
     nickname: string;
@@ -262,12 +281,17 @@ export interface GuildData {
     member_count: number;
     total_xp: number;
     total_distance_km: number;
+    season_xp?: number;
+    season_distance_km?: number;
+    season_activity_count?: number;
   }>;
 }
 
 export interface LeaderboardData {
   scope: string;
   metric: string;
+  ranking?: 'SEASON' | 'LIFETIME' | string;
+  season?: SeasonSnapshot | null;
   entries: Array<{
     rank: number;
     nickname: string;
@@ -278,6 +302,9 @@ export interface LeaderboardData {
     total_distance_km: number;
     total_activities: number;
     current_level: number;
+    season_xp?: number;
+    season_distance_km?: number;
+    season_activity_count?: number;
   }>;
   current_user_rank: number | null;
 }

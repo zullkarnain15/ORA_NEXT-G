@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -226,6 +227,17 @@ class AdminConfigurationRequest(BaseModel):
     data_type: str = "string"
     description: str | None = None
     active: bool = True
+
+
+class AdminSeasonRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    start_date: date
+    end_date: date
+
+
+class AdminSeasonTransitionRequest(AdminSeasonRequest):
+    current_season_id: str
+    confirmation: str = ""
 
 
 class AdminCharacterEvolution(BaseModel):

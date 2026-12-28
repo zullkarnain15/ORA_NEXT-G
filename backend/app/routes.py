@@ -16,6 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .admin_services import (
+    _audit,
     adjust_xp,
     admin_dashboard,
     admin_login,
@@ -27,6 +28,7 @@ from .admin_services import (
     create_admin_user,
     create_participant,
     current_admin,
+    delete_participant_permanently,
     list_admin_users,
     list_guilds,
     list_mappings,
@@ -45,7 +47,6 @@ from .admin_services import (
     update_admin_user,
     update_guild,
     update_participant,
-    _audit,
 )
 from .aura_services import list_auras, manual_grant_aura, preview_aura, update_aura
 from .character_services import (
@@ -75,8 +76,8 @@ from .models import (
     ParticipantMembership,
     Quest,
     RewardTransaction,
-    StravaAthlete,
     StravaAccountVerification,
+    StravaAthlete,
     StravaAthleteMapping,
     XPLedger,
 )
@@ -116,6 +117,8 @@ from .schemas import (
     AdminPasswordChangeRequest,
     AdminQuestRequest,
     AdminQuestUpdateRequest,
+    AdminSeasonRequest,
+    AdminSeasonTransitionRequest,
     AdminStravaAccountRequest,
     AdminStravaAthleteCreate,
     AdminStravaSchedulerRequest,
@@ -136,6 +139,16 @@ from .schemas import (
     StravaVerificationDecisionRequest,
     StravaVerificationRejectRequest,
     TitleEquipmentRequest,
+)
+from .season_services import (
+    activate_season,
+    create_season,
+    season_detail,
+    season_leaderboard,
+    season_management_payload,
+    transition_preview,
+    transition_season,
+    update_season,
 )
 from .security import hash_qr_token
 from .services import (
@@ -325,7 +338,7 @@ def auth_me(
         request,
         {
             "participant": participant_context(session, participant),
-            "stats": stats_payload(session, participant),
+            "stats": stats_payload(session, participant, include_season=True),
             "character": character_state(session, participant, persist=True),
             "title": titles,
         },
@@ -1376,10 +1389,11 @@ def post_quest_claim(
 @router.get("/guild")
 def get_guild(
     request: Request,
+    ranking: str = "SEASON",
     participant: Participant = Depends(participant_dependency),
     session: Session = Depends(get_db_session),
 ):
-    return success(request, guild_summary(session, participant))
+    return success(request, guild_summary(session, participant, ranking))
 
 
 @router.get("/leaderboard")
@@ -1387,10 +1401,18 @@ def get_leaderboard(
     request: Request,
     scope: str = "GLOBAL",
     metric: str = "TOTAL_XP",
+    ranking: str = "SEASON",
     participant: Participant = Depends(participant_dependency),
     session: Session = Depends(get_db_session),
 ):
-    return success(request, leaderboard(session, participant, scope, metric))
+    if ranking.upper() == "SEASON":
+        seasonal = season_leaderboard(session, participant, scope, metric)
+        if seasonal is not None:
+            return success(request, seasonal)
+    result = leaderboard(session, participant, scope, metric)
+    result["ranking"] = "LIFETIME"
+    result["season"] = None
+    return success(request, result)
 
 
 @router.post("/attendance/check-in")
@@ -1590,6 +1612,106 @@ def admin_get_master_data(request: Request, session: Session = Depends(get_db_se
                 for rule, event_name in rules
             ],
         },
+    )
+
+
+@router.get("/admin/seasons")
+def admin_get_seasons(request: Request, session: Session = Depends(get_db_session)):
+    require_permission(session, admin_token_from_request(request), "dashboard.read")
+    return success(request, season_management_payload(session))
+
+
+@router.post("/admin/seasons")
+def admin_create_season(
+    request: Request,
+    payload: AdminSeasonRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "config.write")
+    return success(
+        request,
+        create_season(session, principal, payload.name, payload.start_date, payload.end_date),
+    )
+
+
+@router.patch("/admin/seasons/{season_id}")
+def admin_update_season(
+    request: Request,
+    season_id: str,
+    payload: AdminSeasonRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "config.write")
+    return success(
+        request,
+        update_season(
+            session,
+            principal,
+            season_id,
+            payload.name,
+            payload.start_date,
+            payload.end_date,
+        ),
+    )
+
+
+@router.get("/admin/seasons/{season_id}")
+def admin_get_season_detail(
+    request: Request, season_id: str, session: Session = Depends(get_db_session)
+):
+    require_permission(session, admin_token_from_request(request), "dashboard.read")
+    return success(request, season_detail(session, season_id))
+
+
+@router.post("/admin/seasons/{season_id}/activate")
+def admin_activate_season(
+    request: Request, season_id: str, session: Session = Depends(get_db_session)
+):
+    principal = require_permission(session, admin_token_from_request(request), "config.write")
+    if principal["role"] != "SUPER_ADMIN":
+        raise DomainError("SUPER_ADMIN_REQUIRED", "Only SUPER_ADMIN can activate a season.", 403)
+    return success(request, activate_season(session, principal, season_id))
+
+
+@router.post("/admin/seasons/transition-preview")
+def admin_season_transition_preview(
+    request: Request,
+    payload: AdminSeasonTransitionRequest,
+    session: Session = Depends(get_db_session),
+):
+    require_permission(session, admin_token_from_request(request), "dashboard.read")
+    return success(
+        request,
+        transition_preview(
+            session,
+            payload.current_season_id,
+            payload.name,
+            payload.start_date,
+            payload.end_date,
+        ),
+    )
+
+
+@router.post("/admin/seasons/transition")
+def admin_season_transition(
+    request: Request,
+    payload: AdminSeasonTransitionRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "config.write")
+    if principal["role"] != "SUPER_ADMIN":
+        raise DomainError("SUPER_ADMIN_REQUIRED", "Only SUPER_ADMIN can reset a season.", 403)
+    return success(
+        request,
+        transition_season(
+            session,
+            principal,
+            payload.current_season_id,
+            payload.name,
+            payload.start_date,
+            payload.end_date,
+            payload.confirmation,
+        ),
     )
 
 
@@ -1998,6 +2120,17 @@ def admin_archive_participant(
     return success(request, archive_participant(session, principal, participant_id))
 
 
+@router.delete("/admin/participants/{participant_id}/permanent")
+def admin_delete_participant_permanently(
+    request: Request, participant_id: str, session: Session = Depends(get_db_session)
+):
+    principal = require_permission(session, admin_token_from_request(request), "participants.write")
+    return success(
+        request,
+        delete_participant_permanently(session, principal, participant_id),
+    )
+
+
 @router.post("/admin/participants/import/preview")
 def admin_preview_import(
     request: Request, payload: AdminImportRequest, session: Session = Depends(get_db_session)
@@ -2348,6 +2481,57 @@ def admin_revoke_strava_verification(
     participant = session.get(Participant, row.participant_id)
     athlete = session.scalar(select(StravaAthlete).where(StravaAthlete.athlete_id == row.athlete_id))
     return success(request, _strava_verification_admin_payload(row, participant, athlete, principal["role"] != "VIEWER"))
+
+
+@router.post("/admin/strava/verifications/{verification_id}/unbind")
+def admin_unbind_strava_verification(
+    request: Request,
+    verification_id: str,
+    session: Session = Depends(get_db_session),
+):
+    """Remove a Strava binding; this destructive mapping action is SUPER_ADMIN-only."""
+    principal = require_permission(session, admin_token_from_request(request), "mapping.write")
+    if principal["role"] != "SUPER_ADMIN":
+        raise DomainError(
+            "SUPER_ADMIN_REQUIRED",
+            "Only SUPER_ADMIN can unbind a Strava account.",
+            403,
+        )
+    row = _get_strava_verification_for_update(session, verification_id)
+    mapping = session.scalar(
+        select(StravaAthleteMapping)
+        .where(
+            StravaAthleteMapping.participant_id == row.participant_id,
+            StravaAthleteMapping.athlete_id == row.athlete_id,
+            StravaAthleteMapping.active.is_(True),
+        )
+        .with_for_update()
+    )
+    if not mapping and row.status not in {"VERIFIED", "REVOKED"}:
+        raise DomainError(
+            "STRAVA_BINDING_NOT_ACTIVE",
+            "This request has no active Strava binding.",
+            409,
+        )
+    changed = bool(mapping) or row.status != "REVOKED"
+    if mapping:
+        mapping.active = False
+    row.status = "REVOKED"
+    row.reviewed_by = principal["actor"]
+    row.reviewed_at = utc_now()
+    if changed:
+        _audit(
+            session,
+            principal,
+            "strava_verification.unbind",
+            "strava_account_verification",
+            str(row.id),
+            "SUCCESS",
+        )
+    session.commit()
+    participant = session.get(Participant, row.participant_id)
+    athlete = session.scalar(select(StravaAthlete).where(StravaAthlete.athlete_id == row.athlete_id))
+    return success(request, _strava_verification_admin_payload(row, participant, athlete, True))
 
 
 @router.get("/admin/strava/control/status")
@@ -2919,6 +3103,63 @@ def _activity_import_user_message(row: ActivityImportSubmission) -> str:
     return "Unable to import activity. Please try again later."
 
 
+def _activity_import_extraction_report(row: ActivityImportSubmission) -> dict:
+    """Return a stable, human-readable extraction report for Admin Center."""
+    payload = row.payload if isinstance(row.payload, dict) else {}
+
+    def value(key: str, fallback=None):
+        current = payload.get(key)
+        return fallback if current is None or current == "" else current
+
+    activity_id = value("activity_id", row.activity_id if row.activity_id != "PENDING" else None)
+    athlete_id = value("athlete_id", row.athlete_id if row.athlete_id != "PENDING" else None)
+    start_date = value("start_date_utc")
+    activity_date = value("activity_date")
+    required_missing = [
+        field
+        for field, present in (
+            ("activity_id", bool(activity_id)),
+            ("athlete_id", bool(athlete_id)),
+            ("activity_date", bool(start_date or activity_date)),
+            ("distance_km", value("distance_km") is not None),
+            ("duration_seconds", value("duration_seconds") is not None),
+        )
+        if not present
+    ]
+    optional_missing = [
+        field
+        for field in (
+            "athlete_name",
+            "activity_title",
+            "activity_type",
+            "elapsed_time_seconds",
+            "pace_seconds_per_km",
+            "elevation_gain_meters",
+        )
+        if value(field) is None
+    ]
+    return {
+        "status": "READY" if not required_missing else "INCOMPLETE",
+        "extracted": not required_missing,
+        "missing_required_fields": required_missing,
+        "missing_optional_fields": optional_missing,
+        "activity_id": activity_id,
+        "athlete_id": athlete_id,
+        "athlete_name": value("athlete_name"),
+        "activity_title": value("activity_title"),
+        "activity_type": value("activity_type"),
+        "start_date_utc": start_date,
+        "activity_date": activity_date,
+        "distance_km": value("distance_km"),
+        "duration_seconds": value("duration_seconds"),
+        "elapsed_time_seconds": value("elapsed_time_seconds"),
+        "pace_seconds_per_km": value("pace_seconds_per_km"),
+        "elevation_gain_meters": value("elevation_gain_meters"),
+        "source_url": value("source_url", row.source_url),
+        "submitted_url": row.source_url,
+    }
+
+
 def _activity_import_submission_payload(
     session: Session,
     row: ActivityImportSubmission,
@@ -2969,6 +3210,7 @@ def _activity_import_submission_payload(
         "nickname": participant.nickname if participant else None,
         "athlete_name": athlete.athlete_name if athlete else None,
         "activity": row.payload,
+        "extraction_report": _activity_import_extraction_report(row),
     }
 
 
@@ -2982,22 +3224,33 @@ def admin_get_activity_imports(
     session: Session = Depends(get_db_session),
 ):
     require_permission(session, admin_token_from_request(request), "activities.read")
-    filters = []
+    base_filters = []
     if status.strip():
-        filters.append(ActivityImportSubmission.status == status.strip().upper())
+        status_filter = ActivityImportSubmission.status == status.strip().upper()
+    else:
+        status_filter = None
     needle = q.strip()
     if needle:
         participant_ids = select(Participant.id).where(
             or_(Participant.nik.ilike(f"%{needle}%"), Participant.nickname.ilike(f"%{needle}%"))
         )
-        filters.append(
+        base_filters.append(
             or_(
                 ActivityImportSubmission.activity_id.ilike(f"%{needle}%"),
                 ActivityImportSubmission.athlete_id.ilike(f"%{needle}%"),
                 ActivityImportSubmission.participant_id.in_(participant_ids),
             )
         )
+    filters = [*base_filters, *([status_filter] if status_filter is not None else [])]
     total = session.scalar(select(func.count(ActivityImportSubmission.id)).where(*filters)) or 0
+    status_counts = {
+        status_name: count
+        for status_name, count in session.execute(
+            select(ActivityImportSubmission.status, func.count(ActivityImportSubmission.id))
+            .where(*base_filters)
+            .group_by(ActivityImportSubmission.status)
+        ).all()
+    }
     rows = session.execute(
         select(ActivityImportSubmission, Participant, StravaAthlete)
         .join(Participant, Participant.id == ActivityImportSubmission.participant_id)
@@ -3022,6 +3275,7 @@ def admin_get_activity_imports(
             "total": total,
             "limit": limit,
             "offset": offset,
+            "status_counts": status_counts,
         },
     )
 
