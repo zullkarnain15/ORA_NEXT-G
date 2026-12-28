@@ -36,7 +36,7 @@ describe('CharacterRenderer', () => {
     expect(document.querySelector('.ora-character__sprite')).toBeInTheDocument();
   });
 
-  it('keeps walking and running on the front-facing sprite row', () => {
+  it('keeps walking and running on front-facing animation rows', () => {
     render(
       <CharacterRenderer
         animation="RUN"
@@ -56,7 +56,7 @@ describe('CharacterRenderer', () => {
       />,
     );
     expect(document.querySelector('.ora-character__sprite')).toHaveStyle({
-      backgroundPosition: '0% 0%',
+      backgroundPosition: '0% 100%',
     });
     expect(document.querySelector('.ora-character__visual')).toHaveStyle({
       transform: 'scaleX(1)',
