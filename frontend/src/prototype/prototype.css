@@ -2259,9 +2259,9 @@
 }
 .admin-ocr-row {
   display: grid;
-  grid-template-columns: 0.5fr 1.4fr 1.4fr 1.3fr 1fr 1.5fr;
-  gap: 12px;
-  min-width: 920px;
+  grid-template-columns: 0.45fr 1.3fr 1.35fr 1.15fr 1.2fr 1fr 1.5fr;
+  gap: 10px;
+  min-width: 1100px;
   padding: 12px;
   border-bottom: 1px solid var(--admin-border);
   background: var(--admin-panel);
@@ -3836,6 +3836,14 @@
 .run-page .run-ocr-panel {
   --ora-frame-surface: var(--run-surface);
 }
+.run-page .run-ocr-panel .pixel-panel-frame-content {
+  display: flex;
+  flex-direction: column;
+}
+.run-page .run-ocr-panel .ocr-upload-feedback,
+.run-page .run-ocr-panel .ocr-latest {
+  order: -1;
+}
 .run-page .run-ocr-panel input[type='file'] {
   min-height: 48px;
   padding: 10px;
@@ -3852,6 +3860,18 @@
 }
 .ocr-quota {
   color: var(--run-achievement);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.ocr-upload-feedback {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+  padding: 12px;
+  border: 2px solid var(--run-accent);
+  background: rgb(20 46 42 / 0.86);
+  color: var(--run-accent);
   font-weight: 800;
   letter-spacing: 0.04em;
 }

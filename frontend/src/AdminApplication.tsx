@@ -97,6 +97,28 @@ function configurationEnabled(value: string | undefined, fallback: boolean) {
       );
 }
 
+function formatExtractedActivityDate(value: unknown) {
+  if (typeof value !== 'string' || !value) return 'N/A';
+  const date = new Date(`${value}T00:00:00+07:00`);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+function formatOcrDuration(value: unknown) {
+  const seconds = Number(value);
+  if (!Number.isFinite(seconds)) return 'N/A';
+  return `${Math.round(seconds / 60)} menit`;
+}
+
+function ocrReviewStatus(status: string, approvalStatus: string | null) {
+  if (status === 'PENDING_REVIEW') return 'SUBMITTED';
+  return approvalStatus || status;
+}
+
 function messageOf(error: unknown) {
   return error instanceof Error ? error.message : 'Admin request failed.';
 }
@@ -3907,15 +3929,16 @@ function AdminConsole({
                     </div>
                     {ocrImports.length === 0 ? <Status kind="empty">NO OCR SUBMISSIONS</Status> : (
                       <div className="admin-ocr-table" role="table" aria-label="OCR submissions">
-                        <div className="admin-ocr-row admin-ocr-head" role="row"><span>SELECT</span><span>PARTICIPANT / NIK</span><span>ACTIVITY</span><span>VALIDATION</span><span>APPROVAL</span><span>ACTIONS</span></div>
+                        <div className="admin-ocr-row admin-ocr-head" role="row"><span>SELECT</span><span>PARTICIPANT / NIK</span><span>ACTIVITY</span><span>ACTIVITY DATE</span><span>VALIDATION</span><span>APPROVAL</span><span>ACTIONS</span></div>
                         {ocrImports.map((item) => {
                           const eligible = item.validation_status !== 'DUPLICATE' && item.status !== 'APPROVED' && item.status !== 'REJECTED';
                           return <div className="admin-ocr-row" role="row" key={item.id}>
                             <span><input aria-label={`Select OCR submission ${item.id}`} type="checkbox" checked={ocrSelection.includes(item.id)} disabled={!eligible} onChange={(event) => setOcrSelection((current) => event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id))} /></span>
                             <span>{item.nickname || '—'}<br />{item.nik || 'NIK unavailable'}<br />{item.guild || 'No guild'}</span>
-                            <span>{String(item.activity.activity_title || 'Running')}<br />{String(item.activity.distance_km || '—')} KM · {String(item.activity.duration_seconds || '—')} SEC<br />{new Date(item.created_at).toLocaleString('id-ID')}</span>
+                            <span>{String(item.activity.activity_title || 'Running')}<br />{String(item.activity.distance_km || '—')} KM<br />Durasi: {formatOcrDuration(item.activity.duration_seconds)}</span>
                             <span>{item.validation_status || 'PROCESSING'}<br />{item.validation_reasons.join(', ') || '—'}</span>
-                            <span>{item.approval_status || item.status}</span>
+                            <span>ACTIVITY DATE<br />{formatExtractedActivityDate(item.activity.activity_date)}</span>
+                            <span>{ocrReviewStatus(item.status, item.approval_status)}</span>
                             <span className="admin-ocr-actions"><button className="admin-button secondary" type="button" onClick={() => window.open(`/api/v1/admin/ocr-submissions/${encodeURIComponent(item.id)}/screenshot`, '_blank', 'noopener,noreferrer')}>VIEW SCREENSHOT</button>{eligible && <button className="admin-button" type="button" onClick={() => void approveOcr(item.id)}>APPROVE</button>}{eligible && <button className="admin-button secondary" type="button" onClick={() => void rejectOcr(item.id)}>REJECT</button>}</span>
                           </div>;
                         })}

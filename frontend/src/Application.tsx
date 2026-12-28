@@ -313,6 +313,12 @@ function formatExtractedActivityDate(value: unknown) {
   });
 }
 
+function formatOcrDuration(value: unknown) {
+  const seconds = Number(value);
+  if (!Number.isFinite(seconds)) return '—';
+  return `${Math.round(seconds / 60)} menit`;
+}
+
 function ocrStatusLabel(status: string) {
   if (status === 'PENDING_REVIEW') return 'SUBMITTED';
   if (status === 'READY') return 'OCR READY';
@@ -1055,6 +1061,7 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
     try {
       await api.ocrImportUpload(file);
       await refreshOcrHistory();
+      setOcrMessage('');
     } catch (reason) {
       setOcrMessage(
         reason instanceof Error ? reason.message : 'Unable to process screenshot.',
@@ -1217,6 +1224,12 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
                 Upload a Strava screenshot. OCR reads the activity card only;
                 map, streak, status-bar and device details are ignored.
               </p>
+              {ocrBusy && (
+                <div className="ocr-upload-feedback" role="status" aria-live="polite" aria-atomic="true">
+                  <span className="activity-import-spinner" aria-hidden="true" />
+                  MEMPROSES SCREENSHOT...
+                </div>
+              )}
               <div className="ocr-quota" role="status">
                 DAILY SUBMISSIONS: {ocrQuota.remaining} / {ocrQuota.limit} REMAINING
               </div>
@@ -1235,8 +1248,8 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
                   <span>{ocrUserMessage(ocrHistory[0].status)}</span>
                   {Boolean(ocrHistory[0].activity.activity_title) && <span>{String(ocrHistory[0].activity.activity_title)}</span>}
                   {Boolean(ocrHistory[0].activity.activity_date) && <span>Tanggal aktivitas: {formatExtractedActivityDate(ocrHistory[0].activity.activity_date)}</span>}
-                  {Boolean(ocrHistory[0].activity.distance_km) && <span>{String(ocrHistory[0].activity.distance_km)} KM · {String(ocrHistory[0].activity.duration_seconds)} SEC</span>}
-                  {ocrHistory[0].validation_reasons.length > 0 && <span>{ocrHistory[0].validation_reasons.join(', ')}</span>}
+                  {Boolean(ocrHistory[0].activity.distance_km) && <span>{String(ocrHistory[0].activity.distance_km)} KM · Durasi: {formatOcrDuration(ocrHistory[0].activity.duration_seconds)}</span>}
+                  {ocrHistory[0].status !== 'DUPLICATE' && ocrHistory[0].validation_reasons.length > 0 && <span>{ocrHistory[0].validation_reasons.join(', ')}</span>}
                   {ocrHistory[0].failure_reason && <span>{ocrHistory[0].failure_reason}</span>}
                   {ocrHistory[0].status === 'READY' && (
                     <PixelButton onClick={() => void confirmOcrScreenshot(ocrHistory[0].id)} disabled={ocrBusy}>
