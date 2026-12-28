@@ -216,10 +216,10 @@ describe('CharacterRenderer', () => {
       transform: 'translate(calc(-3.83% - 19px), -2%)',
     });
     expect(document.querySelector('[data-aura-id="power-blue"]')).toHaveStyle({
-      transform: 'translateX(calc(4.17% - 5px))',
+      transform: 'translateX(calc(4.17% - 15px))',
     });
     expect(document.querySelector('[data-aura-id="shield-blue"]')).toHaveStyle({
-      transform: 'translateX(calc(4.17% - 7px))',
+      transform: 'translateX(calc(4.17% - 17px))',
     });
   });
 
@@ -282,7 +282,7 @@ describe('CharacterRenderer', () => {
       height: '118%',
       top: '-18%',
       zIndex: '0',
-      transform: 'translate(calc(4.17% - 5px), 0px)',
+      transform: 'translate(calc(4.17% - 15px), 0px)',
     });
     expect(document.querySelector('.ora-character__aura--storm')).toBeInTheDocument();
   });

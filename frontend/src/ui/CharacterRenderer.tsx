@@ -529,7 +529,7 @@ export function CharacterRenderer({
         auraFrame.style.backgroundPosition = `${(col / (atlasDefinition.columns - 1)) * 100}% ${(row / (atlasDefinition.rows - 1)) * 100}%`;
         const offsetPercent = localOffsetForFacing(auraOpticalOffsetPercent, direction) + frameOpticalOffsetPercent;
         const shieldNudge = layer.type === 'shield' ? (direction === 'LEFT' ? 2 : -2) : 0;
-        const offsetX = Number(layer.offset_x ?? 0) + shieldNudge + opticalOffsetPx;
+        const offsetX = Number(layer.offset_x ?? 0) + shieldNudge + opticalOffsetPx - 10;
         const offsetY = Number(layer.offset_y ?? 0);
         const displayScale = Number(layer.display_scale ?? 1);
         auraFrame.style.transform =
@@ -585,7 +585,7 @@ export function CharacterRenderer({
       stormFrame.style.backgroundImage = `url(${atlasDefinition.url})`;
       stormFrame.style.backgroundSize = `${atlasDefinition.columns * 100}% ${atlasDefinition.rows * 100}%`;
       stormFrame.style.backgroundPosition = `${(col / (atlasDefinition.columns - 1)) * 100}% ${(row / (atlasDefinition.rows - 1)) * 100}%`;
-      const offsetX = Number(stormAuraLayer.offset_x ?? 0) + opticalOffsetPx;
+      const offsetX = Number(stormAuraLayer.offset_x ?? 0) + opticalOffsetPx - 10;
       const offsetY = Number(stormAuraLayer.offset_y ?? 0);
       const displayWidth = Math.min(
         1.2,
