@@ -593,7 +593,6 @@ function Home({
             aura={session.character?.primary_aura ?? session.character?.equipped_aura}
             secondaryAura={session.character?.secondary_aura}
             headEffect={session.character?.head_accessory ?? session.character?.equipped_head_effect}
-            title={title?.active_title}
           />
         </div>
       </OrathiaCard>

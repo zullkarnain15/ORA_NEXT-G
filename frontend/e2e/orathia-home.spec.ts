@@ -169,6 +169,7 @@ for (const { width, height } of [
     await expect(
       page.locator('.orathia-phaser canvas, .orathia-runner-fallback'),
     ).toHaveCount(1, { timeout: 5000 });
+    await expect(page.locator('.orathia-phaser .ora-title')).toHaveCount(0);
     await expect
       .poll(() =>
         page.evaluate(
