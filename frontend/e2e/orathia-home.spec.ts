@@ -141,8 +141,20 @@ for (const { width, height } of [
     ).toBeVisible();
     const heroBox = await page.locator('.orathia-hero-card').boundingBox();
     expect(heroBox).not.toBeNull();
-    expect(heroBox!.height / heroBox!.width).toBeGreaterThan(0.56);
-    expect(heroBox!.height / heroBox!.width).toBeLessThan(0.72);
+    const identityBox = await page.locator('.ora-player-identity').boundingBox();
+    const characterBox = await page
+      .locator('.orathia-promenade .ora-character, .orathia-phaser')
+      .boundingBox();
+    expect(identityBox).not.toBeNull();
+    expect(characterBox).not.toBeNull();
+    expect(identityBox!.x).toBeGreaterThanOrEqual(heroBox!.x);
+    expect(identityBox!.y).toBeGreaterThanOrEqual(heroBox!.y);
+    expect(identityBox!.x + identityBox!.width).toBeLessThanOrEqual(
+      heroBox!.x + heroBox!.width,
+    );
+    expect(identityBox!.y + identityBox!.height).toBeLessThanOrEqual(
+      characterBox!.y,
+    );
     await expect(
       page.getByText('468 XP / 700 XP', { exact: true }),
     ).toBeVisible();

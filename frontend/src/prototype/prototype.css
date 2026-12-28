@@ -2737,6 +2737,36 @@
   width: clamp(160px, 46vw, 186px);
   height: clamp(160px, 46vw, 186px);
 }
+
+@media (max-width: 639px) {
+  .orathia-hero-card {
+    aspect-ratio: auto;
+    min-height: 320px;
+  }
+  .orathia-hero-copy {
+    max-width: 72%;
+    padding: 20px 12px 24px 16px;
+  }
+  .orathia-hero-copy .ora-player-identity {
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px;
+  }
+  .orathia-hero-copy .ora-avatar-portrait {
+    width: clamp(56px, 18vw, 72px);
+  }
+  .orathia-hero-copy .ora-player-identity__nickname {
+    font-size: clamp(16px, 4vw, 20px);
+  }
+  .orathia-hero-copy .ora-title--hud.ora-title--nameplate {
+    width: min(100%, 180px);
+  }
+  .orathia-phaser,
+  .orathia-promenade .ora-character {
+    height: clamp(120px, 32vw, 144px);
+    width: clamp(120px, 32vw, 144px);
+  }
+}
 .orathia-phaser canvas {
   display: block;
   height: 100% !important;
@@ -2934,9 +2964,13 @@
   border: 0;
 }
 @media (max-width: 380px) {
+  .orathia-hero-card {
+    min-height: 340px;
+  }
   .orathia-hero-copy {
-    max-width: 56%;
-    padding-inline-start: 16px;
+    max-width: 78%;
+    padding-inline-end: 8px;
+    padding-inline-start: 12px;
   }
   .orathia-hero-copy .orathia-card-heading h2 {
     font-size: clamp(18px, 4.8vw, 26px);

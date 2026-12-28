@@ -130,7 +130,10 @@
   border: 1px solid rgb(224 168 58 / 0.72);
   font-size: clamp(10px, 2.3vw, 13px);
   min-height: 20px;
+  min-width: 0;
+  overflow: hidden;
   padding: 4px 8px;
+  text-overflow: ellipsis;
 }
 
 .ora-title--nameplate {
@@ -145,12 +148,15 @@
 .ora-title__nameplate-text {
   align-items: center;
   display: flex;
-  font-size: clamp(8px, 6cqw, 16px);
+  font-size: clamp(6px, 4.5cqw, 13px);
   justify-content: center;
   line-height: 1;
+  letter-spacing: -0.02em;
+  min-width: 0;
   overflow: hidden;
   position: absolute;
   text-align: center;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -222,6 +228,7 @@
 
 .ora-player-identity__body {
   display: grid;
+  flex: 1 1 auto;
   gap: 4px;
   min-width: 0;
 }
@@ -244,10 +251,16 @@
 .ora-player-identity__level-row {
   color: var(--orathia-achievement, #f6c65b);
   display: flex;
+  flex-wrap: wrap;
   font-size: 11px;
   font-weight: 800;
   gap: 8px;
-  justify-content: space-between;
+  justify-content: flex-start;
+}
+
+.ora-player-identity__level-row span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .ora-player-identity__xp-track {
