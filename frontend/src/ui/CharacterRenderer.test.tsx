@@ -64,6 +64,34 @@ describe('CharacterRenderer', () => {
     });
   });
 
+  it('keeps the auto sequence running in place', () => {
+    render(
+      <CharacterRenderer
+        autoSequence
+        animate={false}
+        character={{
+          id: 'novice-adventurer',
+          name: 'Novice Adventurer',
+          min_level: 1,
+          max_level: 9,
+          theme_color: '#4D9DE0',
+          visual_effect: null,
+          sprite_asset: 'characters/v1/novice-adventurer.png',
+          enabled: true,
+          sort_order: 0,
+        }}
+      />,
+    );
+    expect(document.querySelector('.ora-character')).toHaveAttribute('data-animation-state', 'RUN');
+    expect(document.querySelector('.ora-character')).toHaveAttribute('data-facing', 'RIGHT');
+    expect(document.querySelector('.ora-character__actor')).toHaveStyle({
+      transform: 'translateX(0%)',
+    });
+    expect(document.querySelector('.ora-character__sprite')).toHaveStyle({
+      backgroundPosition: '0% 100%',
+    });
+  });
+
   it('keeps an empty visual slot when character data is not available', () => {
     const { container } = render(<CharacterRenderer character={undefined} />);
     expect(container.firstElementChild).toHaveAttribute('aria-hidden', 'true');

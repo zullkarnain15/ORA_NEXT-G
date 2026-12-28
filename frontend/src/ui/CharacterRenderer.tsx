@@ -234,8 +234,6 @@ const frameRates: Record<CharacterAnimationState, number> = {
   RUN: 11,
 };
 
-const sequenceDurationMs = { IDLE: 3000, WALK: 3000, RUN: 4000 } as const;
-const travelPercent = 8;
 const characterOpticalOffsetPx = -5;
 const auraOpticalOffsetPercent = 6;
 const frontVisualDirection: CharacterFacing = 'RIGHT';
@@ -283,31 +281,6 @@ function CompatibilityCanvas({ className }: { className: string }) {
       height="1"
     />
   );
-}
-
-function getSequencePosition(elapsed: number) {
-  const cycle = elapsed % 10000;
-  if (cycle < sequenceDurationMs.IDLE) {
-    return { state: 'IDLE' as const, progress: 0, offset: -travelPercent, facing: 'RIGHT' as const };
-  }
-  if (cycle < sequenceDurationMs.IDLE + sequenceDurationMs.WALK) {
-    const progress = (cycle - sequenceDurationMs.IDLE) / sequenceDurationMs.WALK;
-    const easedProgress = progress * progress * (3 - 2 * progress);
-    return {
-      state: 'WALK' as const,
-      progress,
-      offset: -travelPercent + easedProgress * travelPercent * 2,
-      facing: 'RIGHT' as const,
-    };
-  }
-  const progress = (cycle - sequenceDurationMs.IDLE - sequenceDurationMs.WALK) / sequenceDurationMs.RUN;
-  const easedProgress = progress * progress * (3 - 2 * progress);
-  return {
-    state: 'RUN' as const,
-    progress,
-    offset: travelPercent - easedProgress * travelPercent * 2,
-    facing: 'LEFT' as const,
-  };
 }
 
 export function CharacterRenderer({
@@ -525,7 +498,7 @@ export function CharacterRenderer({
 
     const renderStatic = () => {
       const direction = autoSequence ? 'RIGHT' : facing;
-      render(autoSequence ? 'IDLE' : animation, 0, autoSequence ? -travelPercent : 0, direction);
+      render(autoSequence ? 'RUN' : animation, 0, 0, direction);
       renderAura(0, frontVisualDirection);
       renderStormAura(0, frontVisualDirection);
       renderHeadEffect(0);
@@ -549,10 +522,9 @@ export function CharacterRenderer({
         return;
       }
       if (autoSequence) {
-        const sequence = getSequencePosition(time - startedAt);
         const elapsed = Math.max(0, time - startedAt);
-        const frameIndex = sequence.state === 'IDLE' ? idleFrame(elapsed % 10000) : Math.floor((elapsed / 1000) * frameRates[sequence.state]) % frameCounts[sequence.state];
-        render(sequence.state, frameIndex, sequence.offset, sequence.facing);
+        const frameIndex = Math.floor((elapsed / 1000) * frameRates.RUN) % frameCounts.RUN;
+        render('RUN', frameIndex, 0, 'RIGHT');
       } else {
         const elapsed = Math.max(0, time - startedAt) * Math.max(0.1, animationSpeed);
         const frameIndex = animation === 'IDLE' ? idleFrame(elapsed) : Math.floor((elapsed / 1000) * frameRates[animation]) % frameCounts[animation];
