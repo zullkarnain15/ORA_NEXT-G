@@ -74,6 +74,15 @@ class ParticipantCredential(Base):
     )
 
 
+class WardrobeGM(Base):
+    __tablename__ = "wardrobe_gms"
+
+    participant_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("participants.id", ondelete="RESTRICT"), primary_key=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
 class ParticipantSession(Base):
     __tablename__ = "participant_sessions"
 

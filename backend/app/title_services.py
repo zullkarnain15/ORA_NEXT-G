@@ -13,6 +13,7 @@ from .models import (
     ParticipantTitleSetting,
     TitleCatalog,
     TitleOwnership,
+    WardrobeGM,
     XPBalance,
 )
 from .services import DomainError
@@ -107,7 +108,7 @@ def _active_title(session: Session, participant: Participant) -> TitleCatalog | 
             TitleOwnership.title_id == row.title_id,
         )
     )
-    return row if ownership else None
+    return row if ownership or session.get(WardrobeGM, participant.id) is not None else None
 
 
 def sync_level_titles(session: Session, participant: Participant) -> int:
@@ -188,12 +189,13 @@ def title_state(session: Session, participant: Participant) -> dict:
         ).all()
     )
     active = _active_title(session, participant)
+    wardrobe_gm = session.get(WardrobeGM, participant.id) is not None
     rows = session.scalars(
         select(TitleCatalog).order_by(TitleCatalog.sort_order, TitleCatalog.name)
     ).all()
     catalog = []
     for row in rows:
-        owned = row.title_id in owned_ids
+        owned = row.title_id in owned_ids or wardrobe_gm
         unlocked, reason = _unlock_status(row, level, owned)
         catalog.append(
             title_payload(
@@ -208,7 +210,7 @@ def title_state(session: Session, participant: Participant) -> dict:
             title_payload(active, unlocked=True, equipped=True) if active else None
         ),
         "catalog": catalog,
-        "owned_count": len(owned_ids),
+        "owned_count": sum(1 for row in rows if row.enabled) if wardrobe_gm else len(owned_ids),
         "level": level,
     }
 
@@ -225,7 +227,7 @@ def equip_title(session: Session, participant: Participant, title_id: str | None
                 TitleOwnership.title_id == title_id,
             )
         )
-        if not owned:
+        if not owned and session.get(WardrobeGM, participant.id) is None:
             raise DomainError("TITLE_LOCKED", "Unlock or earn this title before equipping it.", 403)
     setting = session.get(ParticipantTitleSetting, participant.id)
     if not setting:

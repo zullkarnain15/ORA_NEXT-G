@@ -23,6 +23,7 @@ from .models import (
     CharacterOwnership,
     CharacterSetting,
     Participant,
+    WardrobeGM,
     XPBalance,
 )
 from .services import DomainError, level_payload, utc_now
@@ -363,6 +364,7 @@ def character_state(
     version, rows = _active_rows(session)
     level = _participant_level(session, participant)
     local_uat_unlock_all = _local_uat_unlocks_all_auras(participant)
+    wardrobe_gm = session.get(WardrobeGM, participant.id) is not None
     owned_rows = set(
         session.scalars(
             select(CharacterOwnership.character_id).where(
@@ -381,6 +383,9 @@ def character_state(
         row for row in catalog_rows if row.cosmetic_slot == "HEAD_ACCESSORY"
     ]
     wings_rows = [row for row in catalog_rows if row.cosmetic_slot == "WINGS"]
+    if wardrobe_gm:
+        owned_rows.update(row.stable_id for row in rows if row.enabled)
+        owned_aura_ids.update(row.aura_id for row in catalog_rows if row.active)
     storm_aura_rows = [row for row in primary_catalog_rows if row.aura_type == "storm"]
     changed = aura_changed
     for row in rows:
