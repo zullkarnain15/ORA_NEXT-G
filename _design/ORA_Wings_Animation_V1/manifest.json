@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "equipmentSlot": "WINGS",
+  "managementModule": "Aura Management",
+  "animation": {
+    "frameWidth": 352,
+    "frameHeight": 352,
+    "columns": 4,
+    "rows": 3,
+    "frameCount": 12,
+    "frameDurationMs": 100,
+    "loop": true,
+    "order": "row-major",
+    "imageRendering": "pixelated"
+  },
+  "renderDefaults": {
+    "referenceVisibleWidthInCharacterHeights": 1.6,
+    "layer": "behindCharacter",
+    "opacity": 1,
+    "anchorTarget": "center of upper torso / shoulder blades",
+    "sizingBasis": "maximum visible width of the source animation, excluding transparent padding",
+    "note": "Initial visual values; verify against existing character sprite anchors and adjust via admin."
+  },
+  "wings": [
+    {"id":"guardian_wings","name":"Guardian Wings","tier":"I","folder":"guardian","spriteSheet":"guardian/spritesheet.png","relativeWidth":0.80,"sourceMaxVisibleWidthPx":278,"anchorPx":{"x":176,"y":205}},
+    {"id":"emerald_elemental_wings","name":"Emerald Elemental Wings","tier":"II","folder":"emerald_elemental","spriteSheet":"emerald_elemental/spritesheet.png","relativeWidth":0.90,"sourceMaxVisibleWidthPx":326,"anchorPx":{"x":176,"y":195}},
+    {"id":"frost_elemental_wings","name":"Frost Elemental Wings","tier":"II","folder":"frost_elemental","spriteSheet":"frost_elemental/spritesheet.png","relativeWidth":0.90,"sourceMaxVisibleWidthPx":319,"anchorPx":{"x":176,"y":210}},
+    {"id":"divine_seraphim_wings","name":"Divine Seraphim Wings","tier":"III","folder":"divine_seraphim","spriteSheet":"divine_seraphim/spritesheet.png","relativeWidth":1.00,"sourceMaxVisibleWidthPx":332,"anchorPx":{"x":176,"y":185}}
+  ]
+}

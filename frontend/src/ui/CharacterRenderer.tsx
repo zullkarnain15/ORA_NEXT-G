@@ -491,15 +491,19 @@ export function CharacterRenderer({
     const render = (state: CharacterAnimationState, frameIndex: number, offset: number, direction: CharacterFacing) => {
       const row = state === 'IDLE' ? 0 : state === 'WALK' ? 1 : 2;
       const col = Math.min(frameCounts[state] - 1, Math.max(0, frameIndex));
+      const idleShift = state === 'IDLE' ? -2 : 0;
+      const spriteOpticalOffsetPx = opticalOffsetPx + (state === 'IDLE' ? -14 : 0);
       const frameOffsetPercent = spriteFrameOffsetPercent(character!.id, state, col);
       frameOpticalOffsetPercent = frameOffsetPercent;
       frame.style.backgroundPosition = `${(col / 5) * 100}% ${(row / 2) * 100}%`;
-      frame.style.transform = `translateX(calc(${frameOffsetPercent}% ${opticalOffsetPx >= 0 ? '+' : '-'} ${Math.abs(opticalOffsetPx)}px))`;
+      frame.style.transform = state === 'IDLE'
+        ? `translate(calc(${frameOffsetPercent + idleShift}% ${spriteOpticalOffsetPx >= 0 ? '+' : '-'} ${Math.abs(spriteOpticalOffsetPx)}px), -2%)`
+        : `translateX(calc(${frameOffsetPercent}% ${opticalOffsetPx >= 0 ? '+' : '-'} ${Math.abs(opticalOffsetPx)}px))`;
       visual.style.transform = 'scaleX(1)';
       if (headFrame && headEffectLayer) {
         const [x, y] = headAnchors[character!.id][row][col];
-        headFrame.style.left = `calc(${x + frameOffsetPercent}% ${opticalOffsetPx >= 0 ? '+' : '-'} ${Math.abs(opticalOffsetPx)}px)`;
-        headFrame.style.top = `${y - 3}%`;
+        headFrame.style.left = `calc(${x + frameOffsetPercent + idleShift}% ${spriteOpticalOffsetPx >= 0 ? '+' : '-'} ${Math.abs(spriteOpticalOffsetPx)}px)`;
+        headFrame.style.top = `${y - 3 + idleShift}%`;
       }
       actor.style.transform = `translateX(${offset}%)`;
       root.dataset.animationState = state;

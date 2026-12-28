@@ -198,7 +198,7 @@ describe('CharacterRenderer', () => {
       />,
     );
     expect(document.querySelector('.ora-character__sprite')).toHaveStyle({
-      transform: 'translateX(calc(-1.83% - 5px))',
+      transform: 'translate(calc(-3.83% - 19px), -2%)',
     });
     expect(document.querySelector('[data-aura-id="power-blue"]')).toHaveStyle({
       transform: 'translateX(calc(4.17% - 5px))',
@@ -302,7 +302,7 @@ describe('CharacterRenderer', () => {
       display: 'block',
       backgroundSize: '600% 400%',
       width: '34%',
-      top: '3%',
+      top: '1%',
       transform: 'translate(calc(-50% + 0px), calc(-72% + 0px))',
     });
     expect(document.querySelector('.ora-character__head-effect')).toBeInTheDocument();

@@ -589,7 +589,7 @@ function Home({
             className="orathia-phaser"
             character={session.character?.current}
             label="Current ORA character"
-            autoSequence
+            animation="IDLE"
             aura={session.character?.primary_aura ?? session.character?.equipped_aura}
             secondaryAura={session.character?.secondary_aura}
             headEffect={session.character?.head_accessory ?? session.character?.equipped_head_effect}
