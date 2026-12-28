@@ -117,13 +117,14 @@ class ActivityImportQueueWorker:
             )
             parsed = extract_activity(text, raw_result)
             extracted = parsed["extracted"]
+            validation_input = {**extracted, "submission_id": str(row.id)}
             participant = session.get(Participant, row.participant_id)
             if not participant:
                 raise OCRExtractionError("The submitting participant no longer exists.")
             validation_status, reasons = validate_extracted(
                 session,
                 participant,
-                extracted,
+                validation_input,
                 parsed["confidence"],
                 row.screenshot_sha256,
             )

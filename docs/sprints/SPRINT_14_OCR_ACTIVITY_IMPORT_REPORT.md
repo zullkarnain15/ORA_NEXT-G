@@ -6,9 +6,9 @@ Status: implementation complete for local UAT handoff; production deployment and
 
 - Extended the existing `activity_import_submissions` table with OCR source, private screenshot metadata, raw OCR text/TSV, extracted values, confidence, processing/validation/approval statuses, confirmation time, correction audit metadata, and bulk operation ID.
 - Added Alembic migration `0019_ocr_activity_import_v1` with queue and quota indexes. Existing Strava link-import rows remain `STRAVA_LINK`.
-- Added local Tesseract OCR execution with JPG, PNG, and WebP signature validation, upload byte/resolution limits, persistent private storage, and single-flight worker recovery for stale `PROCESSING` rows.
+- Added local Tesseract OCR execution with JPG, PNG, and WebP signature validation and upload byte/resolution limits. New uploads are processed from request memory through Tesseract stdin; screenshot files are not persisted on the server. Legacy screenshot columns remain nullable for historical compatibility.
 - Added generic extraction for Running, activity date, time, athlete/title, distance, duration, pace, absolute dates, Today, and Yesterday. Pace is calculated from distance and duration when absent.
-- Added player upload/preview/confirmation/history/quota endpoints and the mobile-first Run panel. Player fields cannot be edited.
+- Added player upload/confirmation/history/quota endpoints and the mobile-first Run panel. Player fields cannot be edited.
 - Added backend quota serialization on the authenticated participant row. Only confirmed OCR submissions consume the Asia/Jakarta daily quota; failed extraction, re-upload, and pre-confirmation duplicate previews do not.
 - Added GOOD/REVIEW/DUPLICATE validation, configured thresholds, cross-source duplicate checks, revalidation before approval, idempotent delivery through `submit_activity`, and audit-backed individual/bulk admin approval/rejection/correction endpoints.
 - Added Admin Center OCR Submissions subtab with selection, bulk approval, review reasons, and duplicate blocking.

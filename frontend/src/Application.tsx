@@ -1222,7 +1222,8 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
             >
               <p className="form-hint">
                 Upload a Strava screenshot. OCR reads the activity card only;
-                map, streak, status-bar and device details are ignored.
+                map, streak, status-bar and device details are ignored. The
+                screenshot is processed in memory and is not stored on the server.
               </p>
               {ocrBusy && (
                 <div className="ocr-upload-feedback" role="status" aria-live="polite" aria-atomic="true">

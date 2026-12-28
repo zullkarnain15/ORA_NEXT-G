@@ -121,13 +121,15 @@ def _parse_tsv(tsv: str) -> tuple[str, dict[str, float]]:
     return " ".join(words), {"overall": round(average / 100, 4), "words": rows}
 
 
-def run_tesseract(path: Path, command: str = "tesseract") -> tuple[str, dict[str, Any]]:
+def run_tesseract(source: Path | bytes, command: str = "tesseract") -> tuple[str, dict[str, Any]]:
+    input_data = source if isinstance(source, bytes) else None
+    source_arg = "stdin" if input_data is not None else str(source)
     try:
         result = subprocess.run(
-            [command, str(path), "stdout", "--oem", "3", "--psm", "11", "tsv"],
+            [command, source_arg, "stdout", "--oem", "3", "--psm", "11", "tsv"],
             check=True,
             capture_output=True,
-            text=True,
+            input=input_data,
             timeout=45,
         )
     except FileNotFoundError as exc:
@@ -138,7 +140,8 @@ def run_tesseract(path: Path, command: str = "tesseract") -> tuple[str, dict[str
         raise OCRExtractionError("OCR processing timed out. Try a smaller screenshot.") from exc
     except subprocess.CalledProcessError as exc:
         raise OCRExtractionError("Local OCR engine could not read this screenshot.") from exc
-    return _parse_tsv(result.stdout)
+    output = result.stdout.decode("utf-8", errors="replace")
+    return _parse_tsv(output)
 
 
 def _number(value: str) -> float:

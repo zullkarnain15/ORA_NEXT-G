@@ -59,9 +59,6 @@ class Settings(BaseSettings):
     admin_session_ttl_seconds: int = Field(
         default=28800, validation_alias="ORA_ADMIN_SESSION_TTL_SECONDS", ge=300, le=86400
     )
-    ocr_upload_dir: str = Field(
-        default="var/private/ocr-imports", validation_alias="ORA_OCR_UPLOAD_DIR"
-    )
     ocr_max_bytes: int = Field(
         default=8 * 1024 * 1024, validation_alias="ORA_OCR_MAX_BYTES", ge=1_000_000, le=20_000_000
     )

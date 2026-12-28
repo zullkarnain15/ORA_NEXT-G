@@ -3918,7 +3918,7 @@ function AdminConsole({
                     <div className="admin-toolbar admin-ocr-toolbar">
                       <div>
                         <h3 id="ocr-submissions-title">OCR SUBMISSIONS</h3>
-                        <p className="admin-field-hint">GOOD and REVIEW remain subject to backend revalidation. DUPLICATE cannot be approved.</p>
+                        <p className="admin-field-hint">Only extracted activity data is retained. Screenshot files are not stored on the server. GOOD and REVIEW remain subject to backend revalidation.</p>
                       </div>
                       <div className="admin-filter-grid">
                         <label>APPROVAL REASON / NOTES<input value={ocrApprovalReason} onChange={(event) => setOcrApprovalReason(event.target.value)} /></label>
@@ -3939,7 +3939,7 @@ function AdminConsole({
                             <span>{item.validation_status || 'PROCESSING'}<br />{item.validation_reasons.join(', ') || '—'}</span>
                             <span>ACTIVITY DATE<br />{formatExtractedActivityDate(item.activity.activity_date)}</span>
                             <span>{ocrReviewStatus(item.status, item.approval_status)}</span>
-                            <span className="admin-ocr-actions"><button className="admin-button secondary" type="button" onClick={() => window.open(`/api/v1/admin/ocr-submissions/${encodeURIComponent(item.id)}/screenshot`, '_blank', 'noopener,noreferrer')}>VIEW SCREENSHOT</button>{eligible && <button className="admin-button" type="button" onClick={() => void approveOcr(item.id)}>APPROVE</button>}{eligible && <button className="admin-button secondary" type="button" onClick={() => void rejectOcr(item.id)}>REJECT</button>}</span>
+                            <span className="admin-ocr-actions">{eligible && <button className="admin-button" type="button" onClick={() => void approveOcr(item.id)}>APPROVE</button>}{eligible && <button className="admin-button secondary" type="button" onClick={() => void rejectOcr(item.id)}>REJECT</button>}</span>
                           </div>;
                         })}
                       </div>

@@ -6,13 +6,11 @@ import re
 from base64 import b64encode
 from datetime import datetime, timedelta
 from hashlib import sha256
-from pathlib import Path
 from urllib.parse import urlparse
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
-from fastapi.responses import FileResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -80,7 +78,7 @@ from .models import (
     StravaAthleteMapping,
     XPLedger,
 )
-from .ocr import OCRExtractionError, validate_upload
+from .ocr import OCRExtractionError, extract_activity, run_tesseract, validate_upload
 from .ocr_services import (
     _activity_started_at,
     daily_quota_remaining,
@@ -705,8 +703,6 @@ def _ocr_payload(
             "nickname": participant.nickname if participant else None,
             "nik": participant.nik if participant else None,
             "guild": (guild.display_name or guild.name) if guild else None,
-            "screenshot_media_type": row.screenshot_media_type,
-            "screenshot_size_bytes": row.screenshot_size_bytes,
             "raw_ocr_text": row.raw_ocr_text,
         }
     )
@@ -733,17 +729,54 @@ def ocr_import_capability(
     )
 
 
+def _process_ocr_submission_content(
+    session: Session,
+    row: ActivityImportSubmission,
+    participant: Participant,
+    content: bytes,
+    screenshot_sha256: str,
+) -> None:
+    text, raw_result = run_tesseract(content, settings.ocr_tesseract_command)
+    parsed = extract_activity(text, raw_result)
+    extracted = parsed["extracted"]
+    validation_input = {**extracted, "submission_id": str(row.id)}
+    validation_status, reasons = validate_extracted(
+        session,
+        participant,
+        validation_input,
+        parsed["confidence"],
+        screenshot_sha256,
+    )
+    row.raw_ocr_text = text
+    row.raw_ocr_result = raw_result
+    row.extracted_data = extracted
+    row.screenshot_sha256 = screenshot_sha256
+    row.payload = {"source_kind": "OCR_IMPORT", **extracted}
+    row.confidence = parsed["confidence"]
+    row.validation_status = validation_status
+    row.validation_reasons = reasons
+    row.processing_status = "COMPLETED"
+    row.approval_status = "PENDING"
+    row.status = "DUPLICATE" if validation_status == "DUPLICATE" else "READY"
+    if extracted.get("missing_required_fields"):
+        row.processing_status = "FAILED"
+        row.status = "FAILED"
+        row.failure_reason = "Required fields not readable: " + ", ".join(
+            extracted["missing_required_fields"]
+        )
+
+
 @router.post("/ocr-import/upload")
-async def ocr_import_upload(
+def ocr_import_upload(
     request: Request,
     file: UploadFile = File(...),
     participant: Participant = Depends(participant_dependency),
     session: Session = Depends(get_db_session),
 ):
     require_run_feature(session, "OCR_SUBMISSION_ENABLED")
-    content = await file.read(settings.ocr_max_bytes + 1)
+    content = file.file.read(settings.ocr_max_bytes + 1)
     try:
-        media_type, _, _ = validate_upload(
+        validate_upload(
             content,
             file.content_type,
             settings.ocr_max_bytes,
@@ -753,11 +786,6 @@ async def ocr_import_upload(
     except OCRExtractionError as exc:
         raise DomainError("OCR_UPLOAD_INVALID", str(exc), 422) from exc
     row_id = uuid4()
-    storage_dir = Path(settings.ocr_upload_dir)
-    storage_dir.mkdir(parents=True, exist_ok=True)
-    suffix = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}[media_type]
-    path = storage_dir / f"{row_id}{suffix}"
-    path.write_bytes(content)
     row = ActivityImportSubmission(
         id=row_id,
         participant_id=participant.id,
@@ -765,16 +793,22 @@ async def ocr_import_upload(
         athlete_id="AUTHENTICATED",
         source_url=f"ocr://{row_id}",
         payload={"source_kind": "OCR_IMPORT"},
-        status="QUEUED",
+        status="PROCESSING",
         source_kind="OCR_IMPORT",
-        screenshot_path=str(path.resolve()),
-        screenshot_sha256=sha256(content).hexdigest(),
-        screenshot_media_type=media_type,
-        screenshot_size_bytes=len(content),
-        processing_status="QUEUED",
+        processing_status="PROCESSING",
         approval_status="PENDING",
     )
     session.add(row)
+    session.commit()
+    try:
+        _process_ocr_submission_content(
+            session, row, participant, content, sha256(content).hexdigest()
+        )
+    except OCRExtractionError as exc:
+        row.processing_status = "FAILED"
+        row.status = "FAILED"
+        row.approval_status = "PENDING"
+        row.failure_reason = str(exc)[:500]
     session.commit()
     return success(request, {"submission": _ocr_payload(session, row, participant_view=True)})
 
@@ -852,24 +886,6 @@ def ocr_import_confirm(
     return success(request, {"submission": _ocr_payload(session, row, participant_view=True)})
 
 
-@router.get("/ocr-import/{submission_id}/screenshot")
-def ocr_import_screenshot(
-    submission_id: str,
-    participant: Participant = Depends(participant_dependency),
-    session: Session = Depends(get_db_session),
-):
-    row = session.scalar(
-        select(ActivityImportSubmission).where(
-            ActivityImportSubmission.id == submission_id,
-            ActivityImportSubmission.participant_id == participant.id,
-            ActivityImportSubmission.source_kind == "OCR_IMPORT",
-        )
-    )
-    if not row or not row.screenshot_path or not Path(row.screenshot_path).is_file():
-        raise DomainError("OCR_SCREENSHOT_NOT_FOUND", "Screenshot not found.", 404)
-    return FileResponse(row.screenshot_path, media_type=row.screenshot_media_type or "image/jpeg")
-
-
 @router.get("/admin/ocr-submissions")
 def admin_get_ocr_submissions(
     request: Request,
@@ -927,24 +943,6 @@ def admin_get_ocr_submissions(
             "offset": offset,
         },
     )
-
-
-@router.get("/admin/ocr-submissions/{submission_id}/screenshot")
-def admin_ocr_screenshot(
-    request: Request,
-    submission_id: str,
-    session: Session = Depends(get_db_session),
-):
-    require_permission(session, admin_token_from_request(request), "activities.read")
-    row = session.scalar(
-        select(ActivityImportSubmission).where(
-            ActivityImportSubmission.id == submission_id,
-            ActivityImportSubmission.source_kind == "OCR_IMPORT",
-        )
-    )
-    if not row or not row.screenshot_path or not Path(row.screenshot_path).is_file():
-        raise DomainError("OCR_SCREENSHOT_NOT_FOUND", "Screenshot not found.", 404)
-    return FileResponse(row.screenshot_path, media_type=row.screenshot_media_type or "image/jpeg")
 
 
 def _approve_ocr_submission(

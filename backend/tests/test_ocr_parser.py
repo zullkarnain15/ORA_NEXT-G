@@ -1,5 +1,7 @@
 from datetime import date
+from types import SimpleNamespace
 
+from app import ocr
 from app.ocr import extract_activity
 from app.ocr_services import player_submission_status
 
@@ -58,3 +60,21 @@ def test_pending_review_is_visible_as_submitted_to_player():
         status = "PENDING_REVIEW"
 
     assert player_submission_status(Row()) == "SUBMITTED"
+
+
+def test_run_tesseract_accepts_image_bytes_without_a_path(monkeypatch):
+    captured = {}
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        captured.update(kwargs)
+        return SimpleNamespace(stdout=b"text\tconf\nRun\t95\n")
+
+    monkeypatch.setattr(ocr.subprocess, "run", fake_run)
+
+    text, confidence = ocr.run_tesseract(b"image-bytes", "tesseract")
+
+    assert text == "Run"
+    assert confidence["overall"] == 0.95
+    assert captured["command"][1:3] == ["stdin", "stdout"]
+    assert captured["input"] == b"image-bytes"

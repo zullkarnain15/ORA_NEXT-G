@@ -247,7 +247,7 @@ export const api = {
         activity: Record<string, unknown>;
         quota: { limit: number; used: number; remaining: number };
       };
-    }>('/ocr-import/upload', { method: 'POST', body });
+    }>('/ocr-import/upload', { method: 'POST', body }, 60000);
   },
   ocrImportHistory: () =>
     request<{
