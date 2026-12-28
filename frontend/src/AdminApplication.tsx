@@ -918,7 +918,7 @@ function AdminConsole({
   const [activitySource, setActivitySource] = useState('');
   const [activityOffset, setActivityOffset] = useState(0);
   const [activityTotal, setActivityTotal] = useState(0);
-  const [activitySubtab, setActivitySubtab] = useState<'history' | 'queue'>(
+  const [activitySubtab, setActivitySubtab] = useState<'history' | 'queue' | 'ocr'>(
     'history',
   );
   const [activityImports, setActivityImports] = useState<
@@ -926,6 +926,11 @@ function AdminConsole({
   >([]);
   const [activityImportQuery, setActivityImportQuery] = useState('');
   const [activityImportStatus, setActivityImportStatus] = useState('');
+  const [ocrImports, setOcrImports] = useState<
+    Awaited<ReturnType<typeof api.adminOcrSubmissions>>['data']['items']
+  >([]);
+  const [ocrSelection, setOcrSelection] = useState<string[]>([]);
+  const [ocrApprovalReason, setOcrApprovalReason] = useState('');
   const [activityQueueBusy, setActivityQueueBusy] = useState<string | null>(
     null,
   );
@@ -1154,6 +1159,10 @@ function AdminConsole({
       setActivities(rows.data.items);
       setActivityTotal(rows.data.total);
       setActivityImports(importRows.data.items);
+      void api
+        .adminOcrSubmissions()
+        .then((ocrRows) => setOcrImports(ocrRows.data.items))
+        .catch(() => undefined);
       setQuests(questRows.data.items);
       setTitleCatalog(titleRows.data.items);
       setEvents(eventRows.data.items);
@@ -1926,6 +1935,38 @@ function AdminConsole({
       setActivityQueueFeedback({ kind: 'error', message: messageOf(reason) });
     } finally {
       setActivityQueueBusy(null);
+    }
+  }
+  async function approveOcr(id: string) {
+    if (!session.permissions.includes('activities.write')) return;
+    try {
+      await api.adminOcrApprove(id, ocrApprovalReason);
+      setOcrApprovalReason('');
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
+  }
+  async function bulkApproveOcr() {
+    if (!session.permissions.includes('activities.write') || ocrSelection.length === 0) return;
+    if (!window.confirm(`Approve ${ocrSelection.length} OCR submission(s)?`)) return;
+    try {
+      await api.adminOcrBulkApprove(ocrSelection, ocrApprovalReason);
+      setOcrSelection([]);
+      setOcrApprovalReason('');
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
+  }
+  async function rejectOcr(id: string) {
+    const reason = window.prompt('Reject reason (required):', '')?.trim() || '';
+    if (reason.length < 3) return;
+    try {
+      await api.adminOcrReject(id, reason);
+      await load();
+    } catch (errorReason) {
+      setError(messageOf(errorReason));
     }
   }
   async function toggleQuest(quest: (typeof quests)[number]) {
@@ -3804,8 +3845,46 @@ function AdminConsole({
                   >
                     STRAVA LINK IMPORT QUEUE
                   </button>
+                  <button
+                    className={activitySubtab === 'ocr' ? 'selected' : ''}
+                    type="button"
+                    onClick={() => setActivitySubtab('ocr')}
+                  >
+                    OCR SUBMISSIONS
+                  </button>
                 </div>
-                {activitySubtab === 'queue' ? (
+                {activitySubtab === 'ocr' ? (
+                  <section className="admin-activity-import-review" aria-labelledby="ocr-submissions-title">
+                    <div className="admin-toolbar admin-ocr-toolbar">
+                      <div>
+                        <h3 id="ocr-submissions-title">OCR SUBMISSIONS</h3>
+                        <p className="admin-field-hint">GOOD and REVIEW remain subject to backend revalidation. DUPLICATE cannot be approved.</p>
+                      </div>
+                      <div className="admin-filter-grid">
+                        <label>APPROVAL REASON / NOTES<input value={ocrApprovalReason} onChange={(event) => setOcrApprovalReason(event.target.value)} /></label>
+                        <button className="admin-button" type="button" disabled={ocrSelection.length === 0 || !session.permissions.includes('activities.write')} onClick={() => void bulkApproveOcr()}>
+                          BULK APPROVE ({ocrSelection.length})
+                        </button>
+                      </div>
+                    </div>
+                    {ocrImports.length === 0 ? <Status kind="empty">NO OCR SUBMISSIONS</Status> : (
+                      <div className="admin-ocr-table" role="table" aria-label="OCR submissions">
+                        <div className="admin-ocr-row admin-ocr-head" role="row"><span>SELECT</span><span>PARTICIPANT / NIK</span><span>ACTIVITY</span><span>VALIDATION</span><span>APPROVAL</span><span>ACTIONS</span></div>
+                        {ocrImports.map((item) => {
+                          const eligible = item.validation_status !== 'DUPLICATE' && item.status !== 'APPROVED' && item.status !== 'REJECTED';
+                          return <div className="admin-ocr-row" role="row" key={item.id}>
+                            <span><input aria-label={`Select OCR submission ${item.id}`} type="checkbox" checked={ocrSelection.includes(item.id)} disabled={!eligible} onChange={(event) => setOcrSelection((current) => event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id))} /></span>
+                            <span>{item.nickname || '—'}<br />{item.nik || 'NIK unavailable'}<br />{item.guild || 'No guild'}</span>
+                            <span>{String(item.activity.activity_title || 'Running')}<br />{String(item.activity.distance_km || '—')} KM · {String(item.activity.duration_seconds || '—')} SEC<br />{new Date(item.created_at).toLocaleString('id-ID')}</span>
+                            <span>{item.validation_status || 'PROCESSING'}<br />{item.validation_reasons.join(', ') || '—'}</span>
+                            <span>{item.approval_status || item.status}</span>
+                            <span className="admin-ocr-actions"><button className="admin-button secondary" type="button" onClick={() => window.open(`/api/v1/admin/ocr-submissions/${encodeURIComponent(item.id)}/screenshot`, '_blank', 'noopener,noreferrer')}>VIEW SCREENSHOT</button>{eligible && <button className="admin-button" type="button" onClick={() => void approveOcr(item.id)}>APPROVE</button>}{eligible && <button className="admin-button secondary" type="button" onClick={() => void rejectOcr(item.id)}>REJECT</button>}</span>
+                          </div>;
+                        })}
+                      </div>
+                    )}
+                  </section>
+                ) : activitySubtab === 'queue' ? (
                   <section
                     className="admin-activity-import-review"
                     aria-labelledby="activity-import-review-title"

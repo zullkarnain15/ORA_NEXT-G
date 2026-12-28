@@ -877,8 +877,16 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
   const [activityImportHistory, setActivityImportHistory] = useState<
     Awaited<ReturnType<typeof api.activityImportHistory>>['data']['items']
   >([]);
+  const [ocrHistory, setOcrHistory] = useState<
+    Awaited<ReturnType<typeof api.ocrImportHistory>>['data']['items']
+  >([]);
+  const [ocrQuota, setOcrQuota] = useState({ limit: 2, used: 0, remaining: 2 });
+  const [ocrFilePreview, setOcrFilePreview] = useState('');
+  const [ocrBusy, setOcrBusy] = useState(false);
+  const [ocrMessage, setOcrMessage] = useState('');
   const featureFlags = featureState.flags;
   const activityImportEnabled = featureFlags?.ACTIVITY_IMPORT_ENABLED === true;
+  const ocrEnabled = featureFlags?.OCR_SUBMISSION_ENABLED === true;
   const applyActivityImportHistory = useCallback(
     (items: ActivityImportHistoryItem[]) => {
       setActivityImportHistory(items);
@@ -907,9 +915,24 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
       // Keep the last known submission state when a background refresh fails.
     }
   }, [activityImportEnabled, applyActivityImportHistory]);
+  const refreshOcrHistory = useCallback(async () => {
+    if (!ocrEnabled) {
+      setOcrHistory([]);
+      setOcrQuota({ limit: 2, used: 0, remaining: 2 });
+      return;
+    }
+    try {
+      const result = await api.ocrImportHistory();
+      setOcrHistory(result.data.items);
+      setOcrQuota(result.data.quota);
+    } catch {
+      // The Run page remains usable if OCR is not configured locally.
+    }
+  }, [ocrEnabled]);
   useEffect(() => {
     if (!featureFlags) return undefined;
     void refreshActivityImportHistory();
+    void refreshOcrHistory();
     void syncQueued()
       .then((result) => setQueued(result.remaining))
       .catch(() => undefined);
@@ -925,7 +948,7 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
       window.removeEventListener('pageshow', refreshWhenVisible);
       document.removeEventListener('visibilitychange', refreshWhenVisible);
     };
-  }, [activityImportEnabled, featureFlags, refreshActivityImportHistory]);
+  }, [activityImportEnabled, featureFlags, refreshActivityImportHistory, refreshOcrHistory]);
   useEffect(() => {
     if (!activityImportEnabled) return undefined;
     if (
@@ -944,6 +967,11 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
     activityImportHistory,
     refreshActivityImportHistory,
   ]);
+  useEffect(() => {
+    if (!ocrEnabled || !ocrHistory.some((item) => item.processing_status === 'QUEUED' || item.processing_status === 'PROCESSING')) return undefined;
+    const timer = window.setInterval(() => void refreshOcrHistory(), 3000);
+    return () => window.clearInterval(timer);
+  }, [ocrEnabled, ocrHistory, refreshOcrHistory]);
   useEffect(() => {
     if (runState !== 'running') return undefined;
     const timer = window.setInterval(
@@ -984,12 +1012,42 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
       );
     }
   }
+  async function uploadOcrScreenshot(file: File | undefined) {
+    if (!file) return;
+    setOcrBusy(true);
+    setOcrMessage('');
+    setOcrFilePreview(URL.createObjectURL(file));
+    try {
+      await api.ocrImportUpload(file);
+      await refreshOcrHistory();
+    } catch (reason) {
+      setOcrMessage(
+        reason instanceof Error ? reason.message : 'Unable to process screenshot.',
+      );
+    } finally {
+      setOcrBusy(false);
+    }
+  }
+  async function confirmOcrScreenshot(id: string) {
+    setOcrBusy(true);
+    setOcrMessage('');
+    try {
+      await api.ocrImportConfirm(id);
+      await refreshOcrHistory();
+    } catch (reason) {
+      setOcrMessage(
+        reason instanceof Error ? reason.message : 'Unable to confirm screenshot.',
+      );
+    } finally {
+      setOcrBusy(false);
+    }
+  }
   const liveRunActive =
     featureFlags?.LIVE_RUN_ENABLED === true ||
     runState === 'running' ||
     runState === 'paused';
   const activeCardCount = featureFlags
-    ? Number(liveRunActive) + Number(featureFlags.ACTIVITY_IMPORT_ENABLED)
+    ? Number(liveRunActive) + Number(featureFlags.ACTIVITY_IMPORT_ENABLED) + Number(ocrEnabled)
     : 0;
   const latestSubmission = activityImportHistory[0];
   const latestSubmissionStatus = latestSubmission
@@ -1110,6 +1168,51 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
               )}
               {showActivityImport && activityImportMessage && (
                 <Status kind="empty">{activityImportMessage}</Status>
+              )}
+            </Panel>
+          )}
+          {ocrEnabled && (
+            <Panel
+              title="SCREENSHOT IMPORT"
+              icon="run.png"
+              className="run-feature-panel run-ocr-panel ora-pixel-frame"
+              frameContent
+            >
+              <p className="form-hint">
+                Upload a Strava screenshot. OCR reads the activity card only;
+                map, streak, status-bar and device details are ignored.
+              </p>
+              <div className="ocr-quota" role="status">
+                DAILY SUBMISSIONS: {ocrQuota.remaining} / {ocrQuota.limit} REMAINING
+              </div>
+              <label htmlFor="ocr-screenshot">ACTIVITY SCREENSHOT</label>
+              <input
+                id="ocr-screenshot"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(event) => void uploadOcrScreenshot(event.target.files?.[0])}
+                disabled={ocrBusy || ocrQuota.remaining === 0}
+              />
+              {ocrFilePreview && (
+                <img className="ocr-screenshot-preview" src={ocrFilePreview} alt="Selected activity screenshot preview" />
+              )}
+              {ocrMessage && <p className="activity-import-user-message" role="status">{ocrMessage}</p>}
+              {ocrHistory[0] && (
+                <div className="ocr-latest" role="status">
+                  <strong>{ocrHistory[0].status}</strong>
+                  {Boolean(ocrHistory[0].activity.activity_title) && <span>{String(ocrHistory[0].activity.activity_title)}</span>}
+                  {Boolean(ocrHistory[0].activity.distance_km) && <span>{String(ocrHistory[0].activity.distance_km)} KM · {String(ocrHistory[0].activity.duration_seconds)} SEC</span>}
+                  {ocrHistory[0].validation_reasons.length > 0 && <span>{ocrHistory[0].validation_reasons.join(', ')}</span>}
+                  {ocrHistory[0].failure_reason && <span>{ocrHistory[0].failure_reason}</span>}
+                  {ocrHistory[0].status === 'READY' && (
+                    <PixelButton onClick={() => void confirmOcrScreenshot(ocrHistory[0].id)} disabled={ocrBusy}>
+                      CONFIRM SUBMISSION
+                    </PixelButton>
+                  )}
+                  {ocrHistory[0].status === 'APPROVED' && featureFlags.ACTIVITY_HISTORY_ENABLED && (
+                    <Link className="pixel-button secondary" to="/profile#adventure-log">VIEW ACTIVITY</Link>
+                  )}
+                </div>
               )}
             </Panel>
           )}

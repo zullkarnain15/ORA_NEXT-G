@@ -2253,6 +2253,39 @@
   display: flex;
   justify-content: flex-start;
 }
+.admin-ocr-table {
+  overflow-x: auto;
+  border: 1px solid var(--admin-border);
+}
+.admin-ocr-row {
+  display: grid;
+  grid-template-columns: 0.5fr 1.4fr 1.4fr 1.3fr 1fr 1.5fr;
+  gap: 12px;
+  min-width: 920px;
+  padding: 12px;
+  border-bottom: 1px solid var(--admin-border);
+  background: var(--admin-panel);
+  color: var(--admin-text);
+}
+.admin-ocr-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--admin-header);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.admin-ocr-row > span {
+  overflow-wrap: anywhere;
+}
+.admin-ocr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.admin-ocr-actions .admin-button {
+  min-height: 44px;
+}
 @media (max-width: 700px) {
   .admin-center .admin-toolbar {
     align-items: stretch;
@@ -3799,6 +3832,44 @@
 .run-page .run-latest-panel .pixel-button:focus-visible {
   background: var(--run-accent);
   color: var(--orathia-action-ink);
+}
+.run-page .run-ocr-panel {
+  --ora-frame-surface: var(--run-surface);
+}
+.run-page .run-ocr-panel input[type='file'] {
+  min-height: 48px;
+  padding: 10px;
+  border-style: dashed;
+}
+.ocr-quota,
+.ocr-latest {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 12px;
+  border: 2px solid var(--run-accent);
+  background: rgb(20 46 42 / 0.86);
+}
+.ocr-quota {
+  color: var(--run-achievement);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.ocr-screenshot-preview {
+  display: block;
+  width: 100%;
+  max-height: 360px;
+  margin-top: 12px;
+  object-fit: contain;
+  border: 2px solid var(--run-accent);
+  background: var(--run-background);
+}
+.ocr-latest strong {
+  color: var(--run-achievement);
+  letter-spacing: 0.06em;
+}
+.ocr-latest span {
+  overflow-wrap: anywhere;
 }
 .run-page .status-message {
   border-color: var(--run-achievement);

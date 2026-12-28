@@ -254,6 +254,22 @@ class ActivityImportSubmission(TimestampMixin, Base):
     imported_activity_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("activities.id", ondelete="RESTRICT")
     )
+    source_kind: Mapped[str] = mapped_column(String(24), default="STRAVA_LINK", nullable=False)
+    screenshot_path: Mapped[str | None] = mapped_column(String(500))
+    screenshot_sha256: Mapped[str | None] = mapped_column(String(64))
+    screenshot_media_type: Mapped[str | None] = mapped_column(String(80))
+    screenshot_size_bytes: Mapped[int | None] = mapped_column(Integer)
+    processing_status: Mapped[str | None] = mapped_column(String(24))
+    validation_status: Mapped[str | None] = mapped_column(String(24))
+    approval_status: Mapped[str | None] = mapped_column(String(24))
+    raw_ocr_text: Mapped[str | None] = mapped_column(Text)
+    raw_ocr_result: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    extracted_data: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    confidence: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    validation_reasons: Mapped[list[str] | None] = mapped_column(JSON)
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    approval_reason: Mapped[str | None] = mapped_column(String(500))
+    bulk_operation_id: Mapped[str | None] = mapped_column(String(80))
 
 
 class Activity(Base):

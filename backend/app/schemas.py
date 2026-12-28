@@ -84,6 +84,19 @@ class ActivityImportBulkRequest(BaseModel):
     reason: str | None = Field(default=None, max_length=500)
 
 
+class OCRCorrectionRequest(BaseModel):
+    activity_date: str | None = None
+    distance_km: float | None = Field(default=None, gt=0)
+    duration_seconds: int | None = Field(default=None, gt=0)
+    activity_start_time: str | None = None
+    activity_title: str | None = None
+    athlete_name: str | None = None
+
+
+class OCRApprovalRequest(BaseModel):
+    reason: str | None = Field(default=None, min_length=3, max_length=500)
+
+
 class AttendanceRequest(BaseModel):
     qr_token: str
 

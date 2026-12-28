@@ -229,6 +229,47 @@ export const api = {
         activity: Record<string, unknown>;
       }>;
     }>('/activity-import/history'),
+  ocrImportCapability: () =>
+    request<{
+      enabled: boolean;
+      method: string;
+      message: string;
+      quota: { limit: number; used: number; remaining: number };
+    }>('/ocr-import/capability'),
+  ocrImportUpload: (file: File) => {
+    const body = new FormData();
+    body.append('file', file);
+    return request<{
+      submission: {
+        id: string;
+        status: string;
+        processing_status: string;
+        activity: Record<string, unknown>;
+        quota: { limit: number; used: number; remaining: number };
+      };
+    }>('/ocr-import/upload', { method: 'POST', body });
+  },
+  ocrImportHistory: () =>
+    request<{
+      items: Array<{
+        id: string;
+        status: string;
+        processing_status: string | null;
+        validation_status: string | null;
+        approval_status: string | null;
+        created_at: string;
+        activity: Record<string, unknown>;
+        validation_reasons: string[];
+        confidence: { overall?: number };
+        failure_reason?: string | null;
+      }>;
+      quota: { limit: number; used: number; remaining: number };
+    }>('/ocr-import/history'),
+  ocrImportConfirm: (id: string) =>
+    request<{ submission: Record<string, unknown> }>(
+      `/ocr-import/${encodeURIComponent(id)}/confirm`,
+      { method: 'POST' },
+    ),
   submitActivity: (payload: {
     activity_id: string;
     idempotency_key: string;
@@ -712,6 +753,51 @@ export const api = {
       offset: number;
     }>(
       `/admin/activity-imports?q=${encodeURIComponent(query)}&status=${encodeURIComponent(status)}&offset=${offset}`,
+    ),
+  adminOcrSubmissions: (query = '', validationStatus = '', approvalStatus = '') =>
+    request<{
+      items: Array<{
+        id: string;
+        status: string;
+        validation_status: string | null;
+        approval_status: string | null;
+        created_at: string;
+        participant_id: string | null;
+        nik: string | null;
+        nickname: string | null;
+        guild: string | null;
+        activity: Record<string, unknown>;
+        validation_reasons: string[];
+        raw_ocr_text: string | null;
+      }>;
+      total: number;
+      summary: Record<string, number>;
+    }>(
+      `/admin/ocr-submissions?q=${encodeURIComponent(query)}&validation_status=${encodeURIComponent(validationStatus)}&approval_status=${encodeURIComponent(approvalStatus)}`,
+    ),
+  adminOcrApprove: (id: string, reason = '') =>
+    request<Record<string, unknown>>(
+      `/admin/ocr-submissions/${encodeURIComponent(id)}/approve`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ reason: reason || undefined }),
+        headers: { 'Content-Type': 'application/json' },
+      },
+    ),
+  adminOcrBulkApprove: (ids: string[], reason = '') =>
+    request<Record<string, unknown>>('/admin/ocr-submissions/bulk-approve', {
+      method: 'POST',
+      body: JSON.stringify({ submission_ids: ids, reason: reason || undefined }),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminOcrReject: (id: string, reason: string) =>
+    request<Record<string, unknown>>(
+      `/admin/ocr-submissions/${encodeURIComponent(id)}/reject`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+        headers: { 'Content-Type': 'application/json' },
+      },
     ),
   adminApproveActivityImport: (id: string) =>
     request<Record<string, unknown>>(

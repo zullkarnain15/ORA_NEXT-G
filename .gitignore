@@ -38,6 +38,7 @@ htmlcov/
 data/
 tmp/
 logs/
+var/private/ocr-imports/
 
 # OS and editor files
 .DS_Store

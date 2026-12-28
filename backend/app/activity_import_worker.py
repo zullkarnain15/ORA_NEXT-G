@@ -5,9 +5,10 @@ from __future__ import annotations
 import asyncio
 import logging
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 
 from .config import Settings
 from .database import configured_engine, session_factory
@@ -20,6 +21,8 @@ from .models import (
     StravaPendingActivity,
     utc_now,
 )
+from .ocr import OCRExtractionError, extract_activity, run_tesseract
+from .ocr_services import validate_extracted
 from .services import submit_activity
 from .strava_control import StravaControlError, request_browser_control
 
@@ -64,12 +67,38 @@ class ActivityImportQueueWorker:
         try:
             row = session.scalar(
                 select(ActivityImportSubmission)
-                .where(ActivityImportSubmission.status.in_(("QUEUED", "PENDING_REVIEW")))
+                .where(
+                    or_(
+                        and_(
+                            ActivityImportSubmission.source_kind != "OCR_IMPORT",
+                            ActivityImportSubmission.status.in_(("QUEUED", "PENDING_REVIEW")),
+                        ),
+                        and_(
+                            ActivityImportSubmission.source_kind == "OCR_IMPORT",
+                            or_(
+                                ActivityImportSubmission.processing_status == "QUEUED",
+                                and_(
+                                    ActivityImportSubmission.processing_status == "PROCESSING",
+                                    ActivityImportSubmission.updated_at
+                                    < utc_now()
+                                    - timedelta(seconds=self.settings.ocr_processing_stale_seconds),
+                                ),
+                            ),
+                        ),
+                    )
+                )
                 .order_by(ActivityImportSubmission.created_at.asc())
                 .with_for_update(skip_locked=True)
             )
             if row is None:
                 return False
+            if row.source_kind == "OCR_IMPORT":
+                row.processing_status = "PROCESSING"
+                row.status = "PROCESSING"
+                row.failure_reason = None
+                session.commit()
+                self._process_ocr_one(session, row)
+                return True
             use_stored_payload = row.status == "PENDING_REVIEW"
             row.status = "PROCESSING"
             row.failure_reason = None
@@ -78,6 +107,56 @@ class ActivityImportQueueWorker:
             return True
         finally:
             session.close()
+
+    def _process_ocr_one(self, session, row: ActivityImportSubmission) -> None:
+        try:
+            if not row.screenshot_path:
+                raise OCRExtractionError("Screenshot file is no longer available.")
+            text, raw_result = run_tesseract(
+                Path(row.screenshot_path), self.settings.ocr_tesseract_command
+            )
+            parsed = extract_activity(text, raw_result)
+            extracted = parsed["extracted"]
+            participant = session.get(Participant, row.participant_id)
+            if not participant:
+                raise OCRExtractionError("The submitting participant no longer exists.")
+            validation_status, reasons = validate_extracted(
+                session,
+                participant,
+                extracted,
+                parsed["confidence"],
+                row.screenshot_sha256,
+            )
+            row.raw_ocr_text = text
+            row.raw_ocr_result = raw_result
+            row.extracted_data = extracted
+            row.payload = {"source_kind": "OCR_IMPORT", **extracted}
+            row.confidence = parsed["confidence"]
+            row.validation_status = validation_status
+            row.validation_reasons = reasons
+            row.processing_status = "COMPLETED"
+            row.approval_status = "PENDING"
+            row.status = "DUPLICATE" if validation_status == "DUPLICATE" else "READY"
+            if extracted.get("missing_required_fields"):
+                row.processing_status = "FAILED"
+                row.status = "FAILED"
+                row.failure_reason = "Required fields not readable: " + ", ".join(
+                    extracted["missing_required_fields"]
+                )
+            session.commit()
+        except Exception as exc:
+            session.rollback()
+            current = session.get(ActivityImportSubmission, row.id)
+            if current:
+                current.processing_status = "FAILED"
+                current.status = "FAILED"
+                current.approval_status = "PENDING"
+                current.failure_reason = str(exc)[:500]
+                session.commit()
+            if isinstance(exc, OCRExtractionError):
+                logger.warning("ocr_import_failed submission=%s reason=%s", row.id, str(exc))
+            else:
+                logger.exception("ocr_import_processing_failed submission=%s", row.id)
 
     def _resolve_one(
         self, session, row: ActivityImportSubmission, *, use_stored_payload: bool = False
@@ -91,11 +170,7 @@ class ActivityImportQueueWorker:
                         StravaAthleteMapping.active.is_(True),
                     )
                 )
-                if (
-                    not participant
-                    or not mapping
-                    or mapping.participant_id != row.participant_id
-                ):
+                if not participant or not mapping or mapping.participant_id != row.participant_id:
                     row.status = "FAILED"
                     row.failure_reason = "Strava Athlete ID is not mapped to this participant."
                     session.commit()
@@ -305,9 +380,7 @@ class ActivityImportQueueWorker:
         if not create_pending:
             return
         pending = session.scalar(
-            select(StravaPendingActivity).where(
-                StravaPendingActivity.activity_id == activity_id
-            )
+            select(StravaPendingActivity).where(StravaPendingActivity.activity_id == activity_id)
         )
         if pending is None:
             session.add(

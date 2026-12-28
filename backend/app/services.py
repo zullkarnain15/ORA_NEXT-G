@@ -424,7 +424,14 @@ def submit_activity(session: Session, participant: Participant, payload: dict) -
     if not activity_id or not idempotency_key:
         raise DomainError("MISSING_ACTIVITY_ID", "activity_id dan idempotency_key wajib diisi.")
     source_system = str(payload.get("source_system", "manual")).strip().lower()
-    if source_system not in {"manual", "gps", "offline", "strava_sync", "strava_import"}:
+    if source_system not in {
+        "manual",
+        "gps",
+        "offline",
+        "strava_sync",
+        "strava_import",
+        "ocr_import",
+    }:
         raise DomainError(
             "UNSUPPORTED_ACTIVITY_SOURCE",
             "Supported sources are manual, gps, offline, strava_sync, and strava_import.",
