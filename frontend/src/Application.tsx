@@ -1,4 +1,4 @@
-/* global HTMLVideoElement, MediaStream */
+/* global HTMLInputElement, HTMLVideoElement, MediaStream */
 
 import {
   useCallback,
@@ -926,6 +926,8 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
   const [ocrQuota, setOcrQuota] = useState({ limit: 2, used: 0, remaining: 2 });
   const [ocrBusy, setOcrBusy] = useState(false);
   const [ocrMessage, setOcrMessage] = useState('');
+  const [ocrSelectedFile, setOcrSelectedFile] = useState<File | null>(null);
+  const ocrFileInputRef = useRef<HTMLInputElement>(null);
   const featureFlags = featureState.flags;
   const activityImportEnabled = featureFlags?.ACTIVITY_IMPORT_ENABLED === true;
   const ocrEnabled = featureFlags?.OCR_SUBMISSION_ENABLED === true;
@@ -1054,12 +1056,14 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
       );
     }
   }
-  async function uploadOcrScreenshot(file: File | undefined) {
-    if (!file) return;
+  async function submitOcrScreenshot() {
+    if (!ocrSelectedFile) return;
     setOcrBusy(true);
     setOcrMessage('');
     try {
-      await api.ocrImportUpload(file);
+      await api.ocrImportUpload(ocrSelectedFile);
+      setOcrSelectedFile(null);
+      if (ocrFileInputRef.current) ocrFileInputRef.current.value = '';
       await refreshOcrHistory();
       setOcrMessage('');
     } catch (reason) {
@@ -1220,11 +1224,6 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
               className="run-feature-panel run-ocr-panel ora-pixel-frame"
               frameContent
             >
-              <p className="form-hint">
-                Upload a Strava screenshot. OCR reads the activity card only;
-                map, streak, status-bar and device details are ignored. The
-                screenshot is processed in memory and is not stored on the server.
-              </p>
               {ocrBusy && (
                 <div className="ocr-upload-feedback" role="status" aria-live="polite" aria-atomic="true">
                   <span className="activity-import-spinner" aria-hidden="true" />
@@ -1236,12 +1235,30 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
               </div>
               <label htmlFor="ocr-screenshot">ACTIVITY SCREENSHOT</label>
               <input
+                ref={ocrFileInputRef}
                 id="ocr-screenshot"
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
-                onChange={(event) => void uploadOcrScreenshot(event.target.files?.[0])}
+                onChange={(event) => {
+                  setOcrSelectedFile(event.target.files?.[0] ?? null);
+                  setOcrMessage('');
+                }}
                 disabled={ocrBusy || ocrQuota.remaining === 0}
               />
+              {ocrSelectedFile && (
+                <div className="ocr-selected-file" role="status" aria-live="polite">
+                  <span>READY TO SUBMIT</span>
+                  <strong>{ocrSelectedFile.name}</strong>
+                </div>
+              )}
+              {ocrSelectedFile && (
+                <PixelButton
+                  onClick={() => void submitOcrScreenshot()}
+                  disabled={ocrBusy || ocrQuota.remaining === 0}
+                >
+                  {ocrBusy ? 'PROCESSING...' : 'SUBMIT SCREENSHOT'}
+                </PixelButton>
+              )}
               {ocrMessage && <p className="activity-import-user-message" role="status">{ocrMessage}</p>}
               {ocrHistory[0] && (
                 <div className="ocr-latest" role="status">
