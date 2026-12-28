@@ -159,6 +159,16 @@ try {
   await admin.goto('http://127.0.0.1:5173/admin/', { waitUntil: 'networkidle' });
   await admin.getByRole('button', { name: 'TITLE MASTER', exact: true }).click();
   await admin.getByRole('heading', { name: 'TITLE MASTER' }).waitFor();
+  const adminPreviewLayout = await admin.locator('.admin-title-row-preview .ora-title').evaluateAll((nodes) => nodes.map((node) => {
+    const box = node.getBoundingClientRect();
+    const text = node.querySelector('.ora-title__nameplate-text');
+    if (!text) return { height: box.height, textFits: true };
+    const textBox = text.getBoundingClientRect();
+    return { height: box.height, textFits: textBox.right <= box.right + 1 && textBox.bottom <= box.bottom + 1 };
+  }));
+  if (adminPreviewLayout.some(({ height, textFits }) => height > 40 || !textFits)) {
+    throw new Error('Admin title previews are oversized or clipped.');
+  }
   await admin.screenshot({ path: `${outputDir}/admin-title-master.png`, fullPage: true });
   await admin.getByRole('button', { name: 'EDIT' }).first().click();
   await admin.screenshot({ path: `${outputDir}/admin-title-edit-preview.png`, fullPage: true });
