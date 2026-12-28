@@ -3,6 +3,7 @@
 import { chromium } from 'playwright';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const outputDir = path.resolve('docs/design/screenshots/local/title-system-v1');
 const envelope = (data) => ({ data, meta: { request_id: 'title-system-visual-test' } });
@@ -43,7 +44,7 @@ const participant = { participant: { id: 'visual', nik: 'VISUAL-UAT', nickname: 
 const adminTitles = titles.map((item) => ({ ...item, owner_count: item.unlocked ? 2 : 0 }));
 
 function adminData(pathname) {
-  if (pathname.endsWith('/auth/me')) return { actor: 'ora_admin', role: 'SUPER_ADMIN', permissions: ['title.read', 'title.write', 'quests.write', 'dashboard.read', 'participants.read', 'aura.read', 'character.read'] };
+  if (pathname.endsWith('/auth/me')) return { actor: 'ora_admin', role: 'SUPER_ADMIN', permissions: ['title.read', 'title.write', 'quests.write', 'dashboard.read', 'participants.read', 'participants.write', 'aura.read', 'character.read'] };
   if (pathname.endsWith('/titles')) return { items: adminTitles, total: adminTitles.length };
   if (pathname.endsWith('/auras')) return { items: [{ id: 'guardian_wings', aura_id: 'guardian_wings', type: 'wings', color: 'default', name: 'Guardian Wings', label: 'Guardian Wings', slot: 'WINGS', active: true }], total: 1, limit: 100, offset: 0 };
   if (pathname.includes('/titles/') && pathname.endsWith('/owners')) return { items: [{ participant_id: 'visual', nik: 'VISUAL-UAT', nickname: 'RUNNER', unlock_source: 'LEVEL', unlocked_at: new Date().toISOString() }] };
@@ -55,9 +56,10 @@ function adminData(pathname) {
   if (pathname.includes('/strava/control/recovery-history')) return { items: [] };
   if (pathname.includes('/strava/control/status')) return { active_job: null, session: {} };
   if (pathname.includes('/strava/control/scheduler')) return { enabled: false, interval_minutes: 60, timezone: 'Asia/Bangkok', date_scope: 'today' };
+  if (pathname.includes('/strava/verifications')) return { items: [], total: 0, limit: 50, offset: 0 };
   if (pathname.includes('/strava/athletes')) return { items: [], total: 0, mapped_count: 0, unmapped_count: 0 };
   if (pathname.includes('/strava/activity-history')) return { items: [], total: 0 };
-  if (pathname.endsWith('/participants')) return { items: [], count: 0 };
+  if (pathname.endsWith('/participants')) return { items: [{ id: 'visual', participant_id: 'visual', nik: '001', nik_masked: '001', nickname: 'RUNNER', guild: null, guild_id: null, current_level: 1, total_xp: 0, total_distance_km: 0, status: 'active' }], count: 1 };
   if (pathname.endsWith('/guilds')) return { items: [] };
   if (pathname.includes('/activities') || pathname.includes('/activity-imports')) return { items: [], total: 0, limit: 50, offset: 0 };
   if (pathname.endsWith('/events') || pathname.endsWith('/audit') || pathname.endsWith('/attendance') || pathname.endsWith('/users')) return { items: [] };
@@ -73,6 +75,7 @@ async function mockApi(page, activeTitle) {
     else if (url.pathname.endsWith('/character/wardrobe')) data = state;
     else if (url.pathname.endsWith('/titles')) data = titleState(activeTitle);
     else if (url.pathname.endsWith('/activities')) data = { activities: [], total: 0 };
+    else if (url.pathname.endsWith('/strava/account/verification')) data = { status: 'NOT_CONNECTED', athlete_id: null, athlete_name: null, activity_id: null, source_url: null, submitted_at: null, reviewed_at: null, rejection_reason: null };
     else if (url.pathname.endsWith('/quests')) data = { quests: [] };
     else if (url.pathname.endsWith('/health')) data = { status: 'ok', service: 'ora-next-g', uptime_seconds: 1 };
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify(envelope(data)) });
@@ -121,6 +124,7 @@ try {
   await mockApi(profile, titleText);
   await profile.goto('http://127.0.0.1:5173/profile', { waitUntil: 'networkidle' });
   await profile.getByRole('heading', { name: 'ADVENTURER PROFILE' }).waitFor();
+  await profile.getByText('STRAVA ACCOUNT', { exact: true }).waitFor();
   if (await profile.locator('.you-profile-stage .ora-title--character').count() !== 0) {
     throw new Error('Profile character title should be hidden below the feet.');
   }
@@ -201,6 +205,35 @@ try {
   const questOverflow = await admin.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   if (questOverflow) throw new Error('Admin quest horizontal overflow at 390px.');
   await admin.screenshot({ path: `${outputDir}/admin-quest-aura-mobile.png`, fullPage: true });
+  await admin.reload({ waitUntil: 'networkidle' });
+  await admin.getByLabel('AURA REWARD').first().waitFor();
+  await admin.setViewportSize({ width: 1440, height: 1000 });
+  await admin.getByRole('navigation', { name: 'Admin navigation' }).getByRole('button', { name: 'PARTICIPANTS', exact: true }).click();
+  await admin.locator('summary').filter({ hasText: 'ACTIONS' }).first().click();
+  await admin.getByRole('button', { name: 'EDIT PROFILE' }).click();
+  await admin.getByRole('button', { name: 'CLOSE', exact: true }).waitFor();
+  await admin.screenshot({ path: `${outputDir}/admin-participant-dialog.png`, fullPage: true });
+  await admin.setViewportSize({ width: 390, height: 844 });
+  if (await admin.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) throw new Error('Participant dialog overflows mobile viewport.');
+  await admin.screenshot({ path: `${outputDir}/admin-participant-dialog-mobile.png`, fullPage: true });
+  await admin.route('**/api/v1/admin/participants/visual', async (route) => {
+    await delay(500);
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify(envelope({ participant: { nickname: 'RUNNER' } })) });
+  });
+  await admin.getByRole('button', { name: 'SAVE CHANGES' }).click();
+  await admin.getByRole('status').filter({ hasText: 'Processing...' }).waitFor();
+  await admin.getByRole('dialog', { name: 'EDIT PARTICIPANT' }).waitFor({ state: 'hidden' });
+  await admin.getByText('Participant profile updated.').waitFor();
+  if (await admin.locator('details.admin-action-menu[open]').count()) throw new Error('Participant actions remained open after save.');
+  await admin.setViewportSize({ width: 1440, height: 1000 });
+  await admin.reload({ waitUntil: 'networkidle' });
+  await admin.getByRole('navigation', { name: 'Admin navigation' }).getByRole('button', { name: 'PARTICIPANTS', exact: true }).evaluate((node) => { if (!node.classList.contains('selected')) throw new Error('Admin tab not restored'); });
+  await admin.getByRole('tablist', { name: 'Participant views' }).getByRole('button', { name: 'STRAVA VERIFICATION', exact: true }).click();
+  await admin.getByText('NO STRAVA VERIFICATION REQUESTS', { exact: true }).waitFor();
+  await admin.screenshot({ path: `${outputDir}/admin-strava-verification.png`, fullPage: true });
+  await admin.setViewportSize({ width: 390, height: 844 });
+  if (await admin.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) throw new Error('Strava verification overflows mobile viewport.');
+  await admin.screenshot({ path: `${outputDir}/admin-strava-verification-mobile.png`, fullPage: true });
   await admin.close();
 } finally {
   await browser.close();

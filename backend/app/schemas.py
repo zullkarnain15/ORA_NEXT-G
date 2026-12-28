@@ -76,6 +76,14 @@ class ActivityImportLinkRequest(BaseModel):
     url: str = Field(min_length=12, max_length=500)
 
 
+class StravaVerificationDecisionRequest(BaseModel):
+    confirm_change: bool = False
+
+
+class StravaVerificationRejectRequest(BaseModel):
+    reason: str = Field(min_length=3, max_length=500)
+
+
 class ActivityImportRejectRequest(BaseModel):
     reason: str = Field(min_length=3, max_length=500)
 

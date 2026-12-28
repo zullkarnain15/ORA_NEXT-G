@@ -19,6 +19,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -248,6 +249,16 @@ class ActivityImportSubmission(TimestampMixin, Base):
     __tablename__ = "activity_import_submissions"
     __table_args__ = (
         UniqueConstraint("activity_id", name="uq_activity_import_submission_activity"),
+        Index(
+            "ix_activity_import_submission_participant_created",
+            "participant_id",
+            "created_at",
+        ),
+        Index(
+            "ix_activity_import_submission_participant_url",
+            "participant_id",
+            "source_url",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
@@ -577,8 +588,18 @@ class AdminCredential(TimestampMixin, Base):
 class StravaAthleteMapping(TimestampMixin, Base):
     __tablename__ = "strava_athlete_mappings"
     __table_args__ = (
-        UniqueConstraint("athlete_id", name="uq_strava_mapping_athlete"),
-        UniqueConstraint("participant_id", name="uq_strava_mapping_participant"),
+        Index(
+            "uq_strava_mapping_athlete_active",
+            "athlete_id",
+            unique=True,
+            postgresql_where=text("active IS TRUE"),
+        ),
+        Index(
+            "uq_strava_mapping_participant_active",
+            "participant_id",
+            unique=True,
+            postgresql_where=text("active IS TRUE"),
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
@@ -588,6 +609,34 @@ class StravaAthleteMapping(TimestampMixin, Base):
     )
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     mapped_by: Mapped[str] = mapped_column(String(120), nullable=False)
+
+
+class StravaAccountVerification(TimestampMixin, Base):
+    __tablename__ = "strava_account_verifications"
+    __table_args__ = (
+        Index("ix_strava_verification_participant_status", "participant_id", "status"),
+        Index("ix_strava_verification_athlete_status", "athlete_id", "status"),
+        Index(
+            "uq_strava_verification_pending_participant",
+            "participant_id",
+            unique=True,
+            postgresql_where=text("status = 'PENDING'"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    participant_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("participants.id", ondelete="RESTRICT"), nullable=False
+    )
+    athlete_id: Mapped[str] = mapped_column(String(80), nullable=False)
+    athlete_name: Mapped[str | None] = mapped_column(String(160))
+    activity_id: Mapped[str | None] = mapped_column(String(160))
+    source_url: Mapped[str | None] = mapped_column(String(500))
+    status: Mapped[str] = mapped_column(String(24), default="PENDING", nullable=False)
+    rejection_reason: Mapped[str | None] = mapped_column(String(500))
+    reviewed_by: Mapped[str | None] = mapped_column(String(120))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    payload: Mapped[dict[str, Any] | None] = mapped_column(JSON)
 
 
 class StravaAthlete(TimestampMixin, Base):

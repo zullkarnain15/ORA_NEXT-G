@@ -56,12 +56,23 @@ type Tab =
   | 'admin-users'
   | 'audit';
 
+const ADMIN_TABS: Tab[] = ['dashboard', 'participants', 'guilds', 'import', 'mapping', 'activities', 'quests', 'events', 'reports', 'master-data', 'characters', 'aura-management', 'title-management', 'admin-users', 'audit'];
+
+function savedAdminTab(): Tab {
+  try {
+    const value = window.sessionStorage.getItem('ora.admin.active-tab');
+    return ADMIN_TABS.find((tab) => tab === value) ?? 'dashboard';
+  } catch {
+    return 'dashboard';
+  }
+}
+
 const RUN_FEATURES = [
   {
     key: 'LIVE_RUN_ENABLED',
     name: 'Live Run',
     description: 'Participant GPS run controls.',
-    defaultEnabled: true,
+    defaultEnabled: false,
   },
   {
     key: 'ACTIVITY_IMPORT_ENABLED',
@@ -805,9 +816,34 @@ function AdminConsole({
   session: AdminSessionData;
   onLogout: () => void;
 }) {
-  const [tab, setTab] = useState<Tab>('dashboard');
+  const [tab, setTab] = useState<Tab>(savedAdminTab);
+  const [pendingAdminRequests, setPendingAdminRequests] = useState(0);
+  const [pendingLoads, setPendingLoads] = useState(0);
+  const [participantNotice, setParticipantNotice] = useState('');
+  useEffect(() => {
+    const onRequest = (event: Event) => {
+      const delta = (event as Event & { detail: number }).detail;
+      setPendingAdminRequests((count) => Math.max(0, count + delta));
+    };
+    window.addEventListener('ora-admin-request', onRequest);
+    return () => window.removeEventListener('ora-admin-request', onRequest);
+  }, []);
+  useEffect(() => {
+    try { window.sessionStorage.setItem('ora.admin.active-tab', tab); } catch { /* Storage may be unavailable. */ }
+  }, [tab]);
   const [dashboard, setDashboard] = useState<AdminDashboardData | null>(null);
   const [participants, setParticipants] = useState<AdminParticipant[]>([]);
+  const [participantSubtab, setParticipantSubtab] = useState<
+    'participants' | 'strava-verification'
+  >('participants');
+  const [stravaVerifications, setStravaVerifications] = useState<
+    Awaited<ReturnType<typeof api.adminStravaVerifications>>['data']['items']
+  >([]);
+  const [stravaVerificationTotal, setStravaVerificationTotal] = useState(0);
+  const [stravaVerificationQuery, setStravaVerificationQuery] = useState('');
+  const [stravaVerificationStatus, setStravaVerificationStatus] = useState('ALL');
+  const [stravaVerificationOffset, setStravaVerificationOffset] = useState(0);
+  const [stravaVerificationBusy, setStravaVerificationBusy] = useState<string | null>(null);
   const [guilds, setGuilds] = useState<
     Awaited<ReturnType<typeof api.adminGuilds>>['data']['items']
   >([]);
@@ -1091,6 +1127,7 @@ function AdminConsole({
     stravaCurrentSessionLabel === 'WAITING FOR CONFIRMATION' &&
     Boolean(stravaCurrentSession?.observed_athlete_id);
   const load = useCallback(async () => {
+    setPendingLoads((count) => count + 1);
     setError('');
     // Strava control is optional in local UAT; it must not block core admin data.
     const stravaAccountRequest = api.adminStravaControlAccount().catch(() => ({
@@ -1110,6 +1147,7 @@ function AdminConsole({
       const [
         dash,
         people,
+        verificationRows,
         athleteRows,
         historyRows,
         controlRows,
@@ -1129,6 +1167,12 @@ function AdminConsole({
       ] = await Promise.all([
         api.adminDashboard(reportStartDate, reportEndDate),
         api.adminParticipants(query, statusFilter),
+        api.adminStravaVerifications(
+          stravaVerificationStatus,
+          stravaVerificationQuery,
+          50,
+          stravaVerificationOffset,
+        ),
         api.adminStravaAthletes(
           stravaAthleteQuery,
           stravaAthleteStatus,
@@ -1176,6 +1220,8 @@ function AdminConsole({
       ]);
       setDashboard(dash.data);
       setParticipants(people.data.items);
+      setStravaVerifications(verificationRows.data.items);
+      setStravaVerificationTotal(verificationRows.data.total);
       setGuilds(guildRows.data.items);
       setAthletes(athleteRows.data.items);
       setStravaAthleteTotal(athleteRows.data.total);
@@ -1222,6 +1268,8 @@ function AdminConsole({
       setAttendance(attendanceRows.data.items);
     } catch (reason) {
       setError(messageOf(reason));
+    } finally {
+      setPendingLoads((count) => Math.max(0, count - 1));
     }
   }, [
     canManageAdmins,
@@ -1239,6 +1287,9 @@ function AdminConsole({
     reportEndDate,
     reportStartDate,
     statusFilter,
+    stravaVerificationOffset,
+    stravaVerificationQuery,
+    stravaVerificationStatus,
     stravaAthleteGuild,
     stravaAthleteLimit,
     stravaAthleteOffset,
@@ -2171,6 +2222,7 @@ function AdminConsole({
     setParticipantGuildId(person.guild_id || '');
     setParticipantNewPin('');
     setParticipantActionFeedback(null);
+    setParticipantNotice('');
   }
   async function saveParticipantAction(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -2179,15 +2231,13 @@ function AdminConsole({
     setParticipantActionBusy(true);
     setParticipantActionFeedback(null);
     try {
+      let notice: string;
       if (participantAction === 'pin') {
         const result = await api.adminResetParticipantPin(
           participantActionTarget.participant_id,
           participantNewPin,
         );
-        setParticipantActionFeedback({
-          kind: 'success',
-          message: `PIN reset berhasil. ${result.data.sessions_revoked} sesi lama dicabut.`,
-        });
+        notice = `PIN reset berhasil. ${result.data.sessions_revoked} sesi lama dicabut.`;
       } else {
         const result = await api.adminUpdateParticipant(
           participantActionTarget.participant_id,
@@ -2197,15 +2247,16 @@ function AdminConsole({
               ? { guild_id: participantGuildId }
               : { clear_guild: true },
         );
-        setParticipantActionFeedback({
-          kind: 'success',
-          message:
+        notice =
             participantAction === 'guild'
               ? `Guild updated for ${result.data.participant.nickname || result.data.participant.nik_masked}.`
-              : 'Participant profile updated.',
-        });
+              : 'Participant profile updated.';
       }
       await load();
+      setParticipantAction(null);
+      setParticipantActionTarget(null);
+      setParticipantNewPin('');
+      setParticipantNotice(notice);
     } catch (reason) {
       setParticipantActionFeedback({
         kind: 'error',
@@ -2234,6 +2285,67 @@ function AdminConsole({
       setError(messageOf(reason));
     } finally {
       setParticipantMutationBusy(null);
+    }
+  }
+  async function verifyStravaAccount(
+    item: (typeof stravaVerifications)[number],
+  ) {
+    if (stravaVerificationBusy) return;
+    const currentBinding = stravaVerifications.some(
+      (candidate) =>
+        candidate.participant_id === item.participant_id &&
+        candidate.status === 'VERIFIED' &&
+        candidate.id !== item.id,
+    );
+    if (
+      currentBinding &&
+      !window.confirm(
+        'Participant already has a verified Strava account. Change the binding to this request?',
+      )
+    ) {
+      return;
+    }
+    setStravaVerificationBusy(item.id);
+    setError('');
+    try {
+      await api.adminVerifyStravaVerification(item.id, currentBinding);
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setStravaVerificationBusy(null);
+    }
+  }
+  async function rejectStravaAccount(
+    item: (typeof stravaVerifications)[number],
+  ) {
+    if (stravaVerificationBusy) return;
+    const reason = window.prompt('Reason for rejection:');
+    if (!reason?.trim()) return;
+    setStravaVerificationBusy(item.id);
+    setError('');
+    try {
+      await api.adminRejectStravaVerification(item.id, reason.trim());
+      await load();
+    } catch (reasonValue) {
+      setError(messageOf(reasonValue));
+    } finally {
+      setStravaVerificationBusy(null);
+    }
+  }
+  async function revokeStravaAccount(
+    item: (typeof stravaVerifications)[number],
+  ) {
+    if (stravaVerificationBusy || !window.confirm('Revoke this verified Strava binding?')) return;
+    setStravaVerificationBusy(item.id);
+    setError('');
+    try {
+      await api.adminRevokeStravaVerification(item.id);
+      await load();
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setStravaVerificationBusy(null);
     }
   }
   const tabs: Array<[Tab, string]> = [
@@ -2328,6 +2440,12 @@ function AdminConsole({
           </div>
         </header>
         {error && <Status kind="error">{error}</Status>}
+        {(pendingLoads > 0 || pendingAdminRequests > 0) && (
+          <div className="admin-processing" role="status" aria-live="polite">
+            <span className="admin-processing-spinner" aria-hidden="true" />
+            {pendingAdminRequests > 0 ? 'Processing...' : 'Loading data...'}
+          </div>
+        )}
         {mappingFeedback && (
           <Status kind={mappingFeedback.kind === 'error' ? 'error' : 'empty'}>
             {mappingFeedback.message}
@@ -2386,6 +2504,24 @@ function AdminConsole({
             )}
             {tab === 'participants' && (
               <Panel title="PARTICIPANT MANAGEMENT" icon="you.png">
+                <div className="admin-subtabs" role="tablist" aria-label="Participant views">
+                  <button
+                    type="button"
+                    className={participantSubtab === 'participants' ? 'selected' : ''}
+                    onClick={() => setParticipantSubtab('participants')}
+                  >
+                    PARTICIPANTS
+                  </button>
+                  <button
+                    type="button"
+                    className={participantSubtab === 'strava-verification' ? 'selected' : ''}
+                    onClick={() => setParticipantSubtab('strava-verification')}
+                  >
+                    STRAVA VERIFICATION
+                  </button>
+                </div>
+                {participantSubtab === 'participants' ? (
+                <>
                 {canWrite && (
                   <>
                     <form
@@ -2529,27 +2665,30 @@ function AdminConsole({
                             <button
                               className="admin-button"
                               type="button"
-                              onClick={() =>
-                                openParticipantAction(person, 'edit')
-                              }
+                              onClick={(event) => {
+                                event.currentTarget.closest('details')?.removeAttribute('open');
+                                openParticipantAction(person, 'edit');
+                              }}
                             >
                               EDIT PROFILE
                             </button>
                             <button
                               className="admin-button"
                               type="button"
-                              onClick={() =>
-                                openParticipantAction(person, 'guild')
-                              }
+                              onClick={(event) => {
+                                event.currentTarget.closest('details')?.removeAttribute('open');
+                                openParticipantAction(person, 'guild');
+                              }}
                             >
                               CHANGE GUILD
                             </button>
                             <button
                               className="admin-button"
                               type="button"
-                              onClick={() =>
-                                openParticipantAction(person, 'pin')
-                              }
+                              onClick={(event) => {
+                                event.currentTarget.closest('details')?.removeAttribute('open');
+                                openParticipantAction(person, 'pin');
+                              }}
                             >
                               RESET PIN
                             </button>
@@ -2589,6 +2728,7 @@ function AdminConsole({
                     </div>
                   ))}
                 </div>
+                {participantNotice && <Status kind="empty">{participantNotice}</Status>}
                 {participantAction && participantActionTarget && (
                   <PixelDialog
                     title={
@@ -2599,6 +2739,7 @@ function AdminConsole({
                           : 'RESET PARTICIPANT PIN'
                     }
                     onClose={() => {
+                      if (participantActionBusy) return;
                       setParticipantAction(null);
                       setParticipantActionTarget(null);
                     }}
@@ -2615,7 +2756,7 @@ function AdminConsole({
                       </Status>
                     )}
                     <form
-                      className="admin-form-grid"
+                      className="admin-form-grid admin-participant-action-form"
                       onSubmit={(event) => void saveParticipantAction(event)}
                     >
                       {participantAction === 'edit' && (
@@ -2677,8 +2818,93 @@ function AdminConsole({
                       >
                         {participantActionBusy ? 'SAVING...' : 'SAVE CHANGES'}
                       </button>
+                      <button type="button" className="admin-button secondary" disabled={participantActionBusy} onClick={() => { setParticipantAction(null); setParticipantActionTarget(null); setParticipantNewPin(''); }}>CLOSE</button>
                     </form>
                   </PixelDialog>
+                )}
+                </>
+                ) : (
+                  <section className="admin-verification-panel" aria-label="Strava account verification">
+                    <div className="admin-filter-grid">
+                      <label>
+                        SEARCH PARTICIPANT / STRAVA NAME / ID
+                        <input
+                          value={stravaVerificationQuery}
+                          onChange={(event) => {
+                            setStravaVerificationQuery(event.target.value);
+                            setStravaVerificationOffset(0);
+                          }}
+                          placeholder="Search NIK, nickname, athlete..."
+                        />
+                      </label>
+                      <label>
+                        STATUS
+                        <select
+                          value={stravaVerificationStatus}
+                          onChange={(event) => {
+                            setStravaVerificationStatus(event.target.value);
+                            setStravaVerificationOffset(0);
+                          }}
+                        >
+                          {['ALL', 'PENDING', 'VERIFIED', 'REJECTED', 'REVOKED'].map((value) => (
+                            <option key={value} value={value}>{value}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <button className="admin-button" type="button" onClick={() => void load()}>
+                        REFRESH
+                      </button>
+                    </div>
+                    {stravaVerifications.length === 0 ? (
+                      <Status kind="empty">NO STRAVA VERIFICATION REQUESTS</Status>
+                    ) : (
+                      <div className="admin-verification-list">
+                        {stravaVerifications.map((item) => (
+                          <article className="admin-verification-card" key={item.id}>
+                            <div className="admin-verification-heading">
+                              <div>
+                                <strong>{item.participant_nickname || item.participant_nik || 'UNNAMED PARTICIPANT'}</strong>
+                                <span>{item.participant_nik || 'NIK HIDDEN'} · {item.athlete_name || 'Unknown Strava name'}</span>
+                              </div>
+                              <span className={`admin-status ${item.status.toLowerCase()}`}>{item.status}</span>
+                            </div>
+                            <dl className="admin-verification-facts">
+                              <div><dt>ATHLETE ID</dt><dd>{item.athlete_id}</dd></div>
+                              <div><dt>ACTIVITY ID</dt><dd>{item.activity_id || '—'}</dd></div>
+                              <div><dt>SUBMITTED</dt><dd>{new Date(item.submitted_at).toLocaleString()}</dd></div>
+                              <div><dt>REVIEWED</dt><dd>{item.reviewed_at ? new Date(item.reviewed_at).toLocaleString() : '—'}</dd></div>
+                            </dl>
+                            {item.source_url && <a href={item.source_url} target="_blank" rel="noreferrer">OPEN STRAVA LINK</a>}
+                            {item.rejection_reason && <p className="admin-field-hint">{item.rejection_reason}</p>}
+                            {canMap && (
+                              <div className="admin-actions">
+                                {item.status === 'PENDING' && (
+                                  <>
+                                    <button className="admin-button" type="button" disabled={stravaVerificationBusy !== null} onClick={() => void verifyStravaAccount(item)}>
+                                      {stravaVerificationBusy === item.id ? 'VERIFYING...' : 'VERIFY'}
+                                    </button>
+                                    <button className="admin-button danger" type="button" disabled={stravaVerificationBusy !== null} onClick={() => void rejectStravaAccount(item)}>
+                                      REJECT
+                                    </button>
+                                  </>
+                                )}
+                                {item.status === 'VERIFIED' && (
+                                  <button className="admin-button danger" type="button" disabled={stravaVerificationBusy !== null} onClick={() => void revokeStravaAccount(item)}>
+                                    {stravaVerificationBusy === item.id ? 'REVOKING...' : 'REVOKE BINDING'}
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </article>
+                        ))}
+                      </div>
+                    )}
+                    <div className="admin-pagination" aria-label="Strava verification pages">
+                      <span>{stravaVerificationTotal ? stravaVerificationOffset + 1 : 0}–{Math.min(stravaVerificationOffset + stravaVerifications.length, stravaVerificationTotal)} of {stravaVerificationTotal}</span>
+                      <button className="admin-button secondary" type="button" disabled={stravaVerificationOffset === 0} onClick={() => setStravaVerificationOffset(Math.max(0, stravaVerificationOffset - 50))}>PREVIOUS</button>
+                      <button className="admin-button secondary" type="button" disabled={stravaVerificationOffset + stravaVerifications.length >= stravaVerificationTotal} onClick={() => setStravaVerificationOffset(stravaVerificationOffset + 50)}>NEXT</button>
+                    </div>
+                  </section>
                 )}
               </Panel>
             )}
@@ -2810,14 +3036,7 @@ function AdminConsole({
                     className={stravaSubtab === 'control' ? 'selected' : ''}
                     onClick={() => setStravaSubtab('control')}
                   >
-                    SYNC CONTROL
-                  </button>
-                  <button
-                    type="button"
-                    className={stravaSubtab === 'athletes' ? 'selected' : ''}
-                    onClick={() => setStravaSubtab('athletes')}
-                  >
-                    ATHLETES
+                    ACCOUNT &amp; SESSION
                   </button>
                   <button
                     type="button"
@@ -3049,7 +3268,10 @@ function AdminConsole({
                         )}
                       </details>
                     </section>
-                    <div className="admin-strava-control-grid">
+                    <div
+                      className="admin-strava-control-grid admin-strava-disabled-operations"
+                      aria-hidden="true"
+                    >
                       <section className="admin-strava-control-card">
                         <h3>SYNC OPERATIONS</h3>
                         <p className="admin-field-hint">
@@ -3209,7 +3431,8 @@ function AdminConsole({
                     </div>
                     {monitorHasJob && (
                       <section
-                        className="admin-strava-progress"
+                        className="admin-strava-progress admin-strava-disabled-operations"
+                        aria-hidden="true"
                         aria-label="Strava synchronization progress"
                       >
                         <div className="admin-strava-progress-heading">

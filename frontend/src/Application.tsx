@@ -16,7 +16,7 @@ import {
   useLocation,
   useNavigate,
 } from 'react-router-dom';
-import { api } from './api';
+import { api, type StravaVerificationStatus } from './api';
 import { syncQueued } from './offlineQueue';
 import { ApiError } from './types';
 import {
@@ -917,6 +917,8 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
     useState<ActivityImportUiStatus | null>(null);
   const [activityImportSubmitting, setActivityImportSubmitting] =
     useState(false);
+  const [stravaVerification, setStravaVerification] =
+    useState<StravaVerificationStatus | null>(null);
   const [activityImportHistory, setActivityImportHistory] = useState<
     Awaited<ReturnType<typeof api.activityImportHistory>>['data']['items']
   >([]);
@@ -975,6 +977,11 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
   }, [ocrEnabled]);
   useEffect(() => {
     if (!featureFlags) return undefined;
+    if (activityImportEnabled) {
+      void api.stravaVerificationStatus().then((result) => {
+        setStravaVerification(result.data);
+      }).catch(() => undefined);
+    }
     void refreshActivityImportHistory();
     void refreshOcrHistory();
     void syncQueued()
@@ -1052,6 +1059,8 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
       setActivityImportMessage(
         reason instanceof ApiError && reason.status === 422
           ? 'Please enter a valid Strava activity link.'
+          : reason instanceof ApiError && reason.status === 403
+            ? 'Verify your Strava account in the You menu before importing activities.'
           : 'Unable to import activity. Please try again later.',
       );
     }
@@ -1103,7 +1112,7 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
     <div className="run-page">
       <header className="run-page-header">
         <h1>RUN ADVENTURE</h1>
-        <p>LIVE RUN AND STRAVA ACTIVITY IMPORT</p>
+        <p>STRAVA ACTIVITY IMPORT</p>
       </header>
       {!featureState.flags && featureState.loading && (
         <Status kind="loading">Checking Run module features...</Status>
@@ -1175,6 +1184,13 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
               frameContent
               frameArtworkClassName="run-import-artwork"
             >
+              {stravaVerification && stravaVerification.status !== 'VERIFIED' && (
+                <Status kind={stravaVerification.status === 'PENDING' ? 'loading' : 'empty'}>
+                  {stravaVerification.status === 'PENDING'
+                    ? 'Strava account verification is waiting for admin approval.'
+                    : 'Connect and verify your Strava account from the You menu before submitting an activity.'}
+                </Status>
+              )}
               <label htmlFor="strava-activity-link">STRAVA ACTIVITY LINK</label>
               <input
                 id="strava-activity-link"
@@ -1338,6 +1354,99 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
         </Status>
       )}
     </div>
+  );
+}
+
+function StravaAccountCard() {
+  const [verification, setVerification] = useState<StravaVerificationStatus | null>(null);
+  const [url, setUrl] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+
+  const refresh = useCallback(async () => {
+    try {
+      setVerification((await api.stravaVerificationStatus()).data);
+    } catch (reason) {
+      setError(messageOf(reason));
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!url.trim()) {
+      setError('Paste a Strava activity link to verify your account.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const result = await api.submitStravaVerification(url.trim());
+      setVerification(result.data);
+      setUrl('');
+      setMessage(
+        result.data.status === 'PENDING'
+          ? 'Verification submitted. Please wait for organizer approval.'
+          : 'Strava account status updated.',
+      );
+    } catch (reason) {
+      setError(messageOf(reason));
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const status = verification?.status ?? 'NOT_CONNECTED';
+  return (
+    <Panel
+      title="STRAVA ACCOUNT"
+      icon="run.png"
+      className="ora-pixel-frame you-card you-strava-card"
+    >
+      {error && <Status kind="error">{error}</Status>}
+      {message && <Status kind="empty">{message}</Status>}
+      <div className="strava-account-status" role="status" aria-live="polite">
+        <span className={`admin-status ${status.toLowerCase()}`}>{status.replace('_', ' ')}</span>
+        {status === 'VERIFIED' ? (
+          <div className="strava-account-identity">
+            <strong>{verification?.athlete_name || 'Verified Strava athlete'}</strong>
+            <span>ATHLETE ID: {verification?.athlete_id || '—'}</span>
+          </div>
+        ) : status === 'PENDING' ? (
+          <p className="form-hint">Menunggu persetujuan penyelenggara.</p>
+        ) : (
+          <p className="form-hint">
+            Gunakan satu link aktivitas Strava terbaru. Tidak ada aktivitas atau XP yang dibuat saat verifikasi.
+          </p>
+        )}
+      </div>
+      {status !== 'VERIFIED' && status !== 'PENDING' && (
+        <form className="strava-account-form" onSubmit={(event) => void submit(event)}>
+          <label htmlFor="strava-verification-link">STRAVA ACTIVITY LINK</label>
+          <input
+            id="strava-verification-link"
+            value={url}
+            onChange={(event) => setUrl(event.target.value)}
+            placeholder="https://strava.app.link/..."
+            inputMode="url"
+            autoComplete="off"
+            required
+          />
+          <button className="pixel-button" type="submit" disabled={busy}>
+            {busy ? 'CHECKING...' : 'SUBMIT FOR VERIFICATION'}
+          </button>
+        </form>
+      )}
+      {status === 'REJECTED' && verification?.rejection_reason && (
+        <p className="activity-import-user-message">Reason: {verification.rejection_reason}</p>
+      )}
+    </Panel>
   );
 }
 
@@ -1758,6 +1867,7 @@ function ProfilePage({
           CUSTOMIZE CHARACTER
         </Link>
       </Panel>
+      <StravaAccountCard />
       <Panel
         title="RPG STATS"
         icon="trophy.png"

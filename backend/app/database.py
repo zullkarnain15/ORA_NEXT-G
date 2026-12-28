@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from .config import get_settings
 
-EXPECTED_MIGRATION_REVISION = "0022_quest_aura_reward"
+EXPECTED_MIGRATION_REVISION = "0023_strava_account_verification"
 
 
 def _validate_database_url(database_url: str) -> str:

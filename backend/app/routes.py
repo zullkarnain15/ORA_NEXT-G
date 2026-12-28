@@ -45,6 +45,7 @@ from .admin_services import (
     update_admin_user,
     update_guild,
     update_participant,
+    _audit,
 )
 from .aura_services import list_auras, manual_grant_aura, preview_aura, update_aura
 from .character_services import (
@@ -75,6 +76,7 @@ from .models import (
     Quest,
     RewardTransaction,
     StravaAthlete,
+    StravaAccountVerification,
     StravaAthleteMapping,
     XPLedger,
 )
@@ -131,6 +133,8 @@ from .schemas import (
     OCRApprovalRequest,
     OCRCorrectionRequest,
     StravaIngestionRequest,
+    StravaVerificationDecisionRequest,
+    StravaVerificationRejectRequest,
     TitleEquipmentRequest,
 )
 from .security import hash_qr_token
@@ -445,7 +449,7 @@ def get_run_activity_history(
 @router.get("/activity-import/capability")
 def activity_import_capability(
     request: Request,
-    _: Participant = Depends(participant_dependency),
+    participant: Participant = Depends(participant_dependency),
     session: Session = Depends(get_db_session),
 ):
     """Expose the browser-based capability without exposing control credentials."""
@@ -459,6 +463,9 @@ def activity_import_capability(
     enabled = feature_enabled and bool(
         settings.strava_sync_control_url and settings.strava_sync_control_token
     )
+    verification_status = "NOT_CONNECTED"
+    if hasattr(session, "scalar") and hasattr(participant, "id"):
+        verification_status = _strava_verification_status_payload(session, participant)["status"]
     return success(
         request,
         {
@@ -479,11 +486,13 @@ def activity_import_capability(
                 else "STRAVA_SYNC browser control is not configured on the ORA server."
             ),
             "method": "VPS_BROWSER_SESSION",
+            "requires_verified_account": True,
+            "verification_status": verification_status,
         },
     )
 
 
-def _activity_import_preview(session: Session, participant: Participant, url: str) -> dict:
+def _activity_import_extraction(url: str) -> dict:
     url = _validate_activity_import_url(url)
     try:
         raw = request_configured_control(
@@ -501,6 +510,91 @@ def _activity_import_preview(session: Session, participant: Participant, url: st
         raise DomainError(
             "STRAVA_IMPORT_INCOMPLETE", "Strava did not expose Activity ID and Athlete ID."
         )
+    return {
+        "activity_id": activity_id,
+        "athlete_id": athlete_id,
+        "athlete_name": raw.get("athlete_name") or raw.get("athlete"),
+        "activity_title": raw.get("activity_title"),
+        "activity_type": raw.get("activity_type"),
+        "start_date_utc": raw.get("start_date_utc"),
+        "activity_date": raw.get("activity_date"),
+        "distance_km": raw.get("distance"),
+        "duration_seconds": raw.get("duration"),
+        "elapsed_time_seconds": raw.get("elapsed_time"),
+        "pace_seconds_per_km": raw.get("pace"),
+        "elevation_gain_meters": raw.get("elevation_gain"),
+        "source_url": raw.get("activity_url") or raw.get("resolved_url") or url,
+    }
+
+
+def _active_strava_mapping(session: Session, participant: Participant):
+    return session.scalar(
+        select(StravaAthleteMapping).where(
+            StravaAthleteMapping.participant_id == participant.id,
+            StravaAthleteMapping.active.is_(True),
+        )
+    )
+
+
+def _strava_verification_status_payload(session: Session, participant: Participant) -> dict:
+    mapping = _active_strava_mapping(session, participant)
+    if mapping:
+        verified = session.scalar(
+            select(StravaAccountVerification)
+            .where(
+                StravaAccountVerification.participant_id == participant.id,
+                StravaAccountVerification.athlete_id == mapping.athlete_id,
+                StravaAccountVerification.status == "VERIFIED",
+            )
+            .order_by(StravaAccountVerification.reviewed_at.desc().nullslast())
+        )
+        athlete = session.scalar(
+            select(StravaAthlete).where(StravaAthlete.athlete_id == mapping.athlete_id)
+        )
+        return {
+            "status": "VERIFIED",
+            "athlete_id": mapping.athlete_id,
+            "athlete_name": (
+                (verified.athlete_name if verified else None)
+                or (athlete.athlete_name if athlete else None)
+            ),
+            "activity_id": verified.activity_id if verified else None,
+            "source_url": verified.source_url if verified else None,
+            "submitted_at": verified.created_at.isoformat() if verified else None,
+            "reviewed_at": verified.reviewed_at.isoformat() if verified and verified.reviewed_at else None,
+            "rejection_reason": None,
+        }
+    row = session.scalar(
+        select(StravaAccountVerification)
+        .where(StravaAccountVerification.participant_id == participant.id)
+        .order_by(StravaAccountVerification.created_at.desc())
+    )
+    if not row or row.status == "REVOKED":
+        return {
+            "status": "NOT_CONNECTED",
+            "athlete_id": None,
+            "athlete_name": None,
+            "activity_id": None,
+            "source_url": None,
+            "submitted_at": None,
+            "reviewed_at": None,
+            "rejection_reason": None,
+        }
+    return {
+        "status": row.status,
+        "athlete_id": row.athlete_id,
+        "athlete_name": row.athlete_name,
+        "activity_id": row.activity_id,
+        "source_url": row.source_url,
+        "submitted_at": row.created_at.isoformat(),
+        "reviewed_at": row.reviewed_at.isoformat() if row.reviewed_at else None,
+        "rejection_reason": row.rejection_reason,
+    }
+
+
+def _activity_import_preview(session: Session, participant: Participant, url: str) -> dict:
+    preview = _activity_import_extraction(url)
+    athlete_id = preview["athlete_id"]
     mapping = session.scalar(
         select(StravaAthleteMapping).where(
             StravaAthleteMapping.athlete_id == athlete_id,
@@ -515,22 +609,9 @@ def _activity_import_preview(session: Session, participant: Participant, url: st
             "The Strava Athlete ID is mapped to another participant.",
             403,
         )
-    existing = session.scalar(select(Activity).where(Activity.source_activity_id == activity_id))
-    preview = {
-        "activity_id": activity_id,
-        "athlete_id": athlete_id,
-        "athlete_name": raw.get("athlete"),
-        "activity_title": raw.get("activity_title"),
-        "activity_type": raw.get("activity_type"),
-        "start_date_utc": raw.get("start_date_utc"),
-        "activity_date": raw.get("activity_date"),
-        "distance_km": raw.get("distance"),
-        "duration_seconds": raw.get("duration"),
-        "elapsed_time_seconds": raw.get("elapsed_time"),
-        "pace_seconds_per_km": raw.get("pace"),
-        "elevation_gain_meters": raw.get("elevation_gain"),
-        "source_url": raw.get("activity_url") or raw.get("resolved_url") or url,
-    }
+    existing = session.scalar(
+        select(Activity).where(Activity.source_activity_id == preview["activity_id"])
+    )
     return {
         "status": "ALREADY_SYNCED" if existing else "READY",
         "activity": preview,
@@ -567,6 +648,107 @@ def _activity_import_queue_key(url: str) -> str:
     return f"LINK:{sha256(url.encode('utf-8')).hexdigest()}"
 
 
+@router.get("/strava/account/verification")
+def strava_account_verification_status(
+    request: Request,
+    participant: Participant = Depends(participant_dependency),
+    session: Session = Depends(get_db_session),
+):
+    return success(request, _strava_verification_status_payload(session, participant))
+
+
+@router.post("/strava/account/verification")
+def submit_strava_account_verification(
+    request: Request,
+    payload: ActivityImportLinkRequest,
+    participant: Participant = Depends(participant_dependency),
+    session: Session = Depends(get_db_session),
+):
+    require_run_feature(session, "ACTIVITY_IMPORT_ENABLED")
+    mapping = _active_strava_mapping(session, participant)
+    if mapping:
+        return success(request, _strava_verification_status_payload(session, participant))
+    pending = session.scalar(
+        select(StravaAccountVerification)
+        .where(
+            StravaAccountVerification.participant_id == participant.id,
+            StravaAccountVerification.status == "PENDING",
+        )
+        .order_by(StravaAccountVerification.created_at.desc())
+    )
+    if pending:
+        return success(request, _strava_verification_status_payload(session, participant))
+
+    source_url = _validate_activity_import_url(payload.url)
+    extracted = _activity_import_extraction(source_url)
+    existing_athlete_mapping = session.scalar(
+        select(StravaAthleteMapping).where(
+            StravaAthleteMapping.athlete_id == extracted["athlete_id"],
+            StravaAthleteMapping.active.is_(True),
+        )
+    )
+    athlete = session.scalar(
+        select(StravaAthlete).where(StravaAthlete.athlete_id == extracted["athlete_id"])
+    )
+    if athlete:
+        if extracted.get("athlete_name"):
+            athlete.athlete_name = str(extracted["athlete_name"])[:160]
+    else:
+        athlete = StravaAthlete(
+            athlete_id=extracted["athlete_id"],
+            athlete_name=(str(extracted["athlete_name"])[:160] if extracted.get("athlete_name") else None),
+        )
+        session.add(athlete)
+
+    if existing_athlete_mapping and existing_athlete_mapping.participant_id != participant.id:
+        conflict = StravaAccountVerification(
+            participant_id=participant.id,
+            athlete_id=extracted["athlete_id"],
+            athlete_name=extracted.get("athlete_name"),
+            activity_id=extracted["activity_id"],
+            source_url=source_url,
+            status="REJECTED",
+            rejection_reason="Strava Athlete ID is already verified to another participant.",
+            reviewed_by="SYSTEM_CONFLICT",
+            reviewed_at=utc_now(),
+            payload=extracted,
+        )
+        session.add(conflict)
+        session.commit()
+        raise DomainError(
+            "STRAVA_ATHLETE_CONFLICT",
+            "This Strava account is already verified to another participant.",
+            409,
+        )
+
+    row = StravaAccountVerification(
+        participant_id=participant.id,
+        athlete_id=extracted["athlete_id"],
+        athlete_name=extracted.get("athlete_name"),
+        activity_id=extracted["activity_id"],
+        source_url=source_url,
+        status="PENDING",
+        payload=extracted,
+    )
+    session.add(row)
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        pending = session.scalar(
+            select(StravaAccountVerification)
+            .where(
+                StravaAccountVerification.participant_id == participant.id,
+                StravaAccountVerification.status == "PENDING",
+            )
+            .order_by(StravaAccountVerification.created_at.desc())
+        )
+        if not pending:
+            raise
+        row = pending
+    return success(request, _strava_verification_status_payload(session, participant))
+
+
 @router.post("/activity-import/preview")
 def activity_import_preview(
     request: Request,
@@ -585,6 +767,13 @@ def activity_import_submit(
     participant: Participant = Depends(participant_dependency),
     session: Session = Depends(get_db_session),
 ):
+    require_run_feature(session, "ACTIVITY_IMPORT_ENABLED")
+    if not _active_strava_mapping(session, participant):
+        raise DomainError(
+            "STRAVA_ACCOUNT_NOT_VERIFIED",
+            "Verify your Strava account before importing an activity link.",
+            403,
+        )
     source_url = _validate_activity_import_url(payload.url)
     queue_key = _activity_import_queue_key(source_url)
     existing_submission = session.scalar(
@@ -597,7 +786,6 @@ def activity_import_submit(
     )
     if existing_submission:
         if existing_submission.status == "FAILED":
-            require_run_feature(session, "ACTIVITY_IMPORT_ENABLED")
             existing_submission.status = "QUEUED"
             existing_submission.failure_reason = None
             session.commit()
@@ -609,7 +797,6 @@ def activity_import_submit(
                 "activity": existing_submission.payload,
             },
         )
-    require_run_feature(session, "ACTIVITY_IMPORT_ENABLED")
     row = ActivityImportSubmission(
         participant_id=participant.id,
         activity_id=queue_key,
@@ -1894,6 +2081,275 @@ def admin_get_strava_activity_history(
     )
 
 
+def _strava_verification_admin_payload(
+    row: StravaAccountVerification,
+    participant: Participant | None,
+    athlete: StravaAthlete | None,
+    include_nik: bool,
+) -> dict:
+    return {
+        "id": str(row.id),
+        "participant_id": str(participant.public_id) if participant else None,
+        "participant_nik": participant.nik if participant and include_nik else None,
+        "participant_nickname": participant.nickname if participant else None,
+        "athlete_id": row.athlete_id,
+        "athlete_name": row.athlete_name or (athlete.athlete_name if athlete else None),
+        "activity_id": row.activity_id,
+        "source_url": row.source_url,
+        "status": row.status,
+        "rejection_reason": row.rejection_reason,
+        "submitted_at": row.created_at.isoformat(),
+        "reviewed_at": row.reviewed_at.isoformat() if row.reviewed_at else None,
+        "reviewed_by": row.reviewed_by,
+    }
+
+
+def _get_strava_verification_for_update(session: Session, verification_id: str):
+    row = session.scalar(
+        select(StravaAccountVerification)
+        .where(StravaAccountVerification.id == verification_id)
+        .with_for_update()
+    )
+    if not row:
+        raise DomainError("STRAVA_VERIFICATION_NOT_FOUND", "Strava verification request not found.", 404)
+    return row
+
+
+def _admin_verify_strava_account(
+    session: Session,
+    principal: dict,
+    verification_id: str,
+    confirm_change: bool,
+) -> dict:
+    row = _get_strava_verification_for_update(session, verification_id)
+    if row.status == "VERIFIED":
+        participant = session.get(Participant, row.participant_id)
+        athlete = session.scalar(select(StravaAthlete).where(StravaAthlete.athlete_id == row.athlete_id))
+        return _strava_verification_admin_payload(row, participant, athlete, principal["role"] != "VIEWER")
+    if row.status != "PENDING":
+        raise DomainError("STRAVA_VERIFICATION_NOT_PENDING", "Only pending requests can be verified.", 409)
+
+    athlete_mapping = session.scalar(
+        select(StravaAthleteMapping)
+        .where(
+            StravaAthleteMapping.athlete_id == row.athlete_id,
+            StravaAthleteMapping.active.is_(True),
+        )
+        .with_for_update()
+    )
+    if athlete_mapping and athlete_mapping.participant_id != row.participant_id:
+        raise DomainError(
+            "STRAVA_ATHLETE_CONFLICT",
+            "Strava Athlete ID is already verified to another participant.",
+            409,
+        )
+
+    participant_mapping = session.scalar(
+        select(StravaAthleteMapping)
+        .where(
+            StravaAthleteMapping.participant_id == row.participant_id,
+            StravaAthleteMapping.active.is_(True),
+        )
+        .with_for_update()
+    )
+    if participant_mapping and participant_mapping.athlete_id != row.athlete_id:
+        if not confirm_change:
+            raise DomainError(
+                "STRAVA_BINDING_CHANGE_CONFIRMATION_REQUIRED",
+                "Participant already has another verified Strava account. Confirm the binding change.",
+                409,
+            )
+        participant_mapping.active = False
+        previous = session.scalar(
+            select(StravaAccountVerification)
+            .where(
+                StravaAccountVerification.participant_id == row.participant_id,
+                StravaAccountVerification.athlete_id == participant_mapping.athlete_id,
+                StravaAccountVerification.status == "VERIFIED",
+            )
+            .order_by(StravaAccountVerification.reviewed_at.desc().nullslast())
+            .with_for_update()
+        )
+        if previous:
+            previous.status = "REVOKED"
+            previous.reviewed_by = principal["actor"]
+            previous.reviewed_at = utc_now()
+
+    if not athlete_mapping:
+        athlete_mapping = session.scalar(
+            select(StravaAthleteMapping)
+            .where(
+                StravaAthleteMapping.athlete_id == row.athlete_id,
+                StravaAthleteMapping.active.is_(False),
+            )
+            .order_by(StravaAthleteMapping.updated_at.desc())
+            .with_for_update()
+        )
+        if athlete_mapping:
+            athlete_mapping.participant_id = row.participant_id
+            athlete_mapping.active = True
+            athlete_mapping.mapped_by = principal["actor"]
+        else:
+            athlete_mapping = StravaAthleteMapping(
+                athlete_id=row.athlete_id,
+                participant_id=row.participant_id,
+                active=True,
+                mapped_by=principal["actor"],
+            )
+            session.add(athlete_mapping)
+
+    row.status = "VERIFIED"
+    row.reviewed_by = principal["actor"]
+    row.reviewed_at = utc_now()
+    _audit(
+        session,
+        principal,
+        "strava_verification.verify",
+        "strava_account_verification",
+        str(row.id),
+        "SUCCESS",
+        {"athlete_id": row.athlete_id, "participant_id": str(row.participant_id)},
+        row.participant_id,
+    )
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        raise DomainError(
+            "STRAVA_BINDING_CONFLICT",
+            "The Strava binding changed concurrently. Refresh and review the request again.",
+            409,
+        ) from exc
+    participant = session.get(Participant, row.participant_id)
+    athlete = session.scalar(select(StravaAthlete).where(StravaAthlete.athlete_id == row.athlete_id))
+    return _strava_verification_admin_payload(row, participant, athlete, principal["role"] != "VIEWER")
+
+
+@router.get("/admin/strava/verifications")
+def admin_get_strava_verifications(
+    request: Request,
+    status: str = "ALL",
+    q: str = "",
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "mapping.read")
+    filters = []
+    normalized_status = status.strip().upper()
+    if normalized_status and normalized_status != "ALL":
+        filters.append(StravaAccountVerification.status == normalized_status)
+    needle = q.strip()
+    statement = (
+        select(StravaAccountVerification, Participant, StravaAthlete)
+        .join(Participant, Participant.id == StravaAccountVerification.participant_id)
+        .outerjoin(StravaAthlete, StravaAthlete.athlete_id == StravaAccountVerification.athlete_id)
+    )
+    if needle:
+        pattern = f"%{needle}%"
+        filters.append(
+            or_(
+                Participant.nik.ilike(pattern),
+                Participant.nickname.ilike(pattern),
+                StravaAccountVerification.athlete_id.ilike(pattern),
+                StravaAccountVerification.athlete_name.ilike(pattern),
+                StravaAthlete.athlete_name.ilike(pattern),
+            )
+        )
+    total = session.scalar(
+        select(func.count(StravaAccountVerification.id))
+        .select_from(StravaAccountVerification)
+        .join(Participant, Participant.id == StravaAccountVerification.participant_id)
+        .outerjoin(StravaAthlete, StravaAthlete.athlete_id == StravaAccountVerification.athlete_id)
+        .where(*filters)
+    ) or 0
+    rows = session.execute(
+        statement.where(*filters)
+        .order_by(StravaAccountVerification.created_at.desc())
+        .offset(offset)
+        .limit(limit)
+    ).all()
+    return success(
+        request,
+        {
+            "items": [
+                _strava_verification_admin_payload(row, participant, athlete, principal["role"] != "VIEWER")
+                for row, participant, athlete in rows
+            ],
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+        },
+    )
+
+
+@router.post("/admin/strava/verifications/{verification_id}/verify")
+def admin_verify_strava_verification(
+    request: Request,
+    verification_id: str,
+    payload: StravaVerificationDecisionRequest = StravaVerificationDecisionRequest(),
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "mapping.write")
+    return success(
+        request,
+        _admin_verify_strava_account(session, principal, verification_id, payload.confirm_change),
+    )
+
+
+@router.post("/admin/strava/verifications/{verification_id}/reject")
+def admin_reject_strava_verification(
+    request: Request,
+    verification_id: str,
+    payload: StravaVerificationRejectRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "mapping.write")
+    row = _get_strava_verification_for_update(session, verification_id)
+    if row.status == "VERIFIED":
+        raise DomainError("STRAVA_VERIFICATION_ALREADY_VERIFIED", "Revoke the binding before rejecting it.", 409)
+    row.status = "REJECTED"
+    row.rejection_reason = payload.reason.strip()
+    row.reviewed_by = principal["actor"]
+    row.reviewed_at = utc_now()
+    _audit(session, principal, "strava_verification.reject", "strava_account_verification", str(row.id), "SUCCESS")
+    session.commit()
+    participant = session.get(Participant, row.participant_id)
+    athlete = session.scalar(select(StravaAthlete).where(StravaAthlete.athlete_id == row.athlete_id))
+    return success(request, _strava_verification_admin_payload(row, participant, athlete, principal["role"] != "VIEWER"))
+
+
+@router.post("/admin/strava/verifications/{verification_id}/revoke")
+def admin_revoke_strava_verification(
+    request: Request,
+    verification_id: str,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "mapping.write")
+    row = _get_strava_verification_for_update(session, verification_id)
+    if row.status != "VERIFIED":
+        raise DomainError("STRAVA_VERIFICATION_NOT_VERIFIED", "Only a verified binding can be revoked.", 409)
+    mapping = session.scalar(
+        select(StravaAthleteMapping)
+        .where(
+            StravaAthleteMapping.participant_id == row.participant_id,
+            StravaAthleteMapping.athlete_id == row.athlete_id,
+            StravaAthleteMapping.active.is_(True),
+        )
+        .with_for_update()
+    )
+    if mapping:
+        mapping.active = False
+    row.status = "REVOKED"
+    row.reviewed_by = principal["actor"]
+    row.reviewed_at = utc_now()
+    _audit(session, principal, "strava_verification.revoke", "strava_account_verification", str(row.id), "SUCCESS")
+    session.commit()
+    participant = session.get(Participant, row.participant_id)
+    athlete = session.scalar(select(StravaAthlete).where(StravaAthlete.athlete_id == row.athlete_id))
+    return success(request, _strava_verification_admin_payload(row, participant, athlete, principal["role"] != "VIEWER"))
+
+
 @router.get("/admin/strava/control/status")
 def admin_strava_control_status(request: Request, session: Session = Depends(get_db_session)):
     require_permission(session, admin_token_from_request(request), "strava.read")
@@ -2464,12 +2920,14 @@ def _activity_import_user_message(row: ActivityImportSubmission) -> str:
 
 
 def _activity_import_submission_payload(
-    session: Session, row: ActivityImportSubmission, *, participant_view: bool = False
+    session: Session,
+    row: ActivityImportSubmission,
+    *,
+    participant_view: bool = False,
+    participant: Participant | None = None,
+    athlete: StravaAthlete | None = None,
 ) -> dict:
-    participant = session.get(Participant, row.participant_id)
-    athlete = session.scalar(
-        select(StravaAthlete).where(StravaAthlete.athlete_id == row.athlete_id)
-    )
+    participant = participant or session.get(Participant, row.participant_id)
     if participant_view:
         activity = {
             key: row.payload.get(key)
@@ -2492,6 +2950,9 @@ def _activity_import_submission_payload(
             "created_at": row.created_at.isoformat(),
             "activity": activity,
         }
+    athlete = athlete or session.scalar(
+        select(StravaAthlete).where(StravaAthlete.athlete_id == row.athlete_id)
+    )
     return {
         "id": str(row.id),
         "activity_id": row.activity_id,
@@ -2537,8 +2998,10 @@ def admin_get_activity_imports(
             )
         )
     total = session.scalar(select(func.count(ActivityImportSubmission.id)).where(*filters)) or 0
-    rows = session.scalars(
-        select(ActivityImportSubmission)
+    rows = session.execute(
+        select(ActivityImportSubmission, Participant, StravaAthlete)
+        .join(Participant, Participant.id == ActivityImportSubmission.participant_id)
+        .outerjoin(StravaAthlete, StravaAthlete.athlete_id == ActivityImportSubmission.athlete_id)
         .where(*filters)
         .order_by(ActivityImportSubmission.created_at.desc())
         .offset(offset)
@@ -2547,7 +3010,15 @@ def admin_get_activity_imports(
     return success(
         request,
         {
-            "items": [_activity_import_submission_payload(session, row) for row in rows],
+            "items": [
+                _activity_import_submission_payload(
+                    session,
+                    row,
+                    participant=participant,
+                    athlete=athlete,
+                )
+                for row, participant, athlete in rows
+            ],
             "total": total,
             "limit": limit,
             "offset": offset,

@@ -29,6 +29,10 @@ from .strava_control import StravaControlError, request_browser_control
 logger = logging.getLogger("ora_next_g.activity_import")
 
 
+class ActivityExtractionError(Exception):
+    """The browser responded, but the activity payload was not usable."""
+
+
 class ActivityImportQueueWorker:
     """Process queued links sequentially without becoming the scrape scheduler."""
 
@@ -51,7 +55,11 @@ class ActivityImportQueueWorker:
 
     async def _run(self) -> None:
         while not self._stop.is_set():
-            processed = await asyncio.to_thread(self._process_one)
+            try:
+                processed = await asyncio.to_thread(self._process_one)
+            except Exception:
+                logger.exception("activity_import_queue_iteration_failed")
+                processed = False
             if processed:
                 continue
             try:
@@ -194,7 +202,9 @@ class ActivityImportQueueWorker:
             activity_id = str(raw.get("activity_id") or "").strip()
             athlete_id = str(raw.get("athlete_id") or "").strip()
             if not activity_id or not athlete_id:
-                raise ValueError("missing activity identity")
+                raise ActivityExtractionError(
+                    "Strava activity data is incomplete. Activity ID or Athlete ID was not found."
+                )
 
             activity_payload = self._activity_payload(raw, row.source_url)
 
@@ -271,23 +281,41 @@ class ActivityImportQueueWorker:
             current = session.get(ActivityImportSubmission, row.id)
             if current:
                 current.status = "FAILED"
-                current.failure_reason = (
-                    "VPS browser could not process this Strava link. "
-                    "Check the Strava session and retry later."
-                )
-                session.commit()
             if isinstance(exc, StravaControlError):
+                reason = (
+                    "Strava session could not process this link. Check the Strava session and retry later."
+                )
                 logger.warning(
                     "activity_import_control_failed submission=%s",
                     row.id,
                     extra={"request_id": "-"},
                 )
+            elif isinstance(exc, ActivityExtractionError):
+                reason = str(exc)[:500]
+                logger.warning(
+                    "activity_import_extraction_failed submission=%s reason=%s",
+                    row.id,
+                    reason,
+                    extra={"request_id": "-"},
+                )
+            elif isinstance(exc, (ValueError, TypeError, KeyError)):
+                reason = "Strava activity data could not be extracted. Please use a valid activity link."
+                logger.warning(
+                    "activity_import_payload_failed submission=%s reason=%s",
+                    row.id,
+                    str(exc),
+                    extra={"request_id": "-"},
+                )
             else:
+                reason = "Activity import worker failed. Please retry later."
                 logger.exception(
                     "activity_import_processing_failed submission=%s",
                     row.id,
                     extra={"request_id": "-"},
                 )
+            if current:
+                current.failure_reason = reason
+                session.commit()
 
     @staticmethod
     def _parse_activity_start(payload: dict[str, Any]) -> datetime:
@@ -404,7 +432,7 @@ class ActivityImportQueueWorker:
         return {
             "activity_id": str(raw.get("activity_id") or ""),
             "athlete_id": str(raw.get("athlete_id") or ""),
-            "athlete_name": raw.get("athlete"),
+            "athlete_name": raw.get("athlete_name") or raw.get("athlete"),
             "activity_title": raw.get("activity_title"),
             "activity_type": raw.get("activity_type"),
             "start_date_utc": raw.get("start_date_utc"),

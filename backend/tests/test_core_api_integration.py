@@ -19,6 +19,7 @@ from app.models import (
     AdminCredential,
     AdminRole,
     AttendanceRewardRule,
+    Configuration,
     Division,
     Event,
     Guild,
@@ -93,6 +94,24 @@ def test_login_profile_and_activity_are_real_and_idempotent(client, engine):
     }
     manual_denied = client.post("/api/v1/activities", json=payload)
     assert manual_denied.status_code == 403
+    with session_factory(engine)() as session:
+        latest = (
+            session.query(Configuration)
+            .filter_by(config_key="LIVE_RUN_ENABLED")
+            .order_by(Configuration.version.desc())
+            .first()
+        )
+        session.add(
+            Configuration(
+                config_key="LIVE_RUN_ENABLED",
+                config_value="true",
+                data_type="boolean",
+                description="Synthetic idempotency test override",
+                version=(latest.version + 1 if latest else 1),
+                active=True,
+            )
+        )
+        session.commit()
     payload["source_system"] = "gps"
     first = client.post("/api/v1/activities", json=payload)
     second = client.post("/api/v1/activities", json=payload)
@@ -104,6 +123,23 @@ def test_login_profile_and_activity_are_real_and_idempotent(client, engine):
             session.query(Activity).filter_by(idempotency_key=payload["idempotency_key"]).count()
             == 1
         )
+        latest = (
+            session.query(Configuration)
+            .filter_by(config_key="LIVE_RUN_ENABLED")
+            .order_by(Configuration.version.desc())
+            .first()
+        )
+        session.add(
+            Configuration(
+                config_key="LIVE_RUN_ENABLED",
+                config_value="false",
+                data_type="boolean",
+                description="Restore disabled Live Run source policy",
+                version=(latest.version + 1 if latest else 1),
+                active=True,
+            )
+        )
+        session.commit()
 
 
 def test_quest_claim_and_attendance_cannot_pay_twice(client, engine):

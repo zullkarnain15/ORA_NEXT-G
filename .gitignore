@@ -62,6 +62,7 @@ frontend/public/local-ora-assets/
 frontend/.ora-assets.local.json
 frontend/test-results/**/*.png
 docs/design/screenshots/local/
+frontend/docs/design/screenshots/local/
 
 
 !.vscode/

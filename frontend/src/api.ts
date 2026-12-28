@@ -59,9 +59,30 @@ export type StravaRecoveryHistoryResponse = {
   limit?: number;
 };
 
+export type StravaVerificationStatus = {
+  status: 'NOT_CONNECTED' | 'PENDING' | 'VERIFIED' | 'REJECTED' | 'REVOKED' | string;
+  athlete_id: string | null;
+  athlete_name: string | null;
+  activity_id: string | null;
+  source_url: string | null;
+  submitted_at: string | null;
+  reviewed_at: string | null;
+  rejection_reason: string | null;
+};
+
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '/api/v1';
 
-async function request<T>(
+async function request<T>(path: string, init: RequestInit = {}, timeoutMs = 8000): Promise<ApiResponse<T>> {
+  const tracked = path.startsWith('/admin/') && (init.method ?? 'GET').toUpperCase() !== 'GET';
+  if (tracked) window.dispatchEvent(new window.CustomEvent('ora-admin-request', { detail: 1 }));
+  try {
+    return await performRequest<T>(path, init, timeoutMs);
+  } finally {
+    if (tracked) window.dispatchEvent(new window.CustomEvent('ora-admin-request', { detail: -1 }));
+  }
+}
+
+async function performRequest<T>(
   path: string,
   init: RequestInit = {},
   timeoutMs = 8000,
@@ -160,6 +181,14 @@ export const api = {
       body: JSON.stringify({ nickname }),
       headers: { 'Content-Type': 'application/json' },
     }),
+  stravaVerificationStatus: () =>
+    request<StravaVerificationStatus>('/strava/account/verification'),
+  submitStravaVerification: (url: string) =>
+    request<StravaVerificationStatus>('/strava/account/verification', {
+      method: 'POST',
+      body: JSON.stringify({ url }),
+      headers: { 'Content-Type': 'application/json' },
+    }, 95000),
   quests: () => request<{ quests: QuestData[] }>('/quests'),
   claimQuest: (questId: string) =>
     request<{ status: string; xp_awarded: number }>(
@@ -674,6 +703,52 @@ export const api = {
     ),
   adminMappings: () =>
     request<{ items: AdminMappingData[] }>('/admin/strava/mappings'),
+  adminStravaVerifications: (status = 'ALL', query = '', limit = 50, offset = 0) =>
+    request<{
+      items: Array<{
+        id: string;
+        participant_id: string | null;
+        participant_nik: string | null;
+        participant_nickname: string | null;
+        athlete_id: string;
+        athlete_name: string | null;
+        activity_id: string | null;
+        source_url: string | null;
+        status: string;
+        rejection_reason: string | null;
+        submitted_at: string;
+        reviewed_at: string | null;
+        reviewed_by: string | null;
+      }>;
+      total: number;
+      limit: number;
+      offset: number;
+    }>(
+      `/admin/strava/verifications?status=${encodeURIComponent(status)}&q=${encodeURIComponent(query)}&limit=${limit}&offset=${offset}`,
+    ),
+  adminVerifyStravaVerification: (id: string, confirmChange = false) =>
+    request<Record<string, unknown>>(
+      `/admin/strava/verifications/${encodeURIComponent(id)}/verify`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ confirm_change: confirmChange }),
+        headers: { 'Content-Type': 'application/json' },
+      },
+    ),
+  adminRejectStravaVerification: (id: string, reason: string) =>
+    request<Record<string, unknown>>(
+      `/admin/strava/verifications/${encodeURIComponent(id)}/reject`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+        headers: { 'Content-Type': 'application/json' },
+      },
+    ),
+  adminRevokeStravaVerification: (id: string) =>
+    request<Record<string, unknown>>(
+      `/admin/strava/verifications/${encodeURIComponent(id)}/revoke`,
+      { method: 'POST' },
+    ),
   adminCreateStravaAthlete: (payload: {
     athlete_id: string;
     athlete_name: string;
