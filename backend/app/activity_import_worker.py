@@ -75,12 +75,14 @@ class ActivityImportQueueWorker:
         engine = configured_engine()
         if engine is None:
             return False
-        # Keep the session bound to this exact connection: PostgreSQL
-        # advisory locks are connection-scoped and the worker commits while it
-        # processes one item.
+        # The advisory lock is only held while claiming an item. External
+        # browser work must not occupy a PostgreSQL pool connection.
         connection = engine.connect()
         session = None
         lock_acquired = False
+        row_id = None
+        source_kind = None
+        use_stored_payload = False
         try:
             lock_acquired = bool(
                 connection.scalar(
@@ -97,6 +99,13 @@ class ActivityImportQueueWorker:
                         and_(
                             ActivityImportSubmission.source_kind != "OCR_IMPORT",
                             ActivityImportSubmission.status.in_(("QUEUED", "PENDING_REVIEW")),
+                        ),
+                        and_(
+                            ActivityImportSubmission.source_kind != "OCR_IMPORT",
+                            ActivityImportSubmission.status == "PROCESSING",
+                            ActivityImportSubmission.updated_at
+                            < utc_now()
+                            - timedelta(seconds=self.settings.activity_processing_stale_seconds),
                         ),
                         and_(
                             ActivityImportSubmission.source_kind == "OCR_IMPORT",
@@ -117,19 +126,18 @@ class ActivityImportQueueWorker:
             )
             if row is None:
                 return False
+            row_id = row.id
+            source_kind = row.source_kind
             if row.source_kind == "OCR_IMPORT":
                 row.processing_status = "PROCESSING"
                 row.status = "PROCESSING"
                 row.failure_reason = None
                 session.commit()
-                self._process_ocr_one(session, row)
-                return True
-            use_stored_payload = row.status == "PENDING_REVIEW"
-            row.status = "PROCESSING"
-            row.failure_reason = None
-            session.commit()
-            self._resolve_one(session, row, use_stored_payload=use_stored_payload)
-            return True
+            else:
+                use_stored_payload = row.status == "PENDING_REVIEW"
+                row.status = "PROCESSING"
+                row.failure_reason = None
+                session.commit()
         finally:
             if session is not None:
                 session.close()
@@ -138,6 +146,23 @@ class ActivityImportQueueWorker:
                     select(func.pg_advisory_unlock(ACTIVITY_IMPORT_QUEUE_LOCK_KEY))
                 )
             connection.close()
+
+        processing_session = session_factory(engine)()
+        try:
+            row = processing_session.get(ActivityImportSubmission, row_id)
+            if row is None:
+                return False
+            if source_kind == "OCR_IMPORT":
+                self._process_ocr_one(processing_session, row)
+            else:
+                self._resolve_one(
+                    processing_session,
+                    row,
+                    use_stored_payload=use_stored_payload,
+                )
+            return True
+        finally:
+            processing_session.close()
 
     def _process_ocr_one(self, session, row: ActivityImportSubmission) -> None:
         try:
@@ -306,7 +331,8 @@ class ActivityImportQueueWorker:
                 current.status = "FAILED"
             if isinstance(exc, StravaControlError):
                 reason = (
-                    "Strava session could not process this link. Check the Strava session and retry later."
+                    "Strava session could not process this link. "
+                    "Check the Strava session and retry later."
                 )
                 logger.warning(
                     "activity_import_control_failed submission=%s",
@@ -322,7 +348,10 @@ class ActivityImportQueueWorker:
                     extra={"request_id": "-"},
                 )
             elif isinstance(exc, (ValueError, TypeError, KeyError)):
-                reason = "Strava activity data could not be extracted. Please use a valid activity link."
+                reason = (
+                    "Strava activity data could not be extracted. "
+                    "Please use a valid activity link."
+                )
                 logger.warning(
                     "activity_import_payload_failed submission=%s reason=%s",
                     row.id,

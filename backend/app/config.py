@@ -74,6 +74,9 @@ class Settings(BaseSettings):
     ocr_processing_stale_seconds: int = Field(
         default=900, validation_alias="ORA_OCR_PROCESSING_STALE_SECONDS", ge=60, le=3600
     )
+    activity_processing_stale_seconds: int = Field(
+        default=900, validation_alias="ORA_ACTIVITY_PROCESSING_STALE_SECONDS", ge=60, le=3600
+    )
 
     model_config = SettingsConfigDict(
         env_file=(".env", ".env.local"),

@@ -1,0 +1,65 @@
+# Hotfix — Strava Activity Import Performance Regression
+
+Date: 2026-12-29
+Status: local fix verified; production deployment and live end-to-end replay pending
+
+## Root cause
+
+The regression was introduced by `b25c079` in
+`backend/app/activity_import_worker.py`. The worker was changed to bind its
+SQLAlchemy session to the same PostgreSQL connection used for the advisory FIFO
+lock. That connection remained checked out while STRAVA_SYNC performed browser
+session checks and activity extraction (up to 90 seconds).
+
+Production is configured with `ORA_DATABASE_POOL_SIZE=2`, the default overflow
+of `1`, and a five-second pool timeout. The backend journal at 2026-12-29
+showed `sqlalchemy.exc.TimeoutError: QueuePool limit of size 2 overflow 1
+reached`, followed by HTTP 500 responses. This explains why submissions were
+not visible to the participant and why the frontend reported an unexpected
+backend error. STRAVA_SYNC also returned successful session-check HTTP calls,
+while the ORA recovery monitor recorded transient `SESSION_UNAVAILABLE`
+responses; the pool exhaustion was the application regression that turned the
+incident into API failures.
+
+A second observability defect caused background records without `request_id` to
+emit `Logging error`/`KeyError: request_id`, hiding useful recovery diagnostics.
+
+## Minimal fix
+
+- Keep the PostgreSQL advisory lock only for short FIFO claim and status update.
+- Close the claim connection before browser extraction, OCR, or delivery.
+- Re-open a normal session for the background processing phase.
+- Treat stale non-OCR `PROCESSING` rows as recoverable using
+  `ORA_ACTIVITY_PROCESSING_STALE_SECONDS` (default 900 seconds), so a worker
+  restart cannot leave the queue permanently blocked.
+- Attach the existing `RequestIdFilter` to root handlers so background logs
+  have a safe request-id value.
+- No Redis, Celery, new queue infrastructure, gameplay formula, UI redesign,
+  migration, or production data mutation was added.
+
+## Evidence and regression tests
+
+- Red repro before the fix: `test_queue_worker_releases_claim_connection_before_external_processing`
+  failed with `database pool exhausted while extraction is running`.
+- Green after the fix: the same test passes and asserts the claim connection is
+  returned before external processing.
+- 100 synthetic submissions are accepted as `QUEUED` without calling activity
+  extraction in the request handler.
+- Existing duplicate, session recovery, date normalization, and worker retry
+  contract tests pass.
+- Non-database backend regression: PASS.
+- Frontend Vitest, typecheck, production build, and ESLint: PASS.
+- PostgreSQL integration tests: NOT RUN because no disposable
+  `ORA_TEST_DATABASE_URL` is configured. Production PostgreSQL was not used as
+  a test database.
+
+## Acceptance gates
+
+- [x] Submission path performs validation, identity check, and durable queue insert only.
+- [x] FIFO worker remains single-flight and persistent.
+- [x] No hardcoded submission-count cap was added.
+- [x] Duplicate/idempotent delivery path remains unchanged.
+- [x] Production health/readiness were observed before deployment.
+- [ ] One real participant submission is proven from request through activity, XP, and quest persistence.
+- [ ] Duplicate replay is proven not to create a second activity or reward.
+- [ ] Post-deployment queue, service, and database health are recorded.

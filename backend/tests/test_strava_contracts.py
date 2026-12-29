@@ -107,6 +107,52 @@ def test_activity_import_submit_rejects_non_strava_urls():
         raise AssertionError("non-Strava URL must be rejected")
 
 
+def test_activity_import_accepts_100_submissions_without_extracting_in_request(monkeypatch):
+    participant = SimpleNamespace(id="participant-1")
+    submitted = []
+
+    class Request:
+        state = SimpleNamespace(request_id="test")
+
+    class Session:
+        def scalar(self, _query):
+            return None
+
+        def add(self, row):
+            submitted.append(row)
+
+        def commit(self):
+            return None
+
+        def rollback(self):
+            raise AssertionError("synthetic queue inserts must not roll back")
+
+    monkeypatch.setattr(routes, "require_run_feature", lambda *_args: None)
+    monkeypatch.setattr(
+        routes,
+        "_active_strava_mapping",
+        lambda _session, _participant: SimpleNamespace(athlete_id="athlete-1"),
+    )
+    monkeypatch.setattr(
+        routes,
+        "_activity_import_extraction",
+        lambda _url: (_ for _ in ()).throw(AssertionError("submit must not extract")),
+    )
+
+    for index in range(100):
+        result = routes.activity_import_submit(
+            Request(),
+            routes.ActivityImportLinkRequest(
+                url=f"https://strava.com/activities/{index + 1}"
+            ),
+            participant,
+            Session(),
+        )
+        assert result["data"]["status"] == "QUEUED"
+
+    assert len(submitted) == 100
+
+
 def test_activity_import_delivery_requires_timezone_aware_start_time():
     assert ActivityImportQueueWorker._parse_activity_start(
         {"start_date_utc": "2026-12-23T06:00:00Z"}
