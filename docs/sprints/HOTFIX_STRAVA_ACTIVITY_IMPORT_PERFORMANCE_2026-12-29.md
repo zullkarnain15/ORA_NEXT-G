@@ -71,8 +71,8 @@ FIFO, or PostgreSQL.
 
 ## Production verification
 
-- Release `bf123becdb0e` is active on `ora-lab-01`.
-- Deployment created backup `ora-dev-20261229T013851Z.dump`; Alembic completed
+- Release `d7fb6ff2e22c` is active on `ora-lab-01`.
+- Deployment created backup `ora-dev-20261229T020254Z.dump`; Alembic completed
   transactionally and `/health` plus `/ready` returned OK/ready.
 - After restart, no new `QueuePool TimeoutError`, `unhandled_request_error`,
   `Logging error`, or HTTP 500 was observed in the backend journal.
