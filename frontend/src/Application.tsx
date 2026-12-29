@@ -1204,13 +1204,13 @@ function RunPage({ featureState }: { featureState: RunFeatureState }) {
                 id="strava-activity-link"
                 value={activityImportUrl}
                 onChange={(event) => setActivityImportUrl(event.target.value)}
-                placeholder="https://strava.app.link/..."
+                placeholder="https://www.strava.com/activities/..."
                 inputMode="url"
                 autoComplete="off"
                 aria-describedby="strava-activity-link-hint"
               />
               <p className="form-hint" id="strava-activity-link-hint">
-                Paste the full Strava share text or just the link.
+                Paste the full web URL from the Strava activity page. App-only links may not resolve on the server.
               </p>
               <PixelButton
                 secondary
@@ -1441,7 +1441,7 @@ function StravaAccountCard() {
             id="strava-verification-link"
             value={url}
             onChange={(event) => setUrl(event.target.value)}
-            placeholder="https://strava.app.link/..."
+            placeholder="https://www.strava.com/activities/..."
             inputMode="url"
             autoComplete="off"
             required

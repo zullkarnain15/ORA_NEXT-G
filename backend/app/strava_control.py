@@ -30,6 +30,25 @@ _SESSION_ERROR_CODES = {
 }
 
 
+def _control_error_details(payload: Any) -> tuple[str | None, str | None]:
+    """Extract only the safe message/code fields from a control API error."""
+    detail = payload.get("detail") if isinstance(payload, dict) else None
+    candidate = detail if detail is not None else payload
+    if isinstance(candidate, dict):
+        error = candidate.get("error")
+        if isinstance(error, dict):
+            message = error.get("message") or error.get("detail") or error.get("error")
+            code = error.get("code") or error.get("reason_code")
+        else:
+            message = error if isinstance(error, str) else candidate.get("message")
+            code = candidate.get("code") or candidate.get("reason_code")
+        return (
+            str(message).strip() if message else None,
+            str(code).strip().upper() if code else None,
+        )
+    return (str(candidate).strip() if isinstance(candidate, str) else None, None)
+
+
 def request_control(
     settings: Settings,
     method: str,
@@ -52,20 +71,27 @@ def request_control(
         with _CONTROL_LOCK:
             with urlopen(request, timeout=timeout_seconds) as response:
                 result = json.loads(response.read().decode("utf-8"))
-    except (HTTPError, URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+    except HTTPError as exc:
+        message = None
+        reason_code = None
+        try:
+            body = exc.read().decode("utf-8")
+            message, reason_code = _control_error_details(json.loads(body))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            pass
+        if path.rstrip("/") == "/activity/import/preview" and exc.code == 422:
+            reason_code = reason_code or "ACTIVITY_LINK_UNRESOLVED"
+        raise StravaControlError(
+            message or f"STRAVA_SYNC control returned HTTP {exc.code}.",
+            reason_code=reason_code,
+        ) from exc
+    except (URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
         raise StravaControlError(f"STRAVA_SYNC control unavailable: {type(exc).__name__}") from exc
     if not isinstance(result, dict) or result.get("ok") is not True:
-        error = result.get("error") if isinstance(result, dict) else None
-        if not isinstance(error, dict) and isinstance(result, dict):
-            error = result.get("data")
-        reason_code = None
-        if isinstance(error, dict):
-            reason_code = error.get("code") or error.get("reason_code")
-        if isinstance(result, dict):
-            reason_code = reason_code or result.get("reason_code")
+        message, reason_code = _control_error_details(result)
         raise StravaControlError(
-            "STRAVA_SYNC control returned an error.",
-            reason_code=str(reason_code).strip().upper() if reason_code else None,
+            message or "STRAVA_SYNC control returned an error.",
+            reason_code=reason_code,
         )
     data = result.get("data", {})
     if not isinstance(data, dict):

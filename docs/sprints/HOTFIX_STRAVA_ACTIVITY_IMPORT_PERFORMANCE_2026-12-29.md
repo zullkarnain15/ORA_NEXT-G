@@ -24,6 +24,15 @@ incident into API failures.
 A second observability defect caused background records without `request_id` to
 emit `Logging error`/`KeyError: request_id`, hiding useful recovery diagnostics.
 
+The follow-up screenshot was a different, reproducible failure. The submitted
+`https://strava.app.link/...` value is a Branch/Strava app deep-link, not a web
+activity URL. On the production browser it returned `www.strava.com/onboarding`
+and exposed no `/activities/<id>` in the final URL or DOM. STRAVA_SYNC therefore
+returned HTTP 422, while ORA_NEXT-G discarded that response body and incorrectly
+displayed the generic session error. Session health was independently verified
+as `CONNECTED`/`active`; this failure is link resolution, not session recovery,
+FIFO, or PostgreSQL.
+
 ## Minimal fix
 
 - Keep the PostgreSQL advisory lock only for short FIFO claim and status update.
@@ -34,6 +43,11 @@ emit `Logging error`/`KeyError: request_id`, hiding useful recovery diagnostics.
   restart cannot leave the queue permanently blocked.
 - Attach the existing `RequestIdFilter` to root handlers so background logs
   have a safe request-id value.
+- Preserve safe HTTP 422 error details from STRAVA_SYNC and classify unresolved
+  activity links separately from session failures.
+- Update the participant import and verification guidance to prefer the full
+  web activity URL (`https://www.strava.com/activities/<id>`); no business rule
+  or existing deep-link parser was removed.
 - No Redis, Celery, new queue infrastructure, gameplay formula, UI redesign,
   migration, or production data mutation was added.
 
@@ -47,6 +61,8 @@ emit `Logging error`/`KeyError: request_id`, hiding useful recovery diagnostics.
   extraction in the request handler.
 - Existing duplicate, session recovery, date normalization, and worker retry
   contract tests pass.
+- STRAVA_SYNC HTTP 422 parsing regression passes and maps unresolved links to a
+  specific actionable failure reason.
 - Non-database backend regression: PASS.
 - Frontend Vitest, typecheck, production build, and ESLint: PASS.
 - PostgreSQL integration tests: NOT RUN because no disposable
@@ -68,6 +84,9 @@ emit `Logging error`/`KeyError: request_id`, hiding useful recovery diagnostics.
 - A real successful submission-to-activity replay is intentionally not claimed:
   the available verified link is stale/unresolvable, and the currently active
   STRAVA_SYNC browser account is not the participant mapping for that link.
+- Follow-up production probe of the screenshot link reproduced HTTP 422 with
+  `The browser did not resolve the link to a Strava activity.` The browser
+  session check remained healthy.
 
 ## Acceptance gates
 

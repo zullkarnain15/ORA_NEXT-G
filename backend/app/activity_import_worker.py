@@ -330,13 +330,21 @@ class ActivityImportQueueWorker:
             if current:
                 current.status = "FAILED"
             if isinstance(exc, StravaControlError):
-                reason = (
-                    "Strava session could not process this link. "
-                    "Check the Strava session and retry later."
-                )
+                if exc.reason_code == "ACTIVITY_LINK_UNRESOLVED":
+                    reason = (
+                        "Strava activity link could not be resolved. "
+                        "Paste the full web URL from the activity page "
+                        "(https://www.strava.com/activities/<id>)."
+                    )
+                else:
+                    reason = (
+                        "Strava session could not process this link. "
+                        "Check the Strava session and retry later."
+                    )
                 logger.warning(
-                    "activity_import_control_failed submission=%s",
+                    "activity_import_control_failed submission=%s reason=%s",
                     row.id,
+                    exc.reason_code or str(exc),
                     extra={"request_id": "-"},
                 )
             elif isinstance(exc, ActivityExtractionError):

@@ -1,5 +1,6 @@
 from datetime import UTC, datetime
 from types import SimpleNamespace
+from urllib.error import HTTPError
 
 import pytest
 from app import routes
@@ -189,6 +190,44 @@ def test_control_error_keeps_safe_reason_code_for_recovery(monkeypatch):
         )
 
     assert error.value.reason_code == "VPS_BROWSER_SESSION"
+
+
+def test_control_422_preserves_link_resolution_error(monkeypatch):
+    class Response:
+        code = 422
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def read(self):
+            return b'{"detail":{"ok":false,"error":"The browser did not resolve the link to a Strava activity."}}'
+
+        def close(self):
+            return None
+
+    def raise_http_error(*_args, **_kwargs):
+        raise HTTPError(
+            "http://strava-sync/activity/import/preview", 422, "unprocessable", {}, Response()
+        )
+
+    monkeypatch.setattr("app.strava_control.urlopen", raise_http_error)
+
+    with pytest.raises(StravaControlError) as error:
+        request_control(
+            Settings(
+                ORA_STRAVA_SYNC_CONTROL_URL="http://strava-sync",
+                ORA_STRAVA_SYNC_CONTROL_TOKEN="test-token",
+            ),
+            "POST",
+            "/activity/import/preview",
+            {"url": "https://strava.app.link/example"},
+        )
+
+    assert error.value.reason_code == "ACTIVITY_LINK_UNRESOLVED"
+    assert "did not resolve" in str(error.value)
 
 
 def test_session_probe_does_not_treat_expired_auth_as_connected():
