@@ -80,7 +80,6 @@ class ActivityImportQueueWorker:
         connection = engine.connect()
         session = None
         lock_acquired = False
-        row_id = None
         source_kind = None
         use_stored_payload = False
         try:
@@ -126,7 +125,6 @@ class ActivityImportQueueWorker:
             )
             if row is None:
                 return False
-            row_id = row.id
             source_kind = row.source_kind
             if row.source_kind == "OCR_IMPORT":
                 row.processing_status = "PROCESSING"
@@ -147,17 +145,22 @@ class ActivityImportQueueWorker:
                 )
             connection.close()
 
+        # Keep the claimed ORM row as a detached snapshot.  A fresh session is
+        # created for the processing phase, but it must not load the row before
+        # browser/OCR work starts.  Loading it first checks out a pool
+        # connection and keeps that connection occupied for the whole external
+        # operation.
+        claimed_row = row
         processing_session = session_factory(engine)()
         try:
-            row = processing_session.get(ActivityImportSubmission, row_id)
-            if row is None:
+            if claimed_row is None:
                 return False
             if source_kind == "OCR_IMPORT":
-                self._process_ocr_one(processing_session, row)
+                self._process_ocr_one(processing_session, claimed_row)
             else:
                 self._resolve_one(
                     processing_session,
-                    row,
+                    claimed_row,
                     use_stored_payload=use_stored_payload,
                 )
             return True
@@ -184,20 +187,23 @@ class ActivityImportQueueWorker:
                 parsed["confidence"],
                 row.screenshot_sha256,
             )
-            row.raw_ocr_text = text
-            row.raw_ocr_result = raw_result
-            row.extracted_data = extracted
-            row.payload = {"source_kind": "OCR_IMPORT", **extracted}
-            row.confidence = parsed["confidence"]
-            row.validation_status = validation_status
-            row.validation_reasons = reasons
-            row.processing_status = "COMPLETED"
-            row.approval_status = "PENDING"
-            row.status = "DUPLICATE" if validation_status == "DUPLICATE" else "READY"
+            current = session.get(ActivityImportSubmission, row.id)
+            if current is None:
+                raise OCRExtractionError("The queued submission no longer exists.")
+            current.raw_ocr_text = text
+            current.raw_ocr_result = raw_result
+            current.extracted_data = extracted
+            current.payload = {"source_kind": "OCR_IMPORT", **extracted}
+            current.confidence = parsed["confidence"]
+            current.validation_status = validation_status
+            current.validation_reasons = reasons
+            current.processing_status = "COMPLETED"
+            current.approval_status = "PENDING"
+            current.status = "DUPLICATE" if validation_status == "DUPLICATE" else "READY"
             if extracted.get("missing_required_fields"):
-                row.processing_status = "FAILED"
-                row.status = "FAILED"
-                row.failure_reason = "Required fields not readable: " + ", ".join(
+                current.processing_status = "FAILED"
+                current.status = "FAILED"
+                current.failure_reason = "Required fields not readable: " + ", ".join(
                     extracted["missing_required_fields"]
                 )
             session.commit()
@@ -220,6 +226,10 @@ class ActivityImportQueueWorker:
     ) -> None:
         try:
             if use_stored_payload and row.activity_id and row.athlete_id != "PENDING":
+                current = session.get(ActivityImportSubmission, row.id)
+                if current is None:
+                    return
+                row = current
                 participant = session.get(Participant, row.participant_id)
                 mapping = session.scalar(
                     select(StravaAthleteMapping).where(
@@ -255,6 +265,10 @@ class ActivityImportQueueWorker:
                 )
 
             activity_payload = self._activity_payload(raw, row.source_url)
+            current = session.get(ActivityImportSubmission, row.id)
+            if current is None:
+                return
+            row = current
 
             participant = session.get(Participant, row.participant_id)
             mapping = session.scalar(

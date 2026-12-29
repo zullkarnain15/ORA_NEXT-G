@@ -25,7 +25,7 @@ def test_queue_worker_retries_after_database_timeout(monkeypatch):
     asyncio.run(exercise())
 
 
-def test_queue_worker_releases_claim_connection_before_external_processing(monkeypatch):
+def test_queue_worker_releases_all_db_connections_before_external_processing(monkeypatch):
     class Connection:
         def __init__(self, engine):
             self.engine = engine
@@ -49,7 +49,9 @@ def test_queue_worker_releases_claim_connection_before_external_processing(monke
             return Connection(self)
 
     class Session:
-        def __init__(self):
+        def __init__(self, engine):
+            self.engine = engine
+            self.processing_connection = None
             self.row = SimpleNamespace(
                 id="submission-1",
                 source_kind="STRAVA_IMPORT",
@@ -61,18 +63,21 @@ def test_queue_worker_releases_claim_connection_before_external_processing(monke
             return self.row
 
         def get(self, _model, _identifier):
+            self.processing_connection = self.engine.connect()
             return self.row
 
         def commit(self):
             return None
 
         def close(self):
-            return None
+            if self.processing_connection is not None:
+                self.processing_connection.close()
+                self.processing_connection = None
 
     engine = Engine()
     monkeypatch.setattr("app.activity_import_worker.configured_engine", lambda: engine)
     monkeypatch.setattr(
-        "app.activity_import_worker.session_factory", lambda _connection: lambda: Session()
+        "app.activity_import_worker.session_factory", lambda connection: lambda: Session(engine)
     )
     worker = ActivityImportQueueWorker(settings=Settings())
     worker._resolve_one = lambda session, row, *, use_stored_payload: engine.connect().close()

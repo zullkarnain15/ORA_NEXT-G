@@ -403,7 +403,9 @@ def test_worker_marks_same_strava_activity_as_already_synced_before_delivery(mon
             self.calls += 1
             return {1: mapping, 2: None, 3: existing}.get(self.calls)
 
-        def get(self, _model, _identifier):
+        def get(self, model, _identifier):
+            if getattr(model, "__name__", "") == "ActivityImportSubmission":
+                return row
             return participant
 
         def commit(self):
