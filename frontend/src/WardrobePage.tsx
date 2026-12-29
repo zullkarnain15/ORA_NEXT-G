@@ -584,7 +584,7 @@ export function WardrobePage({
         <div className="wardrobe-preview-copy">
           <p className="orathia-eyebrow">CURRENT LOOK</p>
           <h2 id="wardrobe-preview-title">{previewCharacter?.name}</h2>
-          <p>
+          <p id="wardrobe-character-help">
             LEVEL {character.level} ·{' '}
             {character.mode === 'AUTO' ? 'AUTO EVOLUTION' : 'CUSTOM COSTUME'}
           </p>
@@ -747,6 +747,7 @@ export function WardrobePage({
             id="wardrobe-character-select"
             value={selectedCharacterValue}
             disabled={busy || character.mode === 'AUTO'}
+            aria-describedby="wardrobe-character-help"
             onChange={(event) => setPreviewCharacterId(event.target.value)}
           >
             {character.collection.map((item) => (
@@ -755,9 +756,7 @@ export function WardrobePage({
                 value={item.id}
                 disabled={!item.unlocked || !item.enabled}
               >
-                {item.name} · LV {item.min_level}
-                {item.max_level ? `–${item.max_level}` : '+'}
-                {item.unlocked ? '' : ' · LOCKED'}
+                {item.name} · {item.unlocked ? `unlocked from level ${item.min_level}` : `requires level ${item.min_level}`} · {item.equipped ? 'EQUIPPED' : item.unlocked ? 'UNLOCKED' : 'LOCKED'}
               </option>
             ))}
           </select>
@@ -766,6 +765,16 @@ export function WardrobePage({
               ? 'Switch to CUSTOM COSTUME to choose a character.'
               : 'Unlocked characters preview instantly. Equip to save the selection.'}
           </p>
+          <div className="wardrobe-character-status-list" aria-label="Evolution unlock status">
+            {character.collection.map((item) => (
+              <span className={item.unlocked ? 'is-unlocked' : 'is-locked'} key={`${item.id}-status`}>
+                <strong>{item.name}</strong>
+                <small>
+                  {item.equipped ? 'EQUIPPED' : item.unlocked ? 'UNLOCKED' : `LOCKED · LEVEL ${item.min_level}`}
+                </small>
+              </span>
+            ))}
+          </div>
           <PixelButton
             disabled={
               busy ||

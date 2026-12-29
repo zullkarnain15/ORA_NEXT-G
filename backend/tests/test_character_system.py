@@ -7,6 +7,7 @@ from app.character_services import (
     AURA_TYPES,
     _aura_label,
     _auto_aura,
+    _auto_character,
     _local_uat_unlocks_all_auras,
     _unlocked_aura_ids,
     select_character_for_level,
@@ -24,6 +25,7 @@ def base_rows():
             "name": "Novice",
             "min_level": 1,
             "max_level": 9,
+            "sprite_asset": "characters/v1/novice-adventurer.png",
             "sort_order": 0,
         },
         {
@@ -31,6 +33,7 @@ def base_rows():
             "name": "Runner",
             "min_level": 10,
             "max_level": 24,
+            "sprite_asset": "characters/v1/adventure-runner.png",
             "sort_order": 1,
         },
         {
@@ -38,6 +41,7 @@ def base_rows():
             "name": "Guardian",
             "min_level": 25,
             "max_level": 49,
+            "sprite_asset": "characters/v1/crimson-guardian.png",
             "sort_order": 2,
         },
         {
@@ -45,6 +49,7 @@ def base_rows():
             "name": "Champion",
             "min_level": 50,
             "max_level": None,
+            "sprite_asset": "characters/v1/orathian-champion.png",
             "sort_order": 3,
         },
     ]
@@ -61,6 +66,7 @@ def test_cosmetic_equipment_uses_four_authoritative_slots():
 
 def test_evolution_boundaries_are_inclusive_and_unlimited_last():
     rows = validate_evolution_rows(base_rows())
+    assert [row["max_level"] for row in rows] == [9, 24, 49, None]
     assert select_character_for_level(rows, 1)["id"] == "novice-adventurer"
     assert select_character_for_level(rows, 9)["id"] == "novice-adventurer"
     assert select_character_for_level(rows, 10)["id"] == "adventure-runner"
@@ -74,16 +80,38 @@ def test_evolution_boundaries_are_inclusive_and_unlimited_last():
 @pytest.mark.parametrize(
     "change",
     [
-        {"min_level": 2},
-        {"max_level": 10},
-        {"min_level": 11},
+        {"min_level": 1},
+        {"min_level": 0},
     ],
 )
-def test_invalid_ranges_are_rejected(change):
+def test_invalid_minimum_levels_are_rejected(change):
     rows = base_rows()
     rows[1] = {**rows[1], **change}
     with pytest.raises(DomainError):
         validate_evolution_rows(rows)
+
+
+def test_explicit_maximum_is_derived_from_next_minimum():
+    rows = base_rows()
+    rows[0]["max_level"] = 999
+    normalized = validate_evolution_rows(rows)
+    assert normalized[0]["max_level"] == 9
+
+
+def test_level_one_evolution_must_remain_active():
+    rows = base_rows()
+    rows[0]["enabled"] = False
+    with pytest.raises(DomainError, match="level 1"):
+        validate_evolution_rows(rows)
+
+
+def test_auto_character_never_skips_to_a_future_level():
+    rows = [
+        SimpleNamespace(stable_id="novice", enabled=True, min_level=1, max_level=9, sort_order=0),
+        SimpleNamespace(stable_id="runner", enabled=True, min_level=10, max_level=None, sort_order=1),
+    ]
+    assert _auto_character(rows, 9).stable_id == "novice"
+    assert _auto_character(rows, 10).stable_id == "runner"
 
 
 def test_duplicate_ids_are_rejected_without_touching_data():

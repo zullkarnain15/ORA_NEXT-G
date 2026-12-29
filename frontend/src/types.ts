@@ -370,12 +370,18 @@ export interface AdminCharacterConfig {
   theme_color: string;
   visual_effect: string | null;
   sprite_asset: string;
+  asset_id?: string | null;
   enabled: boolean;
   sort_order: number;
   default_aura_type?: AuraType | null;
   default_aura_color?: AuraColor | null;
   secondary_aura_type?: AuraType | null;
   secondary_aura_color?: AuraColor | null;
+}
+
+export interface AdminCharacterAssetOption {
+  id: string;
+  label: string;
 }
 
 export interface AdminAura {

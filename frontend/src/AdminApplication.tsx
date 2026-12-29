@@ -15,11 +15,10 @@ import {
   type StravaAccountResponse,
 } from './api';
 import { Panel, PixelButton, PixelDialog, Status } from './ui/Pixel';
-import { CharacterRenderer } from './ui/CharacterRenderer';
+import { CharacterRenderer, type CharacterAnimationState } from './ui/CharacterRenderer';
 import { AuraManagement } from './AuraManagement';
 import { TitleManagement } from './TitleManagement';
 import { GameplaySettings } from './GameplaySettings';
-import { AURA_COLORS, AURA_TYPES } from './types';
 import {
   STRAVA_ACTIVE_JOB_STORAGE_KEY,
   STRAVA_STAGES,
@@ -34,6 +33,7 @@ import {
 import type {
   AdminDashboardData,
   AdminCharacterConfig,
+  AdminCharacterAssetOption,
   AdminParticipant,
   AdminSessionData,
   AdminTitle,
@@ -41,6 +41,7 @@ import type {
   CharacterEvolutionData,
 } from './types';
 import './prototype/prototype.css';
+import './styles/character-system.css';
 
 type Tab =
   | 'dashboard'
@@ -53,13 +54,12 @@ type Tab =
   | 'events'
   | 'reports'
   | 'master-data'
-  | 'characters'
   | 'aura-management'
   | 'title-management'
   | 'admin-users'
   | 'audit';
 
-const ADMIN_TABS: Tab[] = ['dashboard', 'participants', 'guilds', 'import', 'mapping', 'activities', 'quests', 'events', 'reports', 'master-data', 'characters', 'aura-management', 'title-management', 'admin-users', 'audit'];
+const ADMIN_TABS: Tab[] = ['dashboard', 'participants', 'guilds', 'import', 'mapping', 'activities', 'quests', 'events', 'reports', 'master-data', 'aura-management', 'title-management', 'admin-users', 'audit'];
 
 function savedAdminTab(): Tab {
   try {
@@ -844,11 +844,13 @@ function AdminDateTimeFields({
 function CharacterManagement({ canWrite }: { canWrite: boolean }) {
   const [active, setActive] = useState<AdminCharacterConfig[]>([]);
   const [draft, setDraft] = useState<AdminCharacterConfig[]>([]);
+  const [assets, setAssets] = useState<AdminCharacterAssetOption[]>([]);
   const [activeVersion, setActiveVersion] = useState<number | null>(null);
   const [draftVersion, setDraftVersion] = useState<number | null>(null);
   const [busy, setBusy] = useState('');
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
   const [preview, setPreview] = useState<{ valid: boolean; error: string | null; version: number } | null>(null);
+  const previewStates: CharacterAnimationState[] = ['IDLE', 'WALK', 'RUN'];
 
   const load = useCallback(async () => {
     setBusy('load');
@@ -856,6 +858,7 @@ function CharacterManagement({ canWrite }: { canWrite: boolean }) {
       const result = await api.adminCharacters();
       setActive(result.data.active);
       setDraft(result.data.draft.length ? result.data.draft : result.data.active);
+      setAssets(result.data.assets ?? []);
       setActiveVersion(result.data.active_version);
       setDraftVersion(result.data.draft_version);
       setFeedback(null);
@@ -870,20 +873,35 @@ function CharacterManagement({ canWrite }: { canWrite: boolean }) {
     void load();
   }, [load]);
 
-  function update(index: number, field: keyof AdminCharacterConfig, value: string | number | boolean | null) {
-    setDraft((current) => current.map((row, rowIndex) => (rowIndex === index ? { ...row, [field]: value } : row)));
+  const orderedDraft = [...draft].sort(
+    (left, right) => left.min_level - right.min_level || left.sort_order - right.sort_order,
+  );
+
+  function update(id: string, field: keyof AdminCharacterConfig, value: string | number | boolean | null) {
+    setDraft((current) => current.map((row) => (row.id === id ? { ...row, [field]: value } : row)));
     setPreview(null);
   }
 
-  async function saveDraft() {
-    setBusy('save');
+  async function persistDraft() {
+    const result = await api.adminSaveCharacterDraft(draft);
+    setActive(result.data.active);
+    setDraft(result.data.draft);
+    setAssets(result.data.assets ?? assets);
+    setActiveVersion(result.data.active_version);
+    setDraftVersion(result.data.draft_version);
+    return result;
+  }
+
+  async function previewDraft() {
+    setBusy('preview');
     try {
-      const result = await api.adminSaveCharacterDraft(draft);
-      setActive(result.data.active);
-      setDraft(result.data.draft);
-      setActiveVersion(result.data.active_version);
-      setDraftVersion(result.data.draft_version);
-      setFeedback({ kind: 'success', message: 'Character evolution draft saved.' });
+      if (canWrite) await persistDraft();
+      const result = await api.adminPreviewCharacters();
+      setPreview({ valid: result.data.valid, error: result.data.error, version: result.data.version });
+      setFeedback({
+        kind: result.data.valid ? 'success' : 'error',
+        message: result.data.valid ? 'Changes are valid and ready to apply.' : result.data.error ?? 'Changes are invalid.',
+      });
     } catch (reason) {
       setFeedback({ kind: 'error', message: messageOf(reason) });
     } finally {
@@ -891,12 +909,21 @@ function CharacterManagement({ canWrite }: { canWrite: boolean }) {
     }
   }
 
-  async function previewDraft() {
-    setBusy('preview');
+  async function discardChanges() {
+    if (!canWrite) {
+      setDraft(active);
+      setPreview(null);
+      return;
+    }
+    if (!window.confirm('Discard the current draft and restore the active evolution settings?')) return;
+    setBusy('discard');
     try {
-      const result = await api.adminPreviewCharacters();
-      setPreview({ valid: result.data.valid, error: result.data.error, version: result.data.version });
-      setFeedback({ kind: result.data.valid ? 'success' : 'error', message: result.data.valid ? 'Draft is ready to apply.' : result.data.error ?? 'Draft is invalid.' });
+      const result = await api.adminSaveCharacterDraft(active);
+      setDraft(result.data.draft);
+      setAssets(result.data.assets ?? assets);
+      setDraftVersion(result.data.draft_version);
+      setPreview(null);
+      setFeedback({ kind: 'success', message: 'Draft changes discarded.' });
     } catch (reason) {
       setFeedback({ kind: 'error', message: messageOf(reason) });
     } finally {
@@ -905,7 +932,7 @@ function CharacterManagement({ canWrite }: { canWrite: boolean }) {
   }
 
   async function applyDraft() {
-    if (!preview?.valid || !window.confirm('Apply this character evolution to participants?')) return;
+    if (!preview?.valid || !window.confirm('Apply these character evolution changes?')) return;
     setBusy('apply');
     try {
       const result = await api.adminApplyCharacters(true);
@@ -918,61 +945,37 @@ function CharacterManagement({ canWrite }: { canWrite: boolean }) {
     }
   }
 
-  function addCharacter() {
-    const index = draft.length;
-    setDraft((current) => [
-      ...current,
-      {
-        id: `character-${index + 1}`,
-        name: 'New Character',
-        min_level: 1,
-        max_level: null,
-        theme_color: '#43C6B4',
-        visual_effect: null,
-        default_aura_type: 'sparkle',
-        default_aura_color: 'blue',
-        secondary_aura_type: null,
-        secondary_aura_color: null,
-        sprite_asset: 'characters/v1/novice-adventurer.png',
-        enabled: false,
-        sort_order: index,
-      },
-    ]);
-    setPreview(null);
-  }
-
   return (
     <section className="admin-character-management" aria-labelledby="character-management-title">
       <div className="admin-section-heading">
         <div>
-          <p className="admin-kicker">CHARACTER SYSTEM V1</p>
-          <h2 id="character-management-title">CHARACTER EVOLUTION MASTER</h2>
-          <p>Draft cosmetic evolution ranges without changing XP, levels, rewards or participant records.</p>
+          <p className="admin-kicker">GAMEPLAY · CHARACTER EVOLUTION</p>
+          <h2 id="character-management-title">CHARACTER EVOLUTION</h2>
+          <p>Set the name, unlock level, artwork and availability of each character. XP, levels, rewards and participant records stay unchanged.</p>
         </div>
         <div className="admin-character-versions">
-          <span>ACTIVE v{activeVersion ?? '—'}</span>
-          <span>DRAFT v{draftVersion ?? '—'}</span>
+          <span>ACTIVE VERSION {activeVersion ?? '—'}</span>
+          <span>DRAFT VERSION {draftVersion ?? '—'}</span>
         </div>
       </div>
       {feedback && <Status kind={feedback.kind === 'error' ? 'error' : 'empty'}>{feedback.message}</Status>}
       <div className="admin-character-actions">
-        <PixelButton secondary onClick={addCharacter} disabled={!canWrite || Boolean(busy)}>
-          ADD EVOLUTION
-        </PixelButton>
-        <PixelButton onClick={() => void saveDraft()} disabled={!canWrite || Boolean(busy)}>
-          {busy === 'save' ? 'SAVING...' : 'SAVE DRAFT'}
-        </PixelButton>
         <PixelButton secondary onClick={() => void previewDraft()} disabled={Boolean(busy)}>
-          {busy === 'preview' ? 'CHECKING...' : 'PREVIEW'}
+          {busy === 'preview' ? 'CHECKING...' : 'PREVIEW CHANGES'}
+        </PixelButton>
+        <PixelButton secondary onClick={() => void discardChanges()} disabled={!canWrite || Boolean(busy)}>
+          {busy === 'discard' ? 'DISCARDING...' : 'DISCARD CHANGES'}
         </PixelButton>
         <PixelButton onClick={() => void applyDraft()} disabled={!canWrite || !preview?.valid || Boolean(busy)}>
-          {busy === 'apply' ? 'APPLYING...' : 'APPLY EVOLUTION'}
+          {busy === 'apply' ? 'APPLYING...' : 'APPLY CHANGES'}
         </PixelButton>
       </div>
+      {!canWrite && <p className="admin-field-hint">Read-only access. A Character Write permission is required to change evolution settings.</p>}
       <div className="admin-character-list">
-        {draft.map((row, index) => {
+        {orderedDraft.map((row, index) => {
           const previewCharacter: CharacterEvolutionData = {
             ...row,
+            sprite_asset: row.asset_id ?? row.sprite_asset,
             default_aura:
               row.default_aura_type && row.default_aura_color
                 ? { type: row.default_aura_type, color: row.default_aura_color }
@@ -982,72 +985,92 @@ function CharacterManagement({ canWrite }: { canWrite: boolean }) {
                 ? { type: row.secondary_aura_type, color: row.secondary_aura_color }
                 : null,
           };
+          const nextRow = orderedDraft[index + 1];
+          const rangeLabel = nextRow
+            ? `Available from level ${row.min_level} to ${Math.max(row.min_level, nextRow.min_level - 1)}`
+            : `Available from level ${row.min_level} and above`;
+          const selectedAssetId = row.asset_id ?? assets.find((asset) => asset.id === row.sprite_asset)?.id ?? '';
           return (
-          <article className="admin-character-row" key={`${row.id}-${index}`}>
-            <div className="admin-character-row-content">
-              <div className="admin-character-preview">
-                <CharacterRenderer
-                  character={previewCharacter}
-                  aura={previewCharacter.default_aura}
-                  secondaryAura={previewCharacter.secondary_aura}
-                  label={`${row.name} aura preview`}
-                />
+            <article className="admin-character-card" key={row.id}>
+              <div className="admin-character-card-heading">
+                <div>
+                  <p className="admin-kicker">EVOLUTION {index + 1}</p>
+                  <h3>{row.name || `Evolution ${index + 1}`}</h3>
+                </div>
+                <label className="admin-character-active-toggle">
+                  <input
+                    type="checkbox"
+                    checked={row.enabled}
+                    disabled={!canWrite}
+                    onChange={(event) => update(row.id, 'enabled', event.target.checked)}
+                  />
+                  ACTIVE
+                </label>
               </div>
               <div className="admin-character-fields">
-            <div className="admin-character-row-heading">
-              <strong>{row.id}</strong>
-              <label>
-                <input type="checkbox" checked={row.enabled} disabled={!canWrite} onChange={(event) => update(index, 'enabled', event.target.checked)} />
-                ENABLED
-              </label>
-            </div>
-            <label>NAME<input value={row.name} disabled={!canWrite} onChange={(event) => update(index, 'name', event.target.value)} /></label>
-            <label>STABLE ID<input value={row.id} disabled aria-readonly="true" /></label>
-            <div className="admin-character-range">
-              <label>MIN LEVEL<input type="number" min="1" value={row.min_level} disabled={!canWrite} onChange={(event) => update(index, 'min_level', Number(event.target.value))} /></label>
-              <label>MAX LEVEL<input type="number" min="1" value={row.max_level ?? ''} placeholder="Unlimited" disabled={!canWrite} onChange={(event) => update(index, 'max_level', event.target.value ? Number(event.target.value) : null)} /></label>
-            </div>
-            <label>THEME COLOR<input value={row.theme_color} disabled={!canWrite} onChange={(event) => update(index, 'theme_color', event.target.value)} /></label>
-            <label>VISUAL EFFECT<input value={row.visual_effect ?? ''} placeholder="red-foot-aura" disabled={!canWrite} onChange={(event) => update(index, 'visual_effect', event.target.value || null)} /></label>
-            <div className="admin-character-range">
-              <label>DEFAULT AURA TYPE
-                <select value={row.default_aura_type ?? ''} disabled={!canWrite} onChange={(event) => update(index, 'default_aura_type', event.target.value || null)}>
-                  <option value="">Legacy fallback</option>
-                  {AURA_TYPES.map((type) => <option key={type} value={type}>{type.toUpperCase()}</option>)}
-                </select>
-              </label>
-              <label>DEFAULT AURA COLOR
-                <select value={row.default_aura_color ?? ''} disabled={!canWrite} onChange={(event) => update(index, 'default_aura_color', event.target.value || null)}>
-                  <option value="">Legacy fallback</option>
-                  {AURA_COLORS.map((color) => <option key={color} value={color}>{color.toUpperCase()}</option>)}
-                </select>
-              </label>
-            </div>
-            <div className="admin-character-range">
-              <label>SECONDARY AURA TYPE
-                <select value={row.secondary_aura_type ?? ''} disabled={!canWrite} onChange={(event) => update(index, 'secondary_aura_type', event.target.value || null)}>
-                  <option value="">NONE</option>
-                  {AURA_TYPES.map((type) => <option key={type} value={type}>{type.toUpperCase()}</option>)}
-                </select>
-              </label>
-              <label>SECONDARY AURA COLOR
-                <select value={row.secondary_aura_color ?? ''} disabled={!canWrite} onChange={(event) => update(index, 'secondary_aura_color', event.target.value || null)}>
-                  <option value="">NONE</option>
-                  {AURA_COLORS.map((color) => <option key={color} value={color}>{color.toUpperCase()}</option>)}
-                </select>
-              </label>
-            </div>
-            <label>SPRITE ASSET<input value={row.sprite_asset} disabled={!canWrite} onChange={(event) => update(index, 'sprite_asset', event.target.value)} /></label>
+                <label htmlFor={`character-name-${row.id}`}>
+                  EVOLUTION NAME
+                  <input
+                    id={`character-name-${row.id}`}
+                    value={row.name}
+                    disabled={!canWrite}
+                    onChange={(event) => update(row.id, 'name', event.target.value)}
+                  />
+                </label>
+                <div className="admin-character-range">
+                  <label htmlFor={`character-level-${row.id}`}>
+                    MINIMUM LEVEL
+                    <input
+                      id={`character-level-${row.id}`}
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={row.min_level}
+                      disabled={!canWrite}
+                      onChange={(event) => update(row.id, 'min_level', Math.max(1, Number(event.target.value) || 1))}
+                    />
+                  </label>
+                  <div className="admin-character-derived-range" aria-label={`${row.name} level range`}>
+                    <span>UNLOCK RANGE</span>
+                    <strong>{rangeLabel}</strong>
+                    <small>Calculated automatically from the next minimum level.</small>
+                  </div>
+                </div>
+                <label htmlFor={`character-asset-${row.id}`}>
+                  CHARACTER ART
+                  <select
+                    id={`character-asset-${row.id}`}
+                    value={selectedAssetId}
+                    disabled={!canWrite}
+                    onChange={(event) => update(row.id, 'asset_id', event.target.value)}
+                  >
+                    {assets.map((asset) => <option key={asset.id} value={asset.id}>{asset.label}</option>)}
+                  </select>
+                </label>
               </div>
-            </div>
-          </article>
+              <div className="admin-character-preview-group" aria-label={`${row.name} animation previews`}>
+                {previewStates.map((state) => (
+                  <div className="admin-character-preview" key={state}>
+                    <span>{state}</span>
+                    <CharacterRenderer
+                      character={previewCharacter}
+                      animation={state}
+                      aura={previewCharacter.default_aura}
+                      secondaryAura={previewCharacter.secondary_aura}
+                      label={`${row.name} ${state.toLowerCase()} preview`}
+                    />
+                  </div>
+                ))}
+              </div>
+            </article>
           );
         })}
       </div>
-      {active.length > 0 && <p className="admin-field-hint">Participants keep owned characters across configuration versions. Apply only after Preview reports valid ranges.</p>}
+      {active.length > 0 && <p className="admin-field-hint">Participants keep their owned characters across configuration versions. Apply only after Preview Changes reports a valid configuration.</p>}
     </section>
   );
 }
+
 
 function AdminConsole({
   session,
@@ -1079,6 +1102,7 @@ function AdminConsole({
   const [masterDataSubtab, setMasterDataSubtab] = useState<
     'gameplay' | 'catalog' | 'advanced' | 'seasons'
   >('gameplay');
+  const [gameplaySubtab, setGameplaySubtab] = useState<'settings' | 'character-evolution'>('settings');
   const [stravaVerifications, setStravaVerifications] = useState<
     Awaited<ReturnType<typeof api.adminStravaVerifications>>['data']['items']
   >([]);
@@ -2619,7 +2643,6 @@ function AdminConsole({
     ['events', 'EVENTS / QR'],
     ['reports', 'REPORTS'],
     ['master-data', 'MASTER DATA'],
-    ['characters', 'CHARACTERS'],
     ['aura-management', 'AURA MANAGEMENT'],
     ['title-management', 'TITLE MASTER'],
     ['admin-users', 'ADMIN USERS'],
@@ -5501,11 +5524,38 @@ function AdminConsole({
                   </button>
                 </div>
                 {masterDataSubtab === 'gameplay' && (
-                  <GameplaySettings
-                    settings={masterData?.gameplay_settings ?? null}
-                    canWrite={session.role === 'SUPER_ADMIN' && session.permissions.includes('config.write')}
-                    onSaved={load}
-                  />
+                  <>
+                    <div className="admin-subtabs admin-gameplay-subtabs" role="tablist" aria-label="Gameplay settings sections">
+                      <button
+                        type="button"
+                        className={gameplaySubtab === 'settings' ? 'active' : ''}
+                        role="tab"
+                        aria-selected={gameplaySubtab === 'settings'}
+                        onClick={() => setGameplaySubtab('settings')}
+                      >
+                        GAMEPLAY RULES
+                      </button>
+                      <button
+                        type="button"
+                        className={gameplaySubtab === 'character-evolution' ? 'active' : ''}
+                        role="tab"
+                        aria-selected={gameplaySubtab === 'character-evolution'}
+                        onClick={() => setGameplaySubtab('character-evolution')}
+                      >
+                        CHARACTER EVOLUTION
+                      </button>
+                    </div>
+                    {gameplaySubtab === 'settings' && (
+                      <GameplaySettings
+                        settings={masterData?.gameplay_settings ?? null}
+                        canWrite={session.role === 'SUPER_ADMIN' && session.permissions.includes('config.write')}
+                        onSaved={load}
+                      />
+                    )}
+                    {gameplaySubtab === 'character-evolution' && (
+                      <CharacterManagement canWrite={session.permissions.includes('character.write')} />
+                    )}
+                  </>
                 )}
                 {masterDataSubtab === 'catalog' && <>
                 {session.permissions.includes('xp.adjust') && (
@@ -5768,11 +5818,6 @@ function AdminConsole({
                 )}
                 {masterDataSubtab === 'seasons' && <SeasonManagement session={session} />}
               </>
-            )}
-            {tab === 'characters' && (
-              <CharacterManagement
-                canWrite={session.permissions.includes('character.write')}
-              />
             )}
             {tab === 'aura-management' && (
               <AuraManagement

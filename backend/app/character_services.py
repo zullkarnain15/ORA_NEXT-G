@@ -18,6 +18,7 @@ from .models import (
     AuraCatalog,
     AuraOwnership,
     CharacterAuditHistory,
+    CharacterAsset,
     CharacterEvolution,
     CharacterEvolutionVersion,
     CharacterOwnership,
@@ -236,6 +237,37 @@ def _version_rows(
     return version, rows
 
 
+def _active_character_assets(session: Session) -> list[CharacterAsset]:
+    return list(
+        session.scalars(
+            select(CharacterAsset)
+            .where(CharacterAsset.kind == "sprite", CharacterAsset.active.is_(True))
+            .order_by(CharacterAsset.asset_id)
+        ).all()
+    )
+
+
+def _resolve_character_asset(session: Session, row: dict[str, Any]) -> CharacterAsset:
+    asset_id = str(row.get("asset_id") or "").strip()
+    asset = session.get(CharacterAsset, asset_id) if asset_id else None
+    if asset is None:
+        source_path = str(row.get("sprite_asset") or "").strip()
+        asset = session.scalar(
+            select(CharacterAsset).where(
+                CharacterAsset.source_path == source_path,
+                CharacterAsset.kind == "sprite",
+                CharacterAsset.active.is_(True),
+            )
+        )
+    if asset is None or asset.kind != "sprite" or not asset.active:
+        raise DomainError(
+            "CHARACTER_ASSET_INVALID",
+            "Select an active character asset before applying the evolution.",
+            400,
+        )
+    return asset
+
+
 def _active_rows(session: Session) -> tuple[CharacterEvolutionVersion, list[CharacterEvolution]]:
     version, rows = _version_rows(session, "ACTIVE")
     if version is None or not rows:
@@ -296,6 +328,8 @@ def validate_evolution_rows(rows: Iterable[dict[str, Any]]) -> list[dict[str, An
         for row in normalized
     ):
         raise DomainError("CHARACTER_CONFIG_INVALID", "Every character needs an ID and name.", 400)
+    if any(not str(row.get("sprite_asset", "")).strip() for row in normalized):
+        raise DomainError("CHARACTER_CONFIG_INVALID", "Every character needs an active asset.", 400)
     for row in normalized:
         for prefix in ("default_aura", "secondary_aura"):
             aura_type = row.get(f"{prefix}_type")
@@ -316,26 +350,37 @@ def validate_evolution_rows(rows: Iterable[dict[str, Any]]) -> list[dict[str, An
         raise DomainError(
             "CHARACTER_CONFIG_INVALID", "Evolution ranges must start at level 1.", 400
         )
+    if not bool(normalized[0].get("enabled", True)):
+        raise DomainError(
+            "CHARACTER_CONFIG_INVALID",
+            "The level 1 evolution must remain active for a safe fallback.",
+            400,
+        )
+    minimum_levels = [int(row["min_level"]) for row in normalized]
+    if len(set(minimum_levels)) != len(minimum_levels):
+        raise DomainError(
+            "CHARACTER_CONFIG_INVALID",
+            "Each evolution must have a unique minimum level.",
+            400,
+        )
     for index, row in enumerate(normalized):
         minimum = int(row["min_level"])
-        maximum = row.get("max_level")
-        if minimum < 1 or (maximum is not None and int(maximum) < minimum):
+        if minimum < 1:
             raise DomainError("CHARACTER_CONFIG_INVALID", "Evolution ranges are invalid.", 400)
         if index < len(normalized) - 1:
-            if maximum is None:
-                raise DomainError(
-                    "CHARACTER_CONFIG_INVALID", "Only the final range may be unlimited.", 400
-                )
             next_minimum = int(normalized[index + 1]["min_level"])
-            if int(maximum) + 1 != next_minimum:
-                raise DomainError(
-                    "CHARACTER_CONFIG_INVALID", "Evolution ranges cannot overlap or have gaps.", 400
-                )
-        elif maximum is not None:
-            raise DomainError(
-                "CHARACTER_CONFIG_INVALID", "The final evolution range must be unlimited.", 400
-            )
+            row["max_level"] = next_minimum - 1
+        else:
+            row["max_level"] = None
     return normalized
+
+
+def _evolution_is_eligible(row: CharacterEvolution, level: int) -> bool:
+    return bool(
+        row.enabled
+        and row.min_level <= level
+        and (row.max_level is None or row.max_level >= level)
+    )
 
 
 def _participant_level(session: Session, participant: Participant) -> int:
@@ -347,10 +392,10 @@ def _auto_character(rows: list[CharacterEvolution], level: int) -> CharacterEvol
     eligible = [
         row
         for row in rows
-        if row.enabled
-        and row.min_level <= level
-        and (row.max_level is None or row.max_level >= level)
+        if _evolution_is_eligible(row, level)
     ]
+    if not eligible:
+        eligible = [row for row in rows if row.enabled and row.min_level <= level]
     if not eligible:
         eligible = [row for row in rows if row.enabled]
     if not eligible:
@@ -390,9 +435,7 @@ def character_state(
     changed = aura_changed
     for row in rows:
         if (
-            row.enabled
-            and row.min_level <= level
-            and (row.max_level is None or row.max_level >= level)
+            _evolution_is_eligible(row, level)
             and row.stable_id not in owned_rows
         ):
             session.add(
@@ -417,7 +460,7 @@ def character_state(
                 row
                 for row in rows
                 if row.stable_id == setting.equipped_character_id
-                and row.enabled
+                and (wardrobe_gm or _evolution_is_eligible(row, level))
                 and row.stable_id in owned_rows
             ),
             None,
@@ -541,19 +584,26 @@ def character_state(
     collection = []
     for row in rows:
         row_default_aura, row_secondary_aura = _row_default_auras(row)
-        unlocked = row.stable_id in owned_rows
+        eligible = _evolution_is_eligible(row, level)
+        unlocked = bool(row.stable_id in owned_rows and (wardrobe_gm or eligible))
+        if not row.enabled:
+            locked_reason = "Unavailable"
+        elif not eligible and not wardrobe_gm:
+            locked_reason = f"Unlocks at level {row.min_level}"
+        else:
+            locked_reason = None if unlocked else "Not unlocked"
         collection.append(
             {
                 **evolution_row_payload(row),
                 "default_aura": row_default_aura,
                 "secondary_aura": row_secondary_aura,
                 "unlocked": unlocked,
-                "eligible": row.min_level <= level
-                and (row.max_level is None or row.max_level >= level),
+                "eligible": eligible,
                 "equipped": row.stable_id == equipped.stable_id,
-                "locked_reason": None if unlocked else f"Unlocks at level {row.min_level}",
+                "locked_reason": locked_reason,
             }
         )
+    unlocked_count = sum(1 for item in collection if item["unlocked"])
     return {
         "version": version.version,
         "level": level,
@@ -575,7 +625,7 @@ def character_state(
             != (setting.equipped_character_id if setting.mode == "CUSTOM" else auto.stable_id),
         },
         "collection": collection,
-        "unlocked_count": len(owned_rows),
+        "unlocked_count": unlocked_count,
         "equipped_aura": equipped_aura,
         "primary_aura": equipped_aura,
         "secondary_aura": equipped_secondary_aura,
@@ -778,11 +828,24 @@ def equip_character(
 def admin_character_config(session: Session) -> dict[str, Any]:
     active_version, active_rows = _version_rows(session, "ACTIVE")
     draft_version, draft_rows = _version_rows(session, "DRAFT")
+    assets = _active_character_assets(session)
+    assets_by_path = {asset.source_path: asset for asset in assets}
+
+    def admin_payload(row: CharacterEvolution) -> dict[str, Any]:
+        payload = evolution_row_payload(row)
+        asset = assets_by_path.get(row.sprite_asset)
+        payload["asset_id"] = asset.asset_id if asset else None
+        return payload
+
     return {
         "active_version": active_version.version if active_version else None,
-        "active": [evolution_row_payload(row) for row in active_rows],
+        "active": [admin_payload(row) for row in active_rows],
         "draft_version": draft_version.version if draft_version else None,
-        "draft": [evolution_row_payload(row) for row in draft_rows],
+        "draft": [admin_payload(row) for row in draft_rows],
+        "assets": [
+            {"id": asset.asset_id, "label": asset.asset_id.replace("-", " ").title()}
+            for asset in assets
+        ],
     }
 
 
@@ -829,8 +892,14 @@ def save_character_draft(
     session: Session, actor: str, rows: list[dict[str, Any]]
 ) -> dict[str, Any]:
     version, current = _draft(session, actor)
-    by_id = {row.stable_id: row for row in current}
+    resolved_rows = []
     for row in rows:
+        normalized_row = dict(row)
+        normalized_row["sprite_asset"] = _resolve_character_asset(session, normalized_row).source_path
+        resolved_rows.append(normalized_row)
+    normalized_rows = validate_evolution_rows(resolved_rows)
+    by_id = {row.stable_id: row for row in current}
+    for row in normalized_rows:
         stable_id = str(row["id"]).strip()
         existing = by_id.get(stable_id)
         values = {
@@ -852,6 +921,14 @@ def save_character_draft(
                 setattr(existing, key, value)
         else:
             session.add(CharacterEvolution(version_id=version.id, stable_id=stable_id, **values))
+    session.add(
+        CharacterAuditHistory(
+            actor=actor,
+            action="character.evolution.draft.save",
+            config_version=version.version,
+            detail={"character_count": len(normalized_rows)},
+        )
+    )
     session.commit()
     return admin_character_config(session)
 
@@ -861,15 +938,16 @@ def preview_character_draft(session: Session) -> dict[str, Any]:
     if not version:
         raise DomainError("CHARACTER_DRAFT_MISSING", "Save a draft before previewing it.", 404)
     validation_error = None
+    normalized_rows: list[dict[str, Any]] = []
     try:
-        validate_evolution_rows([evolution_row_payload(row) for row in rows])
+        normalized_rows = validate_evolution_rows([evolution_row_payload(row) for row in rows])
     except DomainError as exc:
         validation_error = exc.message
     return {
         "version": version.version,
         "valid": validation_error is None,
         "error": validation_error,
-        "characters": [evolution_row_payload(row) for row in rows],
+        "characters": normalized_rows or [evolution_row_payload(row) for row in rows],
     }
 
 
@@ -883,7 +961,10 @@ def apply_character_draft(session: Session, actor: str, confirmed: bool) -> dict
     version, rows = _version_rows(session, "DRAFT")
     if not version:
         raise DomainError("CHARACTER_DRAFT_MISSING", "Save a draft before applying it.", 404)
-    validate_evolution_rows([evolution_row_payload(row) for row in rows])
+    normalized_rows = validate_evolution_rows([evolution_row_payload(row) for row in rows])
+    normalized_by_id = {str(row["id"]): row for row in normalized_rows}
+    for row in rows:
+        row.max_level = normalized_by_id[row.stable_id]["max_level"]
     for active in session.scalars(
         select(CharacterEvolutionVersion).where(CharacterEvolutionVersion.status == "ACTIVE")
     ).all():

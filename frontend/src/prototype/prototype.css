@@ -1359,6 +1359,36 @@
   min-height: 48px;
   width: 100%;
 }
+.wardrobe-character-status-list {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.wardrobe-character-status-list > span {
+  background: rgb(var(--orathia-background-rgb) / 0.42);
+  border: 1px solid var(--orathia-card-border);
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 8px;
+}
+.wardrobe-character-status-list > span.is-locked {
+  opacity: 0.72;
+}
+.wardrobe-character-status-list strong {
+  color: var(--orathia-text);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.wardrobe-character-status-list small {
+  color: var(--orathia-progress);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+.wardrobe-character-status-list .is-locked small {
+  color: var(--orathia-danger);
+}
 .wardrobe-sheet-layer {
   align-items: end;
   background: rgb(4 14 10 / 0.72);
@@ -2134,6 +2164,112 @@
   }
 }
 
+/* Character evolution management: plain-language controls with responsive previews. */
+.admin-center .admin-gameplay-subtabs {
+  margin-block: 10px 16px;
+}
+.admin-center .admin-character-card {
+  background: var(--admin-panel);
+  border: 1px solid var(--admin-border);
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: 16px;
+}
+.admin-center .admin-character-card-heading {
+  align-items: start;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+}
+.admin-center .admin-character-card-heading h3 {
+  margin: 4px 0 0;
+}
+.admin-center .admin-character-active-toggle {
+  align-items: center;
+  color: var(--admin-accent);
+  display: flex;
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 800;
+  gap: 8px;
+  min-height: 44px;
+  white-space: nowrap;
+}
+.admin-center .admin-character-card .admin-character-fields {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.admin-center .admin-character-card .admin-character-fields > label:last-child {
+  grid-column: 1 / -1;
+}
+.admin-center .admin-character-card label {
+  color: var(--admin-text);
+  display: grid;
+  font-size: 11px;
+  font-weight: 800;
+  gap: 6px;
+  letter-spacing: 0.05em;
+}
+.admin-center .admin-character-card input,
+.admin-center .admin-character-card select {
+  background: var(--admin-input);
+  border: 1px solid var(--admin-border);
+  color: var(--admin-text);
+  min-height: 44px;
+  min-width: 0;
+  padding: 8px 10px;
+  width: 100%;
+}
+.admin-center .admin-character-derived-range {
+  align-content: center;
+  background: var(--admin-header);
+  border: 1px solid var(--admin-border);
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px 10px;
+}
+.admin-center .admin-character-derived-range span,
+.admin-center .admin-character-preview > span {
+  color: var(--admin-accent);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+.admin-center .admin-character-derived-range strong {
+  color: var(--admin-text);
+  font-size: 13px;
+  line-height: 1.3;
+}
+.admin-center .admin-character-derived-range small {
+  color: var(--admin-muted);
+  font-size: 10px;
+  line-height: 1.35;
+}
+.admin-center .admin-character-preview-group {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.admin-center .admin-character-preview {
+  align-items: center;
+  background: var(--admin-header);
+  border: 1px solid var(--admin-border);
+  display: grid;
+  gap: 4px;
+  min-height: 150px;
+  min-width: 0;
+  padding: 8px;
+  text-align: center;
+}
+.admin-center .admin-character-preview .ora-character {
+  height: 176px;
+  justify-self: center;
+  width: 132px;
+}
+
 /* Admin activity workflow: compact, aligned, and mobile-safe. */
 .admin-center .admin-toolbar {
   display: flex;
@@ -2263,6 +2399,36 @@
   }
   .admin-character-preview {
     max-width: 150px;
+  }
+}
+@media (max-width: 640px) {
+  .admin-center .admin-character-card {
+    padding: 12px;
+  }
+  .admin-center .admin-character-card-heading {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .admin-center .admin-character-card .admin-character-fields {
+    grid-template-columns: 1fr;
+  }
+  .admin-center .admin-character-card .admin-character-fields > label:last-child {
+    grid-column: auto;
+  }
+  .admin-center .admin-character-preview-group {
+    gap: 6px;
+  }
+  .admin-center .admin-character-preview {
+    min-height: 112px;
+    padding: 5px;
+  }
+  .admin-center .admin-character-preview .ora-character {
+    height: 122px;
+    width: 92px;
+  }
+  .wardrobe-character-status-list {
+    grid-template-columns: 1fr;
   }
 }
 .admin-center .admin-toolbar .admin-field-hint {

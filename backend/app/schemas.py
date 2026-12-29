@@ -268,6 +268,7 @@ class AdminCharacterEvolution(BaseModel):
     secondary_aura_type: str | None = None
     secondary_aura_color: str | None = None
     sprite_asset: str
+    asset_id: str | None = None
     enabled: bool = True
     sort_order: int = 0
 

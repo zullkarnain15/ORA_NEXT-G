@@ -43,6 +43,10 @@ const sprites: Record<string, string> = {
   'adventure-runner': adventureRunner,
   'crimson-guardian': crimsonGuardian,
   'orathian-champion': orathianChampion,
+  'characters/v1/novice-adventurer.png': noviceAdventurer,
+  'characters/v1/adventure-runner.png': adventureRunner,
+  'characters/v1/crimson-guardian.png': crimsonGuardian,
+  'characters/v1/orathian-champion.png': orathianChampion,
 };
 
 const atlases: Record<string, string> = {
@@ -50,6 +54,10 @@ const atlases: Record<string, string> = {
   'adventure-runner': adventureRunnerAtlas,
   'crimson-guardian': crimsonGuardianAtlas,
   'orathian-champion': orathianChampionAtlas,
+  'characters/v1/novice-adventurer.png': noviceAdventurerAtlas,
+  'characters/v1/adventure-runner.png': adventureRunnerAtlas,
+  'characters/v1/crimson-guardian.png': crimsonGuardianAtlas,
+  'characters/v1/orathian-champion.png': orathianChampionAtlas,
 };
 
 const auraAtlases: Record<Exclude<AuraType, 'shield'>, string> = {
@@ -410,8 +418,11 @@ export function CharacterRenderer({
   const headEffectRef = useRef<HTMLDivElement>(null);
   const wingsRef = useRef<HTMLDivElement>(null);
   const auraClockRef = useRef<{ key: string; startedAt: number } | null>(null);
-  const atlas = character ? atlases[character.id] : undefined;
-  const sprite = character ? sprites[character.id] ?? noviceAdventurer : undefined;
+  const assetKey = character?.sprite_asset ?? character?.id ?? '';
+  const atlas = character ? atlases[assetKey] ?? atlases[character.id] : undefined;
+  const sprite = character
+    ? sprites[assetKey] ?? sprites[character.id] ?? noviceAdventurer
+    : undefined;
   const auraLayers = useMemo(
     () => resolveAuras(character, aura, secondaryAura),
     [aura, character, secondaryAura],

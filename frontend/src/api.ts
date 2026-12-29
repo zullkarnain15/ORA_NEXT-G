@@ -538,6 +538,7 @@ export const api = {
       active: AdminCharacterConfig[];
       draft_version: number | null;
       draft: AdminCharacterConfig[];
+      assets: Array<{ id: string; label: string }>;
     }>('/admin/characters'),
   adminSaveCharacterDraft: (characters: AdminCharacterConfig[]) =>
     request<{
@@ -545,6 +546,7 @@ export const api = {
       active: AdminCharacterConfig[];
       draft_version: number | null;
       draft: AdminCharacterConfig[];
+      assets: Array<{ id: string; label: string }>;
     }>('/admin/characters/draft', {
       method: 'POST',
       body: JSON.stringify({ characters }),
