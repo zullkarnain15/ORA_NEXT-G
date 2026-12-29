@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -35,6 +36,10 @@ from .security import hash_qr_token, hash_session_token, new_session_token, veri
 JAKARTA = ZoneInfo("Asia/Jakarta")
 DEFAULT_XP_PER_KM = Decimal("10")
 MIN_DISTANCE_VALID_RUN_KM = Decimal("1.0")
+DEFAULT_NICKNAME_MIN_LENGTH = 3
+DEFAULT_NICKNAME_MAX_LENGTH = 16
+DEFAULT_NICKNAME_ALLOW_SPACES = True
+DEFAULT_NICKNAME_ALLOW_NUMBERS = True
 
 RUN_FEATURE_DEFAULTS = {
     "LIVE_RUN_ENABLED": False,
@@ -88,10 +93,70 @@ def normalize_nik(value: str) -> str:
     return nik
 
 
-def normalize_nickname(value: str) -> str:
-    nickname = value.strip().upper()
-    if not nickname or len(nickname) > 8 or not nickname.isalnum():
-        raise DomainError("INVALID_NICKNAME", "Nickname hanya boleh berisi maksimal 8 huruf/angka.")
+def _config_value(session: Session | None, key: str) -> str | None:
+    if session is None:
+        return None
+    row = session.scalar(
+        select(Configuration)
+        .where(Configuration.config_key == key, Configuration.active.is_(True))
+        .order_by(Configuration.version.desc())
+    )
+    return row.config_value.strip() if row and row.config_value is not None else None
+
+
+def _config_int(session: Session | None, key: str, default: int) -> int:
+    try:
+        value = int(_config_value(session, key) or default)
+    except (TypeError, ValueError):
+        return default
+    return value
+
+
+def _config_bool(session: Session | None, key: str, default: bool) -> bool:
+    value = (_config_value(session, key) or "").lower()
+    if not value:
+        return default
+    return value in {"1", "true", "yes", "on", "enabled"}
+
+
+def nickname_rules(session: Session | None = None) -> dict[str, int | bool]:
+    minimum = _config_int(session, "gameplay.nickname_min_length", DEFAULT_NICKNAME_MIN_LENGTH)
+    maximum = _config_int(session, "gameplay.nickname_max_length", DEFAULT_NICKNAME_MAX_LENGTH)
+    if minimum < 1:
+        minimum = DEFAULT_NICKNAME_MIN_LENGTH
+    if maximum < minimum:
+        maximum = max(DEFAULT_NICKNAME_MAX_LENGTH, minimum)
+    return {
+        "min_length": minimum,
+        "max_length": maximum,
+        "allow_spaces": _config_bool(
+            session, "gameplay.nickname_allow_spaces", DEFAULT_NICKNAME_ALLOW_SPACES
+        ),
+        "allow_numbers": _config_bool(
+            session, "gameplay.nickname_allow_numbers", DEFAULT_NICKNAME_ALLOW_NUMBERS
+        ),
+    }
+
+
+def normalize_nickname(value: str, session: Session | None = None) -> str:
+    rules = nickname_rules(session)
+    nickname = " ".join(value.strip().split()).upper()
+    minimum = int(rules["min_length"])
+    maximum = int(rules["max_length"])
+    if not nickname or len(nickname) < minimum or len(nickname) > maximum:
+        raise DomainError(
+            "INVALID_NICKNAME",
+            f"Nickname harus berisi {minimum}-{maximum} karakter.",
+        )
+    if not rules["allow_spaces"] and " " in nickname:
+        raise DomainError("INVALID_NICKNAME", "Nickname tidak boleh mengandung spasi.")
+    if not rules["allow_numbers"] and any(char.isdigit() for char in nickname):
+        raise DomainError("INVALID_NICKNAME", "Nickname tidak boleh mengandung angka.")
+    if not re.fullmatch(r"[A-Z0-9 ]+", nickname):
+        raise DomainError(
+            "INVALID_NICKNAME",
+            "Nickname hanya boleh berisi huruf, angka, dan spasi.",
+        )
     return nickname
 
 
@@ -150,6 +215,135 @@ def _config_decimal(session: Session, key: str, default: Decimal) -> Decimal:
     except Exception:
         return default
     return value if value >= 0 else default
+
+
+def _setting_field(
+    value: str | int | bool | None,
+    *,
+    active: bool,
+    editable: bool,
+    unit: str,
+    description: str,
+) -> dict:
+    return {
+        "value": value,
+        "active": active,
+        "editable": editable,
+        "unit": unit,
+        "description": description,
+    }
+
+
+def gameplay_settings_payload(session: Session) -> dict:
+    xp_per_km = _config_decimal(session, "gameplay.xp_per_km", DEFAULT_XP_PER_KM)
+    minimum_valid_run = _config_decimal(
+        session, "gameplay.min_distance_km", MIN_DISTANCE_VALID_RUN_KM
+    )
+    ocr_limit = max(0, _config_int(session, "OCR_DAILY_SUBMISSION_LIMIT", 2))
+    rules = nickname_rules(session)
+    return {
+        "experience_rules": {
+            "xp_per_km": _setting_field(
+                str(xp_per_km),
+                active=True,
+                editable=True,
+                unit="XP / KM",
+                description="Dipakai oleh activity ingestion dan quest berbasis XP.",
+            ),
+            "daily_base_xp_cap": _setting_field(
+                None,
+                active=False,
+                editable=False,
+                unit="XP / HARI",
+                description="Belum memiliki consumer di backend saat ini; tidak mengubah XP.",
+            ),
+        },
+        "activity_requirements": {
+            "minimum_valid_run_distance_km": _setting_field(
+                str(minimum_valid_run),
+                active=True,
+                editable=True,
+                unit="KM",
+                description="Dipakai untuk menghitung progres quest TOTAL_RUNS.",
+            ),
+            "minimum_distance_to_earn_xp": _setting_field(
+                None,
+                active=False,
+                editable=False,
+                unit="KM",
+                description=(
+                    "Belum memiliki consumer di backend; activity_xp hanya mensyaratkan "
+                    "distance > 0."
+                ),
+            ),
+            "ocr_daily_submission_limit": _setting_field(
+                ocr_limit,
+                active=True,
+                editable=True,
+                unit="SUBMISSION / HARI",
+                description=(
+                    "Batas OCR submission yang dikonfirmasi per participant per hari Jakarta."
+                ),
+            ),
+        },
+        "adventurer_settings": {
+            "min_length": int(rules["min_length"]),
+            "max_length": int(rules["max_length"]),
+            "allow_spaces": bool(rules["allow_spaces"]),
+            "allow_numbers": bool(rules["allow_numbers"]),
+            "description": (
+                "Spasi awal/akhir dan spasi berulang dinormalisasi. "
+                "Emoji dan simbol khusus selalu ditolak."
+            ),
+        },
+        "configuration_audit": [
+            {
+                "key": "gameplay.xp_per_km",
+                "status": "OFFICIAL_ACTIVE",
+                "consumers": ["activity ingestion", "XP quest progress"],
+            },
+            {
+                "key": "XP_PER_KM",
+                "status": "UNCONSUMED_REDUNDANT",
+                "consumers": [],
+            },
+            {
+                "key": "DAILY_BASE_XP_CAP",
+                "status": "UNCONSUMED",
+                "consumers": [],
+            },
+            {
+                "key": "gameplay.min_distance_km",
+                "status": "OFFICIAL_ACTIVE",
+                "consumers": ["TOTAL_RUNS quest progress"],
+            },
+            {
+                "key": "MIN_DISTANCE_VALID_RUN_KM",
+                "status": "CODE_DEFAULT",
+                "consumers": ["fallback for gameplay.min_distance_km"],
+            },
+            {
+                "key": "MIN_DISTANCE_XP_KM",
+                "status": "UNCONSUMED",
+                "consumers": [],
+            },
+            {
+                "key": "NICKNAME_MAX_LENGTH",
+                "status": "UNCONSUMED_REDUNDANT",
+                "consumers": [],
+            },
+            {
+                "key": "OCR_DAILY_SUBMISSION_LIMIT",
+                "status": "OFFICIAL_ACTIVE",
+                "consumers": ["OCR daily quota"],
+            },
+            {
+                "key": "attendance.base_xp",
+                "status": "BOOTSTRAP_ONLY",
+                "consumers": [],
+            },
+        ],
+    }
 
 
 def configuration_enabled(session: Session, key: str, default: bool = False) -> bool:
@@ -355,7 +549,7 @@ def logout(session: Session, token: str | None) -> None:
 
 
 def update_nickname(session: Session, participant: Participant, raw: str) -> Participant:
-    nickname = normalize_nickname(raw)
+    nickname = normalize_nickname(raw, session)
     existing = session.scalar(
         select(Participant).where(
             func.lower(Participant.nickname) == nickname.lower(), Participant.id != participant.id

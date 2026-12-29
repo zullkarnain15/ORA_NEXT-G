@@ -44,6 +44,7 @@ import type {
   ParticipantStats,
   QuestData,
   RunFeatureFlags,
+  NicknameRules,
   TitleState,
 } from './types';
 import './prototype/prototype.css';
@@ -53,6 +54,7 @@ import './styles/character-system.css';
 
 type Session = {
   participant: ParticipantData;
+  nickname_rules: NicknameRules;
   stats: ParticipantStats;
   character?: CharacterState;
   title?: TitleState;
@@ -1880,10 +1882,21 @@ function ProfilePage({
             id="nickname"
             value={nickname}
             onChange={(event) => setNickname(event.target.value)}
-            maxLength={8}
-            pattern="[A-Za-z0-9]+"
+            minLength={session.nickname_rules.min_length}
+            maxLength={session.nickname_rules.max_length}
+            pattern={session.nickname_rules.allow_spaces
+              ? session.nickname_rules.allow_numbers
+                ? '[A-Za-z0-9 ]+'
+                : '[A-Za-z ]+'
+              : session.nickname_rules.allow_numbers
+                ? '[A-Za-z0-9]+'
+                : '[A-Za-z]+'}
+            aria-describedby="nickname-hint"
             required
           />
+          <small id="nickname-hint" className="form-hint">
+            {session.nickname_rules.min_length}-{session.nickname_rules.max_length} karakter; spasi awal dan berulang akan dirapikan.
+          </small>
           <button className="pixel-button" type="submit" disabled={busy}>
             {busy ? 'SAVING...' : 'SAVE PROFILE'}
           </button>

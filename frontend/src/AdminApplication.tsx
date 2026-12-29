@@ -18,6 +18,7 @@ import { Panel, PixelButton, PixelDialog, Status } from './ui/Pixel';
 import { CharacterRenderer } from './ui/CharacterRenderer';
 import { AuraManagement } from './AuraManagement';
 import { TitleManagement } from './TitleManagement';
+import { GameplaySettings } from './GameplaySettings';
 import { AURA_COLORS, AURA_TYPES } from './types';
 import {
   STRAVA_ACTIVE_JOB_STORAGE_KEY,
@@ -1075,7 +1076,9 @@ function AdminConsole({
   const [participantSubtab, setParticipantSubtab] = useState<
     'participants' | 'strava-verification'
   >('participants');
-  const [masterDataSubtab, setMasterDataSubtab] = useState<'catalog' | 'seasons'>('catalog');
+  const [masterDataSubtab, setMasterDataSubtab] = useState<
+    'gameplay' | 'catalog' | 'advanced' | 'seasons'
+  >('gameplay');
   const [stravaVerifications, setStravaVerifications] = useState<
     Awaited<ReturnType<typeof api.adminStravaVerifications>>['data']['items']
   >([]);
@@ -1182,8 +1185,6 @@ function AdminConsole({
     kind: 'success' | 'error';
     message: string;
   } | null>(null);
-  const [ocrDailyLimit, setOcrDailyLimit] = useState('2');
-  const [ocrDailyLimitBusy, setOcrDailyLimitBusy] = useState(false);
   const [audit, setAudit] = useState<
     Array<{
       id: string;
@@ -2016,42 +2017,6 @@ function AdminConsole({
       setRunFeatureBusy(null);
     }
   }
-  useEffect(() => {
-    const current = masterData?.configurations.find(
-      (item) => item.key === 'OCR_DAILY_SUBMISSION_LIMIT',
-    );
-    if (current) setOcrDailyLimit(current.value);
-  }, [masterData]);
-  async function saveOcrDailyLimit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const limit = Number(ocrDailyLimit);
-    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
-      setRunFeatureFeedback({
-        kind: 'error',
-        message: 'OCR daily limit must be a whole number from 1 to 100.',
-      });
-      return;
-    }
-    setOcrDailyLimitBusy(true);
-    setRunFeatureFeedback(null);
-    try {
-      await api.adminCreateConfiguration({
-        key: 'OCR_DAILY_SUBMISSION_LIMIT',
-        value: String(limit),
-        data_type: 'integer',
-        description: 'Maximum confirmed OCR submissions per participant per Jakarta day.',
-      });
-      await load();
-      setRunFeatureFeedback({
-        kind: 'success',
-        message: `OCR daily submission limit saved: ${limit}.`,
-      });
-    } catch (reason) {
-      setRunFeatureFeedback({ kind: 'error', message: messageOf(reason) });
-    } finally {
-      setOcrDailyLimitBusy(false);
-    }
-  }
   async function createAttendanceReward(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     try {
@@ -2708,6 +2673,14 @@ function AdminConsole({
   const monitorLookback = numericValue(monitoredJob?.request?.lookback_days);
   const monitorHasJob = Boolean(monitoredJob?.job_id);
   const monitorTerminal = isTerminalStravaJob(monitoredJob?.status);
+  const adminNicknameSettings = masterData?.gameplay_settings.adventurer_settings;
+  const adminNicknamePattern = adminNicknameSettings?.allow_spaces
+    ? adminNicknameSettings.allow_numbers
+      ? '[A-Za-z0-9 ]+'
+      : '[A-Za-z ]+'
+    : adminNicknameSettings?.allow_numbers
+      ? '[A-Za-z0-9]+'
+      : '[A-Za-z]+';
   return (
     <div className="admin-center">
       <div className="admin-shell">
@@ -2833,6 +2806,9 @@ function AdminConsole({
                         id="new-nickname"
                         value={newNickname}
                         onChange={(event) => setNewNickname(event.target.value)}
+                        minLength={masterData?.gameplay_settings.adventurer_settings.min_length ?? 3}
+                        maxLength={masterData?.gameplay_settings.adventurer_settings.max_length ?? 16}
+                        pattern={adminNicknamePattern}
                         required
                       /></label>
                       <label htmlFor="new-pin">PIN<input
@@ -3070,7 +3046,9 @@ function AdminConsole({
                             onChange={(event) =>
                               setParticipantEditNickname(event.target.value)
                             }
-                            maxLength={8}
+                            minLength={masterData?.gameplay_settings.adventurer_settings.min_length ?? 3}
+                            maxLength={masterData?.gameplay_settings.adventurer_settings.max_length ?? 16}
+                            pattern={adminNicknamePattern}
                             required
                           />
                         </label>
@@ -5485,13 +5463,33 @@ function AdminConsole({
                 <div className="admin-subtabs" role="tablist" aria-label="Master data sections">
                   <button
                     type="button"
+                    className={masterDataSubtab === 'gameplay' ? 'active' : ''}
+                    role="tab"
+                    aria-selected={masterDataSubtab === 'gameplay'}
+                    onClick={() => setMasterDataSubtab('gameplay')}
+                  >
+                    GAMEPLAY SETTINGS
+                  </button>
+                  <button
+                    type="button"
                     className={masterDataSubtab === 'catalog' ? 'active' : ''}
                     role="tab"
                     aria-selected={masterDataSubtab === 'catalog'}
                     onClick={() => setMasterDataSubtab('catalog')}
                   >
-                    MASTER DATA
+                    CATALOG
                   </button>
+                  {session.role === 'SUPER_ADMIN' && (
+                    <button
+                      type="button"
+                      className={masterDataSubtab === 'advanced' ? 'active' : ''}
+                      role="tab"
+                      aria-selected={masterDataSubtab === 'advanced'}
+                      onClick={() => setMasterDataSubtab('advanced')}
+                    >
+                      ADVANCED CONFIGURATION
+                    </button>
+                  )}
                   <button
                     type="button"
                     className={masterDataSubtab === 'seasons' ? 'active' : ''}
@@ -5502,6 +5500,13 @@ function AdminConsole({
                     SEASON MANAGEMENT
                   </button>
                 </div>
+                {masterDataSubtab === 'gameplay' && (
+                  <GameplaySettings
+                    settings={masterData?.gameplay_settings ?? null}
+                    canWrite={session.role === 'SUPER_ADMIN' && session.permissions.includes('config.write')}
+                    onSaved={load}
+                  />
+                )}
                 {masterDataSubtab === 'catalog' && <>
                 {session.permissions.includes('xp.adjust') && (
                   <Panel title="XP ADJUSTMENT" icon="trophy.png">
@@ -5676,81 +5681,6 @@ function AdminConsole({
                       </div>
                     );
                   })}
-                  <form
-                    className="admin-inline-form"
-                    onSubmit={(event) => void saveOcrDailyLimit(event)}
-                  >
-                    <label htmlFor="ocr-daily-submission-limit">
-                      MAX OCR SUBMISSIONS / PARTICIPANT / DAY
-                    </label>
-                    <input
-                      id="ocr-daily-submission-limit"
-                      type="number"
-                      min="1"
-                      max="100"
-                      inputMode="numeric"
-                      value={ocrDailyLimit}
-                      onChange={(event) => setOcrDailyLimit(event.target.value)}
-                      disabled={
-                        !session.permissions.includes('config.write') ||
-                        ocrDailyLimitBusy
-                      }
-                      required
-                    />
-                    {session.permissions.includes('config.write') ? (
-                      <button
-                        className="admin-button"
-                        type="submit"
-                        disabled={ocrDailyLimitBusy}
-                      >
-                        {ocrDailyLimitBusy ? 'SAVING...' : 'SAVE OCR LIMIT'}
-                      </button>
-                    ) : (
-                      <span className="admin-status">READ ONLY</span>
-                    )}
-                  </form>
-                </Panel>
-                <Panel title="APPLICATION CONFIGURATION" icon="lock.png">
-                  {session.permissions.includes('config.write') && (
-                    <form
-                      className="admin-inline-form"
-                      onSubmit={(event) => void createConfiguration(event)}
-                    >
-                      <label htmlFor="config-key">KEY</label>
-                      <input
-                        id="config-key"
-                        value={newConfigKey}
-                        onChange={(event) =>
-                          setNewConfigKey(event.target.value)
-                        }
-                        required
-                      />
-                      <label htmlFor="config-value">VALUE</label>
-                      <input
-                        id="config-value"
-                        value={newConfigValue}
-                        onChange={(event) =>
-                          setNewConfigValue(event.target.value)
-                        }
-                        required
-                      />
-                      <button className="admin-button" type="submit">
-                        SAVE CONFIG
-                      </button>
-                    </form>
-                  )}
-                  {masterData?.configurations.map((item) => (
-                    <div
-                      className="admin-row"
-                      key={`${item.key}-${item.version}`}
-                    >
-                      <strong>{item.key}</strong>
-                      <span>{item.value}</span>
-                      <span>
-                        v{item.version} · {item.data_type}
-                      </span>
-                    </div>
-                  ))}
                 </Panel>
                 <Panel title="ATTENDANCE REWARD RULES" icon="adventure.png">
                   {session.permissions.includes('attendance.write') && (
@@ -5804,6 +5734,38 @@ function AdminConsole({
                   ))}
                 </Panel>
                 </>}
+                {masterDataSubtab === 'advanced' && session.role === 'SUPER_ADMIN' && (
+                  <Panel title="ADVANCED CONFIGURATION" icon="lock.png">
+                    <p>Raw key-value editor untuk SUPER_ADMIN. Gunakan Gameplay Settings untuk aturan yang sudah dipetakan.</p>
+                    <form
+                      className="admin-inline-form"
+                      onSubmit={(event) => void createConfiguration(event)}
+                    >
+                      <label htmlFor="config-key">KEY</label>
+                      <input
+                        id="config-key"
+                        value={newConfigKey}
+                        onChange={(event) => setNewConfigKey(event.target.value)}
+                        required
+                      />
+                      <label htmlFor="config-value">VALUE</label>
+                      <input
+                        id="config-value"
+                        value={newConfigValue}
+                        onChange={(event) => setNewConfigValue(event.target.value)}
+                        required
+                      />
+                      <button className="admin-button" type="submit">SAVE CONFIG</button>
+                    </form>
+                    {masterData?.configurations.map((item) => (
+                      <div className="admin-row" key={`${item.key}-${item.version}`}>
+                        <strong>{item.key}</strong>
+                        <span>{item.value}</span>
+                        <span>v{item.version} · {item.data_type}</span>
+                      </div>
+                    ))}
+                  </Panel>
+                )}
                 {masterDataSubtab === 'seasons' && <SeasonManagement session={session} />}
               </>
             )}

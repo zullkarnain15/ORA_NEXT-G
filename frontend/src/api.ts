@@ -4,6 +4,7 @@ import type {
   AuraSelection,
   AdminCharacterConfig,
   AdminDashboardData,
+  AdminGameplaySettings,
   AdminMappingData,
   AdminParticipant,
   AdminSessionData,
@@ -18,6 +19,7 @@ import type {
   QuestData,
   ReadinessData,
   RunFeatureFlags,
+  NicknameRules,
   AdminTitle,
   TitleData,
   TitleState,
@@ -188,6 +190,7 @@ export const api = {
   login: (nik: string, pin: string) =>
     request<{
       participant: ParticipantData;
+      nickname_rules: NicknameRules;
       requires_nickname_activation: boolean;
       character: CharacterState;
       title: TitleState;
@@ -199,7 +202,13 @@ export const api = {
   logout: () =>
     request<{ logged_out: boolean }>('/auth/logout', { method: 'POST' }),
   me: () =>
-    request<{ participant: ParticipantData; stats: ParticipantStats; character: CharacterState; title: TitleState }>(
+    request<{
+      participant: ParticipantData;
+      nickname_rules: NicknameRules;
+      stats: ParticipantStats;
+      character: CharacterState;
+      title: TitleState;
+    }>(
       '/auth/me',
     ),
   characterCurrent: () => request<CharacterState>('/character/current'),
@@ -456,6 +465,7 @@ export const api = {
         milestone: number;
         xp_delta: number;
       }>;
+      gameplay_settings: AdminGameplaySettings;
     }>('/admin/master-data'),
   adminSeasons: () => request<AdminSeasonManagement>('/admin/seasons'),
   adminCreateSeason: (payload: {
@@ -662,6 +672,39 @@ export const api = {
     active?: boolean;
   }) =>
     request<{ key: string; version: number }>('/admin/configuration', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminPreviewGameplayXp: (payload: {
+    distance_km: number;
+    xp_per_km?: number;
+  }) =>
+    request<{
+      distance_km: string;
+      xp_per_km: string;
+      raw_xp: string;
+      xp_awarded: number;
+      rounding: string;
+      formula: string;
+      minimum_valid_run_distance_km: string;
+      daily_base_xp_cap_active: boolean;
+      minimum_distance_to_earn_xp_active: boolean;
+    }>('/admin/gameplay-settings/preview', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminSaveGameplaySettings: (payload: {
+    xp_per_km: number;
+    minimum_valid_run_distance_km: number;
+    ocr_daily_submission_limit: number;
+    nickname_min_length: number;
+    nickname_max_length: number;
+    nickname_allow_spaces: boolean;
+    nickname_allow_numbers: boolean;
+  }) =>
+    request<AdminGameplaySettings>('/admin/gameplay-settings', {
       method: 'POST',
       body: JSON.stringify(payload),
       headers: { 'Content-Type': 'application/json' },

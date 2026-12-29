@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -227,6 +228,21 @@ class AdminConfigurationRequest(BaseModel):
     data_type: str = "string"
     description: str | None = None
     active: bool = True
+
+
+class AdminGameplaySettingsRequest(BaseModel):
+    xp_per_km: Decimal = Field(ge=0, le=100000)
+    minimum_valid_run_distance_km: Decimal = Field(ge=0, le=100000)
+    ocr_daily_submission_limit: int = Field(ge=1, le=100)
+    nickname_min_length: int = Field(ge=1, le=64)
+    nickname_max_length: int = Field(ge=1, le=64)
+    nickname_allow_spaces: bool = True
+    nickname_allow_numbers: bool = True
+
+
+class AdminGameplayXpPreviewRequest(BaseModel):
+    distance_km: Decimal = Field(ge=0, le=100000)
+    xp_per_km: Decimal | None = Field(default=None, ge=0, le=100000)
 
 
 class AdminSeasonRequest(BaseModel):

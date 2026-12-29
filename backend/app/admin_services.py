@@ -49,7 +49,7 @@ from .models import (
     XPLedger,
 )
 from .security import hash_pin, hash_session_token, new_session_token, verify_pin
-from .services import DomainError, _active_level, stats_payload, utc_now
+from .services import DomainError, _active_level, normalize_nickname, stats_payload, utc_now
 
 ROLE_PERMISSIONS: dict[str, set[str]] = {
     "SUPER_ADMIN": {
@@ -474,13 +474,15 @@ def create_participant(
     session: Session, principal: dict, nik: str, nickname: str, pin: str
 ) -> dict:
     normalized_nik = nik.strip()
-    normalized_nickname = nickname.strip().upper()
     if not normalized_nik or session.scalar(
         select(Participant).where(Participant.nik == normalized_nik)
     ):
         raise DomainError("NIK_ALREADY_EXISTS", "NIK is missing or already exists.", 409)
-    if not normalized_nickname or len(normalized_nickname) > 8 or not normalized_nickname.isalnum():
-        raise DomainError("INVALID_NICKNAME", "Nickname must be 1-8 letters or numbers.")
+    normalized_nickname = normalize_nickname(nickname, session)
+    if session.scalar(
+        select(Participant).where(func.lower(Participant.nickname) == normalized_nickname.lower())
+    ):
+        raise DomainError("NICKNAME_TAKEN", "Nickname already belongs to another participant.", 409)
     if len(pin) < 4 or len(pin) > 128:
         raise DomainError("INVALID_PIN", "PIN must contain 4 to 128 characters.")
     participant = Participant(nik=normalized_nik, nickname=normalized_nickname, status="active")
@@ -734,9 +736,17 @@ def update_participant(
     include_nik = principal["role"] != "VIEWER"
     before = participant_summary(session, participant, include_nik)
     if "nickname" in payload and payload["nickname"] is not None:
-        value = str(payload["nickname"]).strip().upper()
-        if not value or len(value) > 8 or not value.isalnum():
-            raise DomainError("INVALID_NICKNAME", "Nickname must be 1–8 letters or numbers.")
+        value = normalize_nickname(str(payload["nickname"]), session)
+        existing = session.scalar(
+            select(Participant).where(
+                func.lower(Participant.nickname) == value.lower(),
+                Participant.id != participant.id,
+            )
+        )
+        if existing:
+            raise DomainError(
+                "NICKNAME_TAKEN", "Nickname already belongs to another participant.", 409
+            )
         participant.nickname = value
     if "status" in payload:
         status = str(payload["status"]).lower()
@@ -1226,11 +1236,12 @@ def import_rows(filename: str, content: str) -> list[dict[str, str]]:
 def preview_import(session: Session, filename: str, content: str) -> dict:
     rows = import_rows(filename, content)
     seen: set[str] = set()
+    seen_nicknames: set[str] = set()
     valid: list[dict] = []
     errors: list[dict] = []
     for index, row in enumerate(rows, start=2):
         nik = row.get("nik", "")
-        nickname = row.get("nickname", "").upper()
+        nickname = " ".join(row.get("nickname", "").strip().split()).upper()
         reasons: list[str] = []
         if (
             not nik
@@ -1238,8 +1249,17 @@ def preview_import(session: Session, filename: str, content: str) -> dict:
             or session.scalar(select(Participant).where(Participant.nik == nik))
         ):
             reasons.append("NIK_MISSING_OR_DUPLICATE")
-        if not nickname or len(nickname) > 8 or not nickname.isalnum():
+        try:
+            nickname = normalize_nickname(row.get("nickname", ""), session)
+        except DomainError:
             reasons.append("NICKNAME_INVALID")
+        else:
+            nickname_key = nickname.casefold()
+            if nickname_key in seen_nicknames or session.scalar(
+                select(Participant).where(func.lower(Participant.nickname) == nickname_key)
+            ):
+                reasons.append("NICKNAME_MISSING_OR_DUPLICATE")
+            seen_nicknames.add(nickname_key)
         pin = row.get("pin", "")
         if len(pin) < 4 or len(pin) > 128:
             reasons.append("PIN_MISSING_OR_INVALID")

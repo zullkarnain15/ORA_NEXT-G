@@ -251,6 +251,39 @@ export interface RunFeatureFlags {
   OCR_SUBMISSION_ENABLED: boolean;
 }
 
+export interface NicknameRules {
+  min_length: number;
+  max_length: number;
+  allow_spaces: boolean;
+  allow_numbers: boolean;
+}
+
+export interface GameplaySettingField {
+  value: string | number | boolean | null;
+  active: boolean;
+  editable: boolean;
+  unit: string;
+  description: string;
+}
+
+export interface AdminGameplaySettings {
+  experience_rules: {
+    xp_per_km: GameplaySettingField;
+    daily_base_xp_cap: GameplaySettingField;
+  };
+  activity_requirements: {
+    minimum_valid_run_distance_km: GameplaySettingField;
+    minimum_distance_to_earn_xp: GameplaySettingField;
+    ocr_daily_submission_limit: GameplaySettingField;
+  };
+  adventurer_settings: NicknameRules & { description: string };
+  configuration_audit: Array<{
+    key: string;
+    status: string;
+    consumers: string[];
+  }>;
+}
+
 export interface GuildData {
   status: string;
   ranking?: 'SEASON' | 'LIFETIME' | string;

@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from base64 import b64encode
 from datetime import datetime, timedelta
+from decimal import Decimal
 from hashlib import sha256
 from urllib.parse import urlparse
 from uuid import uuid4
@@ -104,6 +105,8 @@ from .schemas import (
     AdminDivisionUpdateRequest,
     AdminEventRequest,
     AdminEventUpdateRequest,
+    AdminGameplaySettingsRequest,
+    AdminGameplayXpPreviewRequest,
     AdminGuildRequest,
     AdminGuildUpdateRequest,
     AdminImportRequest,
@@ -152,18 +155,23 @@ from .season_services import (
 )
 from .security import hash_qr_token
 from .services import (
+    DEFAULT_XP_PER_KM,
     RUN_FEATURE_DEFAULTS,
     DomainError,
+    _config_decimal,
     activity_history,
     activity_payload,
+    activity_xp,
     check_in,
     claim_quest,
     configuration_enabled,
     current_participant,
+    gameplay_settings_payload,
     guild_summary,
     leaderboard,
     login,
     logout,
+    nickname_rules,
     participant_context,
     quest_progress,
     require_run_feature,
@@ -311,6 +319,7 @@ def auth_login(
         request,
         {
             "participant": participant_context(session, participant),
+            "nickname_rules": nickname_rules(session),
             "requires_nickname_activation": not bool(participant.nickname),
             "expires_in_seconds": settings.session_ttl_seconds,
             "character": character_state(session, participant, persist=True),
@@ -338,6 +347,7 @@ def auth_me(
         request,
         {
             "participant": participant_context(session, participant),
+            "nickname_rules": nickname_rules(session),
             "stats": stats_payload(session, participant, include_season=True),
             "character": character_state(session, participant, persist=True),
             "title": titles,
@@ -1611,6 +1621,7 @@ def admin_get_master_data(request: Request, session: Session = Depends(get_db_se
                 }
                 for rule, event_name in rules
             ],
+            "gameplay_settings": gameplay_settings_payload(session),
         },
     )
 
@@ -1927,6 +1938,47 @@ def admin_create_level(
     return success(request, {"level": payload.level})
 
 
+def _upsert_configuration(
+    session: Session,
+    principal: dict,
+    key: str,
+    value: str,
+    data_type: str = "string",
+    description: str | None = None,
+    active: bool = True,
+) -> Configuration:
+    latest = session.scalar(
+        select(Configuration)
+        .where(Configuration.config_key == key)
+        .order_by(Configuration.version.desc())
+    )
+    if latest:
+        latest.active = False
+        version = latest.version + 1
+    else:
+        version = 1
+    row = Configuration(
+        config_key=key,
+        config_value=value.strip(),
+        data_type=data_type.strip().lower(),
+        description=description,
+        version=version,
+        active=active,
+    )
+    session.add(row)
+    session.flush()
+    _audit(
+        session,
+        principal,
+        "configuration.upsert",
+        "configuration",
+        str(row.id),
+        "SUCCESS",
+        {"key": key, "version": version},
+    )
+    return row
+
+
 @router.post("/admin/configuration")
 def admin_create_configuration(
     request: Request,
@@ -1950,39 +2002,108 @@ def admin_create_configuration(
                 "INVALID_CONFIGURATION",
                 "OCR daily submission limit must be a whole number from 1 to 100.",
             )
-    latest = session.scalar(
-        select(Configuration)
-        .where(Configuration.config_key == key)
-        .order_by(Configuration.version.desc())
-    )
-    if latest:
-        latest.active = False
-        version = latest.version + 1
-    else:
-        version = 1
-    row = Configuration(
-        config_key=key,
-        config_value=payload.value.strip(),
-        data_type=payload.data_type.strip().lower(),
-        description=payload.description,
-        version=version,
-        active=payload.active,
-    )
-    session.add(row)
-    session.flush()
-    from .admin_services import _audit
-
-    _audit(
+    row = _upsert_configuration(
         session,
         principal,
-        "configuration.upsert",
-        "configuration",
-        str(row.id),
-        "SUCCESS",
-        {"key": key, "version": version},
+        key,
+        payload.value,
+        payload.data_type,
+        payload.description,
+        payload.active,
     )
     session.commit()
-    return success(request, {"key": key, "version": version})
+    return success(request, {"key": key, "version": row.version})
+
+
+@router.post("/admin/gameplay-settings/preview")
+def admin_preview_gameplay_xp(
+    request: Request,
+    payload: AdminGameplayXpPreviewRequest,
+    session: Session = Depends(get_db_session),
+):
+    require_permission(session, admin_token_from_request(request), "dashboard.read")
+    rate = payload.xp_per_km
+    if rate is None:
+        rate = _config_decimal(session, "gameplay.xp_per_km", DEFAULT_XP_PER_KM)
+    distance = payload.distance_km
+    return success(
+        request,
+        {
+            "distance_km": str(distance),
+            "xp_per_km": str(rate),
+            "raw_xp": str(distance * rate),
+            "xp_awarded": activity_xp(distance, "COMPLETED", rate),
+            "rounding": "ROUND_HALF_UP",
+            "formula": "distance_km × xp_per_km, rounded HALF_UP",
+            "minimum_valid_run_distance_km": str(
+                _config_decimal(session, "gameplay.min_distance_km", Decimal("1.0"))
+            ),
+            "daily_base_xp_cap_active": False,
+            "minimum_distance_to_earn_xp_active": False,
+        },
+    )
+
+
+@router.post("/admin/gameplay-settings")
+def admin_save_gameplay_settings(
+    request: Request,
+    payload: AdminGameplaySettingsRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "config.write")
+    if payload.nickname_max_length < payload.nickname_min_length:
+        raise DomainError(
+            "INVALID_NICKNAME_CONFIGURATION",
+            "Maximum nickname length must be greater than or equal to the minimum.",
+        )
+    values = [
+        (
+            "gameplay.xp_per_km",
+            str(payload.xp_per_km),
+            "decimal",
+            "XP awarded per accepted activity kilometer.",
+        ),
+        (
+            "gameplay.min_distance_km",
+            str(payload.minimum_valid_run_distance_km),
+            "decimal",
+            "Minimum distance counted by TOTAL_RUNS quest progress.",
+        ),
+        (
+            "OCR_DAILY_SUBMISSION_LIMIT",
+            str(payload.ocr_daily_submission_limit),
+            "integer",
+            "Maximum confirmed OCR submissions per participant per Jakarta day.",
+        ),
+        (
+            "gameplay.nickname_min_length",
+            str(payload.nickname_min_length),
+            "integer",
+            "Minimum nickname length for new or updated nicknames.",
+        ),
+        (
+            "gameplay.nickname_max_length",
+            str(payload.nickname_max_length),
+            "integer",
+            "Maximum nickname length for new or updated nicknames.",
+        ),
+        (
+            "gameplay.nickname_allow_spaces",
+            str(payload.nickname_allow_spaces).lower(),
+            "boolean",
+            "Allow spaces after nickname whitespace normalization.",
+        ),
+        (
+            "gameplay.nickname_allow_numbers",
+            str(payload.nickname_allow_numbers).lower(),
+            "boolean",
+            "Allow numeric characters in nicknames.",
+        ),
+    ]
+    for key, value, data_type, description in values:
+        _upsert_configuration(session, principal, key, value, data_type, description)
+    session.commit()
+    return success(request, gameplay_settings_payload(session))
 
 
 @router.post("/admin/attendance-rewards")

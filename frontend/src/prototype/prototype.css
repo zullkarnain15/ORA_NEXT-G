@@ -4072,6 +4072,257 @@
   outline: 2px solid var(--admin-accent);
   outline-offset: 2px;
 }
+
+/* Gameplay Settings: small, labeled controls with a mobile-first two-column
+   layout on larger Admin Center viewports. */
+.admin-gameplay-settings {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.admin-settings-intro,
+.admin-settings-section-heading,
+.admin-settings-actions {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.admin-settings-intro {
+  padding: 4px 2px 8px;
+}
+.admin-settings-intro h2 {
+  margin: 2px 0 6px;
+  font-size: clamp(20px, 3vw, 28px);
+}
+.admin-settings-intro p,
+.admin-settings-section-heading span,
+.admin-settings-actions span {
+  margin: 0;
+  color: var(--admin-muted);
+  line-height: 1.5;
+}
+.admin-settings-section {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--admin-border);
+  border-radius: 10px;
+  background: var(--admin-header);
+}
+.admin-settings-section-heading {
+  align-items: baseline;
+  border-bottom: 1px solid var(--admin-border);
+  padding-bottom: 10px;
+}
+.admin-settings-section-heading h3,
+.admin-settings-preview h4,
+.admin-nickname-preview h4 {
+  margin: 0;
+  color: var(--admin-accent);
+  font-size: 15px;
+  letter-spacing: 0.04em;
+}
+.admin-settings-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.admin-setting-card {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--admin-border);
+  border-radius: 8px;
+  background: var(--admin-panel);
+}
+.admin-setting-card > label,
+.admin-setting-label,
+.admin-settings-preview label {
+  color: var(--admin-text);
+  font-size: 13px;
+  font-weight: 700;
+}
+.admin-setting-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.admin-setting-input-row input,
+.admin-setting-input-row output {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid var(--admin-border);
+  border-radius: 6px;
+  background: var(--admin-input);
+  color: var(--admin-text);
+  padding: 9px 10px;
+  font: inherit;
+}
+.admin-setting-input-row output {
+  display: block;
+  color: var(--admin-muted);
+}
+.admin-setting-unit {
+  flex: 0 0 auto;
+  color: var(--admin-accent);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.admin-setting-card p,
+.admin-nickname-preview p,
+.admin-settings-preview p {
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.admin-setting-card-inactive {
+  opacity: 0.86;
+}
+.admin-setting-state {
+  display: inline-flex;
+  width: fit-content;
+  padding: 3px 7px;
+  border: 1px solid var(--admin-border);
+  border-radius: 999px;
+  color: var(--admin-accent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.admin-settings-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--admin-primary);
+  border-radius: 8px;
+  background: var(--admin-input);
+}
+.admin-preview-result {
+  display: grid;
+  align-content: center;
+  min-height: 70px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--admin-panel);
+  color: var(--admin-accent);
+  font-size: 22px;
+  font-weight: 700;
+}
+.admin-preview-result span {
+  color: var(--admin-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.admin-settings-toggles {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.admin-toggle-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 44px;
+  padding: 12px;
+  border: 1px solid var(--admin-border);
+  border-radius: 8px;
+  background: var(--admin-panel);
+}
+.admin-toggle-row input {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  accent-color: var(--admin-primary);
+}
+.admin-toggle-row span {
+  display: grid;
+  gap: 3px;
+}
+.admin-toggle-row small {
+  color: var(--admin-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.admin-nickname-preview {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--admin-border);
+  border-radius: 8px;
+  background: var(--admin-panel);
+}
+.admin-nickname-preview-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+.admin-nickname-preview-list span {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--admin-border);
+  border-radius: 6px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.admin-nickname-preview-list .valid {
+  color: #b7e08d;
+}
+.admin-nickname-preview-list .invalid {
+  color: #ff9b91;
+}
+.admin-settings-feedback {
+  padding: 12px 14px;
+  border: 1px solid var(--admin-border);
+  border-radius: 8px;
+  font-weight: 700;
+}
+.admin-settings-feedback.success {
+  color: #b7e08d;
+}
+.admin-settings-feedback.error {
+  color: #ff9b91;
+}
+.admin-settings-actions {
+  align-items: center;
+  padding: 4px 2px 12px;
+}
+.admin-settings-actions .admin-button {
+  min-height: 44px;
+  flex: 0 0 auto;
+}
+.admin-settings-empty {
+  padding: 20px 0;
+  color: var(--admin-muted);
+}
+@media (min-width: 760px) {
+  .admin-settings-grid,
+  .admin-settings-toggles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .admin-settings-preview {
+    grid-template-columns: minmax(0, 1fr) minmax(180px, 0.5fr) minmax(180px, 0.6fr);
+    align-items: center;
+  }
+}
+@media (max-width: 560px) {
+  .admin-settings-intro,
+  .admin-settings-section-heading,
+  .admin-settings-actions {
+    flex-direction: column;
+  }
+  .admin-settings-actions .admin-button {
+    width: 100%;
+  }
+}
 @media (max-width: 700px) {
   .admin-center {
     padding: 8px;

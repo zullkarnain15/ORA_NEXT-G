@@ -7,6 +7,7 @@ from app.services import (
     DomainError,
     activity_xp,
     configuration_enabled,
+    gameplay_settings_payload,
     normalize_nickname,
     run_feature_flags,
 )
@@ -42,14 +43,30 @@ def test_pin_hash_is_salted_and_verifies_without_exposing_pin():
     assert "1234" not in first
 
 
-@pytest.mark.parametrize("value", ["runner!", "TOO-LONG9", ""])
-def test_nickname_validation_rejects_non_legacy_values(value):
+@pytest.mark.parametrize("value", ["runner!", "TOO-LONG-NICKNAME-123", "ab", ""])
+def test_nickname_validation_rejects_invalid_values(value):
     with pytest.raises(DomainError):
         normalize_nickname(value)
 
 
 def test_nickname_validation_normalizes_legacy_value():
     assert normalize_nickname(" ab12 ") == "AB12"
+
+
+def test_nickname_validation_allows_normalized_multi_word_names_and_numbers():
+    assert normalize_nickname("  Dark   Knight ") == "DARK KNIGHT"
+    assert normalize_nickname("Runner 007") == "RUNNER 007"
+
+
+def test_gameplay_settings_audit_marks_only_consumed_rules_as_active():
+    payload = gameplay_settings_payload(StubConfigurationSession())
+    assert payload["experience_rules"]["xp_per_km"]["active"] is True
+    assert payload["experience_rules"]["daily_base_xp_cap"]["active"] is False
+    assert payload["activity_requirements"]["minimum_distance_to_earn_xp"]["active"] is False
+    assert payload["adventurer_settings"]["max_length"] == 16
+    statuses = {item["key"]: item["status"] for item in payload["configuration_audit"]}
+    assert statuses["gameplay.xp_per_km"] == "OFFICIAL_ACTIVE"
+    assert statuses["DAILY_BASE_XP_CAP"] == "UNCONSUMED"
 
 
 @pytest.mark.parametrize("value", ["true", "1", "enabled", "yes"])
