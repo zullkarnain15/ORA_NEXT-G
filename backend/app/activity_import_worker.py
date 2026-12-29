@@ -332,10 +332,11 @@ class ActivityImportQueueWorker:
             if isinstance(exc, StravaControlError):
                 if exc.reason_code == "ACTIVITY_LINK_UNRESOLVED":
                     reason = (
-                        "Strava activity link could not be resolved. "
-                        "Paste the full web URL from the activity page "
-                        "(https://www.strava.com/activities/<id>)."
+                        "Strava share link could not be resolved. "
+                        "Confirm the copied link still opens the activity in Strava and retry."
                     )
+                elif exc.reason_code == "ACTIVITY_LINK_RESOLVER_UNAVAILABLE":
+                    reason = "Strava share-link resolver is temporarily unavailable. Please retry later."
                 else:
                     reason = (
                         "Strava session could not process this link. "

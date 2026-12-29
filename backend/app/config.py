@@ -47,6 +47,12 @@ class Settings(BaseSettings):
     strava_sync_control_token: str | None = Field(
         default=None, validation_alias="ORA_STRAVA_SYNC_CONTROL_TOKEN"
     )
+    # Public Branch app key used only to resolve Strava's strava.app.link share URLs.
+    # It is configurable because Strava may rotate the app's Branch configuration.
+    strava_branch_key: str = Field(
+        default="key_live_lmpPsfj2DP8CflI4rmzfiemerte7sgwm",
+        validation_alias="ORA_STRAVA_BRANCH_KEY",
+    )
     strava_auto_recovery_monitor_enabled: bool = Field(
         default=True, validation_alias="ORA_STRAVA_AUTO_RECOVERY_MONITOR_ENABLED"
     )

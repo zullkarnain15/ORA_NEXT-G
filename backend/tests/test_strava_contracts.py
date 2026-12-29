@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+import json
 from types import SimpleNamespace
 from urllib.error import HTTPError
 
@@ -11,6 +12,7 @@ from app.strava_control import (
     _session_is_ready,
     request_browser_control,
     request_control,
+    resolve_strava_share_link,
 )
 
 
@@ -186,7 +188,7 @@ def test_control_error_keeps_safe_reason_code_for_recovery(monkeypatch):
             ),
             "POST",
             "/activity/import/preview",
-            {"url": "https://strava.app.link/example"},
+            {"url": "https://www.strava.com/activities/123"},
         )
 
     assert error.value.reason_code == "VPS_BROWSER_SESSION"
@@ -223,11 +225,110 @@ def test_control_422_preserves_link_resolution_error(monkeypatch):
             ),
             "POST",
             "/activity/import/preview",
-            {"url": "https://strava.app.link/example"},
+            {"url": "https://www.strava.com/activities/123"},
         )
 
     assert error.value.reason_code == "ACTIVITY_LINK_UNRESOLVED"
     assert "did not resolve" in str(error.value)
+
+
+def test_strava_share_link_resolves_through_branch_api(monkeypatch):
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def read(self):
+            return b'{"data":{"$canonical_url":"https://www.strava.com/activities/123456789"}}'
+
+    monkeypatch.setattr("app.strava_control.urlopen", lambda *_args, **_kwargs: Response())
+
+    resolved = resolve_strava_share_link(
+        Settings(ORA_STRAVA_BRANCH_KEY="branch-key"),
+        "https://strava.app.link/example",
+    )
+
+    assert resolved == "https://www.strava.com/activities/123456789"
+
+
+def test_preview_control_sends_resolved_web_url_to_strava_sync(monkeypatch):
+    captured = {}
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def read(self):
+            return b'{"ok":true,"data":{"activity_id":"123456789"}}'
+
+    def fake_resolve(_settings, value):
+        captured["input"] = value
+        return "https://www.strava.com/activities/123456789"
+
+    def fake_urlopen(request, **_kwargs):
+        captured["body"] = json.loads(request.data.decode("utf-8"))
+        return Response()
+
+    monkeypatch.setattr("app.strava_control.resolve_strava_share_link", fake_resolve)
+    monkeypatch.setattr("app.strava_control.urlopen", fake_urlopen)
+
+    result = request_control(
+        Settings(
+            ORA_STRAVA_SYNC_CONTROL_URL="http://strava-sync",
+            ORA_STRAVA_SYNC_CONTROL_TOKEN="test-token",
+        ),
+        "POST",
+        "/activity/import/preview",
+        {"url": "https://strava.app.link/example"},
+    )
+
+    assert result["activity_id"] == "123456789"
+    assert captured["input"] == "https://strava.app.link/example"
+    assert captured["body"]["url"] == "https://www.strava.com/activities/123456789"
+
+
+def test_preview_control_keeps_browser_fallback_during_branch_outage(monkeypatch):
+    captured = {}
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def read(self):
+            return b'{"ok":true,"data":{"activity_id":"123456789"}}'
+
+    def unavailable(_settings, _value):
+        raise StravaControlError(
+            "resolver unavailable", reason_code="ACTIVITY_LINK_RESOLVER_UNAVAILABLE"
+        )
+
+    def fake_urlopen(request, **_kwargs):
+        captured["body"] = json.loads(request.data.decode("utf-8"))
+        return Response()
+
+    monkeypatch.setattr("app.strava_control.resolve_strava_share_link", unavailable)
+    monkeypatch.setattr("app.strava_control.urlopen", fake_urlopen)
+
+    result = request_control(
+        Settings(
+            ORA_STRAVA_SYNC_CONTROL_URL="http://strava-sync",
+            ORA_STRAVA_SYNC_CONTROL_TOKEN="test-token",
+        ),
+        "POST",
+        "/activity/import/preview",
+        {"url": "https://strava.app.link/example"},
+    )
+
+    assert result["activity_id"] == "123456789"
+    assert captured["body"]["url"] == "https://strava.app.link/example"
 
 
 def test_session_probe_does_not_treat_expired_auth_as_connected():

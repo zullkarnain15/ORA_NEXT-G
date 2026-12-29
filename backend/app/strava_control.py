@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import re
 import threading
 from typing import Any
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 from .config import Settings
@@ -28,6 +30,97 @@ _SESSION_ERROR_CODES = {
     "LOGIN_REQUIRED",
     "VPS_BROWSER_SESSION",
 }
+_STRAVA_PREVIEW_PATH = "/activity/import/preview"
+_BRANCH_LINK_HOST = "strava.app.link"
+_BRANCH_LINK_API = "https://api2.branch.io/v1/url"
+_STRAVA_ACTIVITY_URL = re.compile(
+    r"https://(?:www\.)?strava\.com/activities/(\d+)(?:[/?#]|$)", re.IGNORECASE
+)
+
+
+def _find_strava_activity_url(value: Any) -> str | None:
+    if isinstance(value, str):
+        match = _STRAVA_ACTIVITY_URL.search(value)
+        if match:
+            return f"https://www.strava.com/activities/{match.group(1)}"
+        return None
+    if isinstance(value, dict):
+        for item in value.values():
+            found = _find_strava_activity_url(item)
+            if found:
+                return found
+    elif isinstance(value, (list, tuple, set)):
+        for item in value:
+            found = _find_strava_activity_url(item)
+            if found:
+                return found
+    return None
+
+
+def resolve_strava_share_link(settings: Settings, value: str) -> str:
+    """Resolve Strava's Branch share URL to the web activity URL.
+
+    The VPS browser has Strava cookies but it does not have the mobile Strava
+    app. Branch therefore falls back to its generic onboarding page instead of
+    exposing the app's target in browser location.href. The Branch link API is
+    the server-side equivalent of the mobile SDK's link resolution step.
+    """
+    parsed = urlsplit(value)
+    if (parsed.hostname or "").lower() != _BRANCH_LINK_HOST:
+        return value
+    if not settings.strava_branch_key:
+        raise StravaControlError(
+            "Strava share-link resolver is not configured.",
+            reason_code="ACTIVITY_LINK_RESOLVER_UNAVAILABLE",
+        )
+    query = urlencode({"url": value, "branch_key": settings.strava_branch_key})
+    request = Request(
+        f"{_BRANCH_LINK_API}?{query}",
+        headers={"Accept": "application/json"},
+        method="GET",
+    )
+    try:
+        with _CONTROL_LOCK:
+            with urlopen(request, timeout=10) as response:
+                result = json.loads(response.read().decode("utf-8"))
+    except HTTPError as exc:
+        if exc.code == 404:
+            raise StravaControlError(
+                "Strava share link was not found or has expired.",
+                reason_code="ACTIVITY_LINK_UNRESOLVED",
+            ) from exc
+        raise StravaControlError(
+            "Strava share-link resolver returned an error.",
+            reason_code="ACTIVITY_LINK_RESOLVER_UNAVAILABLE",
+        ) from exc
+    except (URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+        raise StravaControlError(
+            "Strava share-link resolver is unavailable.",
+            reason_code="ACTIVITY_LINK_RESOLVER_UNAVAILABLE",
+        ) from exc
+    resolved = _find_strava_activity_url(result.get("data") if isinstance(result, dict) else result)
+    if not resolved:
+        raise StravaControlError(
+            "Strava share link did not contain an activity URL.",
+            reason_code="ACTIVITY_LINK_UNRESOLVED",
+        )
+    return resolved
+
+
+def _resolve_preview_payload(settings: Settings, payload: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(payload.get("url"), str):
+        return payload
+    try:
+        resolved = resolve_strava_share_link(settings, payload["url"].strip())
+    except StravaControlError as exc:
+        # Keep STRAVA_SYNC's browser/deepview fallback available during a
+        # transient Branch outage. A definitive 404 remains a hard failure.
+        if exc.reason_code == "ACTIVITY_LINK_RESOLVER_UNAVAILABLE":
+            return payload
+        raise
+    if resolved == payload["url"]:
+        return payload
+    return {**payload, "url": resolved}
 
 
 def _control_error_details(payload: Any) -> tuple[str | None, str | None]:
@@ -61,6 +154,8 @@ def request_control(
     token = settings.strava_sync_control_token
     if not base or not token:
         return {"status": "NOT_CONFIGURED", "detail": "STRAVA_SYNC control is not configured."}
+    if path.rstrip("/") == _STRAVA_PREVIEW_PATH and payload is not None:
+        payload = _resolve_preview_payload(settings, payload)
     body = None
     headers = {"Accept": "application/json", "X-API-Key": token}
     if payload is not None:
@@ -79,7 +174,7 @@ def request_control(
             message, reason_code = _control_error_details(json.loads(body))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             pass
-        if path.rstrip("/") == "/activity/import/preview" and exc.code == 422:
+        if path.rstrip("/") == _STRAVA_PREVIEW_PATH and exc.code == 422:
             reason_code = reason_code or "ACTIVITY_LINK_UNRESOLVED"
         raise StravaControlError(
             message or f"STRAVA_SYNC control returned HTTP {exc.code}.",

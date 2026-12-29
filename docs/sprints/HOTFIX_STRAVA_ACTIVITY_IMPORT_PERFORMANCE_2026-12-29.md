@@ -25,12 +25,13 @@ A second observability defect caused background records without `request_id` to
 emit `Logging error`/`KeyError: request_id`, hiding useful recovery diagnostics.
 
 The follow-up screenshot was a different, reproducible failure. The submitted
-`https://strava.app.link/...` value is a Branch/Strava app deep-link, not a web
-activity URL. On the production browser it returned `www.strava.com/onboarding`
-and exposed no `/activities/<id>` in the final URL or DOM. STRAVA_SYNC therefore
-returned HTTP 422, while ORA_NEXT-G discarded that response body and incorrectly
-displayed the generic session error. Session health was independently verified
-as `CONNECTED`/`active`; this failure is link resolution, not session recovery,
+`https://strava.app.link/...` value is a Branch/Strava app deep-link. The VPS
+browser does not have the mobile Strava app, so its HTML fallback returned
+`www.strava.com/onboarding` instead of exposing `/activities/<id>`. Valid copied
+links can be resolved through Branch's link data and then opened in the logged-in
+Strava web session; the specific screenshot link returned Branch HTTP 404 and is
+not recoverable by the browser. Session health was independently verified as
+`CONNECTED`/`active`; this failure is link resolution, not session recovery,
 FIFO, or PostgreSQL.
 
 ## Minimal fix
@@ -45,9 +46,11 @@ FIFO, or PostgreSQL.
   have a safe request-id value.
 - Preserve safe HTTP 422 error details from STRAVA_SYNC and classify unresolved
   activity links separately from session failures.
-- Update the participant import and verification guidance to prefer the full
-  web activity URL (`https://www.strava.com/activities/<id>`); no business rule
-  or existing deep-link parser was removed.
+- Resolve valid copied `strava.app.link` URLs through the Branch link API before
+  sending the canonical activity URL to the authenticated STRAVA_SYNC browser.
+- Keep the participant import and verification guidance centered on the link
+  copied from Strava's activity share action; no manual URL conversion is
+  required.
 - No Redis, Celery, new queue infrastructure, gameplay formula, UI redesign,
   migration, or production data mutation was added.
 
