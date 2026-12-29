@@ -66,6 +66,8 @@ FIFO, or PostgreSQL.
   contract tests pass.
 - STRAVA_SYNC HTTP 422 parsing regression passes and maps unresolved links to a
   specific actionable failure reason.
+- Branch resolver contract tests pass for canonical activity extraction and
+  browser fallback when the resolver is temporarily unavailable.
 - Non-database backend regression: PASS.
 - Frontend Vitest, typecheck, production build, and ESLint: PASS.
 - PostgreSQL integration tests: NOT RUN because no disposable
@@ -74,8 +76,8 @@ FIFO, or PostgreSQL.
 
 ## Production verification
 
-- Release `d7fb6ff2e22c` is active on `ora-lab-01`.
-- Deployment created backup `ora-dev-20261229T020254Z.dump`; Alembic completed
+- Release `c7ba1df105c2` is active on `ora-lab-01`.
+- Deployment created backup `ora-dev-20261229T021836Z.dump`; Alembic completed
   transactionally and `/health` plus `/ready` returned OK/ready.
 - After restart, no new `QueuePool TimeoutError`, `unhandled_request_error`,
   `Logging error`, or HTTP 500 was observed in the backend journal.
@@ -90,6 +92,10 @@ FIFO, or PostgreSQL.
 - Follow-up production probe of the screenshot link reproduced HTTP 422 with
   `The browser did not resolve the link to a Strava activity.` The browser
   session check remained healthy.
+- Post-deployment read-only probe confirmed a valid Branch share link is
+  resolved by ORA to an activity ID before STRAVA_SYNC is called. The screenshot
+  link returns `ACTIVITY_LINK_UNRESOLVED` because Branch returns HTTP 404 for
+  that link.
 
 ## Acceptance gates
 
