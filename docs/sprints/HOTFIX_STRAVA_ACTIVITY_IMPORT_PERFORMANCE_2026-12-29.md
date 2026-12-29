@@ -1,7 +1,7 @@
 # Hotfix — Strava Activity Import Performance Regression
 
 Date: 2026-12-29
-Status: local fix verified; production deployment and live end-to-end replay pending
+Status: hotfix deployed; live end-to-end replay remains blocked by the available Strava link
 
 ## Root cause
 
@@ -53,13 +53,29 @@ emit `Logging error`/`KeyError: request_id`, hiding useful recovery diagnostics.
   `ORA_TEST_DATABASE_URL` is configured. Production PostgreSQL was not used as
   a test database.
 
+## Production verification
+
+- Release `bf123becdb0e` is active on `ora-lab-01`.
+- Deployment created backup `ora-dev-20261229T013851Z.dump`; Alembic completed
+  transactionally and `/health` plus `/ready` returned OK/ready.
+- After restart, no new `QueuePool TimeoutError`, `unhandled_request_error`,
+  `Logging error`, or HTTP 500 was observed in the backend journal.
+- STRAVA_SYNC session probe returned `CONNECTED`/`active`.
+- The only existing submission remained preserved in PostgreSQL and is no
+  longer stuck in the queue. Its stored URL returned STRAVA_SYNC HTTP 422:
+  `The browser did not resolve the link to a Strava activity.` No activity, XP,
+  quest, or reward row was created by this failed replay.
+- A real successful submission-to-activity replay is intentionally not claimed:
+  the available verified link is stale/unresolvable, and the currently active
+  STRAVA_SYNC browser account is not the participant mapping for that link.
+
 ## Acceptance gates
 
 - [x] Submission path performs validation, identity check, and durable queue insert only.
 - [x] FIFO worker remains single-flight and persistent.
 - [x] No hardcoded submission-count cap was added.
 - [x] Duplicate/idempotent delivery path remains unchanged.
-- [x] Production health/readiness were observed before deployment.
+- [x] Production health/readiness were observed after deployment.
 - [ ] One real participant submission is proven from request through activity, XP, and quest persistence.
 - [ ] Duplicate replay is proven not to create a second activity or reward.
 - [ ] Post-deployment queue, service, and database health are recorded.
