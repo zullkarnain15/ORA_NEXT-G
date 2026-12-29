@@ -9,6 +9,7 @@ from app.character_services import (
     _auto_aura,
     _auto_character,
     _local_uat_unlocks_all_auras,
+    _resolve_character_asset,
     _unlocked_aura_ids,
     select_character_for_level,
     validate_evolution_rows,
@@ -107,11 +108,24 @@ def test_level_one_evolution_must_remain_active():
 
 def test_auto_character_never_skips_to_a_future_level():
     rows = [
-        SimpleNamespace(stable_id="novice", enabled=True, min_level=1, max_level=9, sort_order=0),
-        SimpleNamespace(stable_id="runner", enabled=True, min_level=10, max_level=None, sort_order=1),
+        SimpleNamespace(
+            stable_id="novice", enabled=True, min_level=1, max_level=9, sort_order=0
+        ),
+        SimpleNamespace(
+            stable_id="runner", enabled=True, min_level=10, max_level=None, sort_order=1
+        ),
     ]
     assert _auto_character(rows, 9).stable_id == "novice"
     assert _auto_character(rows, 10).stable_id == "runner"
+
+
+def test_inactive_character_asset_is_rejected_before_apply():
+    class InactiveAssetSession:
+        def get(self, _model, _asset_id):
+            return SimpleNamespace(kind="sprite", active=False)
+
+    with pytest.raises(DomainError, match="active character asset"):
+        _resolve_character_asset(InactiveAssetSession(), {"asset_id": "retired"})
 
 
 def test_duplicate_ids_are_rejected_without_touching_data():

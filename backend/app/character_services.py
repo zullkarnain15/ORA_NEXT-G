@@ -17,8 +17,8 @@ from .config import get_settings
 from .models import (
     AuraCatalog,
     AuraOwnership,
-    CharacterAuditHistory,
     CharacterAsset,
+    CharacterAuditHistory,
     CharacterEvolution,
     CharacterEvolutionVersion,
     CharacterOwnership,
@@ -266,6 +266,19 @@ def _resolve_character_asset(session: Session, row: dict[str, Any]) -> Character
             400,
         )
     return asset
+
+
+def _normalize_evolution_rows(
+    session: Session, rows: Iterable[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    resolved_rows = []
+    for row in rows:
+        normalized_row = dict(row)
+        normalized_row["sprite_asset"] = _resolve_character_asset(
+            session, normalized_row
+        ).source_path
+        resolved_rows.append(normalized_row)
+    return validate_evolution_rows(resolved_rows)
 
 
 def _active_rows(session: Session) -> tuple[CharacterEvolutionVersion, list[CharacterEvolution]]:
@@ -892,12 +905,7 @@ def save_character_draft(
     session: Session, actor: str, rows: list[dict[str, Any]]
 ) -> dict[str, Any]:
     version, current = _draft(session, actor)
-    resolved_rows = []
-    for row in rows:
-        normalized_row = dict(row)
-        normalized_row["sprite_asset"] = _resolve_character_asset(session, normalized_row).source_path
-        resolved_rows.append(normalized_row)
-    normalized_rows = validate_evolution_rows(resolved_rows)
+    normalized_rows = _normalize_evolution_rows(session, rows)
     by_id = {row.stable_id: row for row in current}
     for row in normalized_rows:
         stable_id = str(row["id"]).strip()
@@ -940,7 +948,9 @@ def preview_character_draft(session: Session) -> dict[str, Any]:
     validation_error = None
     normalized_rows: list[dict[str, Any]] = []
     try:
-        normalized_rows = validate_evolution_rows([evolution_row_payload(row) for row in rows])
+        normalized_rows = _normalize_evolution_rows(
+            session, [evolution_row_payload(row) for row in rows]
+        )
     except DomainError as exc:
         validation_error = exc.message
     return {
@@ -961,7 +971,9 @@ def apply_character_draft(session: Session, actor: str, confirmed: bool) -> dict
     version, rows = _version_rows(session, "DRAFT")
     if not version:
         raise DomainError("CHARACTER_DRAFT_MISSING", "Save a draft before applying it.", 404)
-    normalized_rows = validate_evolution_rows([evolution_row_payload(row) for row in rows])
+    normalized_rows = _normalize_evolution_rows(
+        session, [evolution_row_payload(row) for row in rows]
+    )
     normalized_by_id = {str(row["id"]): row for row in normalized_rows}
     for row in rows:
         row.max_level = normalized_by_id[row.stable_id]["max_level"]
