@@ -189,18 +189,23 @@ export function PixelButton({
   onClick,
   disabled = false,
   secondary = false,
+  className = '',
+  ariaPressed,
 }: {
   children: ReactNode;
   onClick?: () => void;
   disabled?: boolean;
   secondary?: boolean;
+  className?: string;
+  ariaPressed?: boolean;
 }) {
   return (
     <button
       type="button"
-      className={`pixel-button${secondary ? ' secondary' : ''}`}
+      className={`pixel-button${secondary ? ' secondary' : ''}${className ? ` ${className}` : ''}`}
       onClick={onClick}
       disabled={disabled}
+      aria-pressed={ariaPressed}
     >
       {children}
     </button>

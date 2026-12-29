@@ -711,6 +711,8 @@ export function WardrobePage({
         >
           <PixelButton
             secondary={character.mode !== 'AUTO'}
+            className={character.mode === 'AUTO' ? 'wardrobe-mode-option is-selected' : 'wardrobe-mode-option'}
+            ariaPressed={character.mode === 'AUTO'}
             disabled={busy}
             onClick={() => void choose('AUTO')}
           >
@@ -718,6 +720,8 @@ export function WardrobePage({
           </PixelButton>
           <PixelButton
             secondary={character.mode !== 'CUSTOM'}
+            className={character.mode === 'CUSTOM' ? 'wardrobe-mode-option is-selected' : 'wardrobe-mode-option'}
+            ariaPressed={character.mode === 'CUSTOM'}
             disabled={busy}
             onClick={() => void choose('CUSTOM', selectedCharacterValue)}
           >

@@ -176,6 +176,28 @@ describe('Wardrobe compact aura selector', () => {
     });
   });
 
+  it('shows the active equip mode as a high-contrast selected button', async () => {
+    render(
+      <MemoryRouter>
+        <WardrobePage onCharacterChange={vi.fn()} />
+      </MemoryRouter>,
+    );
+    await screen.findByText('CUSTOMIZE LOOK');
+
+    expect(screen.getByRole('button', { name: 'CUSTOM COSTUME' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'CUSTOM COSTUME' })).toHaveClass(
+      'wardrobe-mode-option',
+      'is-selected',
+    );
+    expect(screen.getByRole('button', { name: 'AUTO EVOLUTION' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+  });
+
   it('keeps locked options disabled and restores the preview on cancel', async () => {
     render(
       <MemoryRouter>

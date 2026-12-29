@@ -1199,6 +1199,30 @@
   min-height: 48px;
   width: 100%;
 }
+.wardrobe-mode-actions .pixel-button.is-selected {
+  background: var(--rank-blue);
+  border-color: var(--rank-blue);
+  box-shadow: 0 3px 0 rgb(9 21 15 / 0.65);
+  color: var(--orathia-action-ink);
+}
+.wardrobe-mode-actions .pixel-button:hover:not(:disabled),
+.wardrobe-mode-actions .pixel-button:focus-visible {
+  border-color: var(--orathia-achievement);
+}
+.wardrobe-mode-actions .pixel-button.is-selected:hover:not(:disabled),
+.wardrobe-mode-actions .pixel-button.is-selected:focus-visible {
+  background: var(--rank-blue);
+  color: var(--orathia-action-ink);
+}
+.wardrobe-mode-actions .pixel-button:focus-visible {
+  outline: 2px solid var(--orathia-achievement);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wardrobe-mode-actions .pixel-button {
+    transition: none;
+  }
+}
 .wardrobe-counter {
   border: 1px solid var(--orathia-accent);
   color: var(--orathia-accent);
