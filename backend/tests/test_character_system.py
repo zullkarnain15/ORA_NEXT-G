@@ -5,10 +5,14 @@ from app.aura_services import COSMETIC_SLOTS, aura_payload
 from app.character_services import (
     AURA_COLORS,
     AURA_TYPES,
+    _admin_character_rows,
     _aura_label,
     _auto_aura,
     _auto_character,
+    _evolution_is_eligible,
+    _evolution_is_unlocked,
     _local_uat_unlocks_all_auras,
+    _require_admin_character_payload,
     _resolve_character_asset,
     _unlocked_aura_ids,
     select_character_for_level,
@@ -76,6 +80,36 @@ def test_evolution_boundaries_are_inclusive_and_unlimited_last():
     assert select_character_for_level(rows, 49)["id"] == "crimson-guardian"
     assert select_character_for_level(rows, 50)["id"] == "orathian-champion"
     assert select_character_for_level(rows, 500)["id"] == "orathian-champion"
+
+
+def test_lower_evolution_stays_unlocked_after_auto_range_is_passed():
+    row = SimpleNamespace(enabled=True, min_level=1, max_level=9)
+
+    assert not _evolution_is_eligible(row, 10)
+    assert _evolution_is_unlocked(row, 10)
+
+
+def test_admin_character_rows_ignore_stale_extra_draft_rows():
+    rows = [
+        SimpleNamespace(stable_id="character-5", min_level=1, sort_order=4),
+        SimpleNamespace(stable_id="orathian-champion", min_level=50, sort_order=3),
+        SimpleNamespace(stable_id="novice-adventurer", min_level=1, sort_order=0),
+    ]
+
+    assert [row.stable_id for row in _admin_character_rows(rows)] == [
+        "novice-adventurer",
+        "orathian-champion",
+    ]
+
+
+def test_admin_character_payload_requires_the_four_approved_characters():
+    with pytest.raises(DomainError, match="all four approved characters"):
+        _require_admin_character_payload(base_rows()[:3])
+
+    with pytest.raises(DomainError, match="only the four approved characters"):
+        _require_admin_character_payload(
+            [*base_rows(), {**base_rows()[0], "id": "character-5"}]
+        )
 
 
 @pytest.mark.parametrize(

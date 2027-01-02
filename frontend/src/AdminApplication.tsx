@@ -14,6 +14,7 @@ import {
   type StravaAccountPayload,
   type StravaAccountResponse,
 } from './api';
+import { filterCharacterEvolutionRows } from './characterEvolution';
 import { Panel, PixelButton, PixelDialog, Status } from './ui/Pixel';
 import { CharacterRenderer, type CharacterAnimationState } from './ui/CharacterRenderer';
 import { AuraManagement } from './AuraManagement';
@@ -873,7 +874,7 @@ function CharacterManagement({ canWrite }: { canWrite: boolean }) {
     void load();
   }, [load]);
 
-  const orderedDraft = [...draft].sort(
+  const orderedDraft = filterCharacterEvolutionRows(draft).sort(
     (left, right) => left.min_level - right.min_level || left.sort_order - right.sort_order,
   );
 
@@ -964,7 +965,7 @@ function CharacterManagement({ canWrite }: { canWrite: boolean }) {
           {busy === 'preview' ? 'CHECKING...' : 'PREVIEW CHANGES'}
         </PixelButton>
         <PixelButton secondary onClick={() => void discardChanges()} disabled={!canWrite || Boolean(busy)}>
-          {busy === 'discard' ? 'DISCARDING...' : 'DISCARD CHANGES'}
+          {busy === 'discard' ? 'RESETTING...' : 'RESET TO ACTIVE'}
         </PixelButton>
         <PixelButton onClick={() => void applyDraft()} disabled={!canWrite || !preview?.valid || Boolean(busy)}>
           {busy === 'apply' ? 'APPLYING...' : 'APPLY CHANGES'}

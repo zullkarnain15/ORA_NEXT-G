@@ -232,6 +232,43 @@ describe('Wardrobe compact aura selector', () => {
     expect(mockedApi.equipCharacter).not.toHaveBeenCalled();
   });
 
+  it('keeps lower-level evolutions unlocked after a higher evolution is reached', async () => {
+    const lowerEvolution = {
+      ...wardrobeState.collection[0],
+      id: 'novice-adventurer',
+      name: 'Novice Adventurer',
+      min_level: 1,
+      max_level: 9,
+      unlocked: true,
+      eligible: false,
+      equipped: false,
+      locked_reason: null,
+    };
+    mockedApi.wardrobe.mockResolvedValue({
+      data: {
+        ...wardrobeState,
+        level: 10,
+        collection: [lowerEvolution, wardrobeState.collection[0]],
+        unlocked_count: 2,
+      },
+      meta: { request_id: 'test' },
+    });
+
+    render(
+      <MemoryRouter>
+        <WardrobePage onCharacterChange={vi.fn()} />
+      </MemoryRouter>,
+    );
+    await screen.findByText('CUSTOMIZE LOOK');
+
+    expect(
+      screen.getByRole('option', {
+        name: /Novice Adventurer · unlocked from level 1 · UNLOCKED/i,
+      }),
+    ).not.toBeDisabled();
+    expect(screen.getAllByText('Novice Adventurer').length).toBeGreaterThan(0);
+  });
+
   it('sends both aura slots only after confirmation', async () => {
     render(
       <MemoryRouter>
