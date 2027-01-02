@@ -428,6 +428,9 @@ function UnifiedActivityHistory({
                 <span className="activity-history-status">
                   {activityStatusLabel(activity.status)}
                 </span>
+                {activity.history_only && (
+                  <span className="activity-history-eligibility">HISTORY ONLY</span>
+                )}
               </div>
               <dl className="activity-history-metrics">
                 <div>

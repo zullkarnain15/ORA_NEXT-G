@@ -1479,6 +1479,8 @@ def list_strava_activity_history(
             "distance_km": float(row.distance_km),
             "duration_seconds": row.duration_seconds,
             "status": "SYNCED" if row.status == "accepted" else row.status.upper(),
+            "gameplay_eligible": bool(row.gameplay_eligible),
+            "history_only": not row.gameplay_eligible,
             "processed_at": row.updated_at.isoformat() if row.updated_at else None,
             "failure_reason": None,
         }

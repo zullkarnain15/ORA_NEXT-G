@@ -16,6 +16,10 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from .activity_eligibility import (
+    preview_activity_recalculation,
+    recalculate_activity_gameplay,
+)
 from .admin_services import (
     _audit,
     adjust_xp,
@@ -105,6 +109,8 @@ from .schemas import (
     AdminDivisionUpdateRequest,
     AdminEventRequest,
     AdminEventUpdateRequest,
+    AdminGameplayRecalculationPreviewRequest,
+    AdminGameplayRecalculationRequest,
     AdminGameplaySettingsRequest,
     AdminGameplayXpPreviewRequest,
     AdminGuildRequest,
@@ -878,6 +884,9 @@ def _ocr_payload(
     session: Session, row: ActivityImportSubmission, *, participant_view: bool = False
 ) -> dict:
     data = row.extracted_data or row.payload or {}
+    imported_activity = (
+        session.get(Activity, row.imported_activity_id) if row.imported_activity_id else None
+    )
     payload = {
         "id": str(row.id),
         "source_kind": row.source_kind,
@@ -893,6 +902,12 @@ def _ocr_payload(
         "failure_reason": row.failure_reason,
         "rejection_reason": row.rejection_reason,
         "approval_reason": row.approval_reason,
+        "gameplay_eligible": (
+            bool(imported_activity.gameplay_eligible) if imported_activity else None
+        ),
+        "history_only": (
+            not imported_activity.gameplay_eligible if imported_activity else None
+        ),
     }
     if participant_view:
         payload["quota"] = daily_quota_remaining(
@@ -2070,6 +2085,12 @@ def admin_save_gameplay_settings(
             "Minimum distance counted by TOTAL_RUNS quest progress.",
         ),
         (
+            "gameplay.activity_cutoff_date",
+            payload.gameplay_cutoff_date.isoformat(),
+            "date",
+            "Activities before this Asia/Jakarta date remain history-only.",
+        ),
+        (
             "OCR_DAILY_SUBMISSION_LIMIT",
             str(payload.ocr_daily_submission_limit),
             "integer",
@@ -2104,6 +2125,39 @@ def admin_save_gameplay_settings(
         _upsert_configuration(session, principal, key, value, data_type, description)
     session.commit()
     return success(request, gameplay_settings_payload(session))
+
+
+@router.post("/admin/gameplay-settings/recalculation-preview")
+def admin_preview_gameplay_recalculation(
+    request: Request,
+    payload: AdminGameplayRecalculationPreviewRequest,
+    session: Session = Depends(get_db_session),
+):
+    require_permission(session, admin_token_from_request(request), "config.write")
+    return success(request, preview_activity_recalculation(session, payload.cutoff_date))
+
+
+@router.post("/admin/gameplay-settings/recalculate")
+def admin_recalculate_gameplay(
+    request: Request,
+    payload: AdminGameplayRecalculationRequest,
+    session: Session = Depends(get_db_session),
+):
+    principal = require_permission(session, admin_token_from_request(request), "config.write")
+    result = recalculate_activity_gameplay(
+        session, payload.cutoff_date, payload.preview_fingerprint
+    )
+    _audit(
+        session,
+        principal,
+        "gameplay.recalculate",
+        "activity_gameplay",
+        payload.cutoff_date.isoformat(),
+        "SUCCESS",
+        result,
+    )
+    session.commit()
+    return success(request, result)
 
 
 @router.post("/admin/attendance-rewards")
@@ -3290,6 +3344,9 @@ def _activity_import_submission_payload(
     athlete: StravaAthlete | None = None,
 ) -> dict:
     participant = participant or session.get(Participant, row.participant_id)
+    imported_activity = (
+        session.get(Activity, row.imported_activity_id) if row.imported_activity_id else None
+    )
     if participant_view:
         activity = {
             key: row.payload.get(key)
@@ -3311,6 +3368,12 @@ def _activity_import_submission_payload(
             "user_message": _activity_import_user_message(row),
             "created_at": row.created_at.isoformat(),
             "activity": activity,
+            "gameplay_eligible": (
+                bool(imported_activity.gameplay_eligible) if imported_activity else None
+            ),
+            "history_only": (
+                not imported_activity.gameplay_eligible if imported_activity else None
+            ),
         }
     athlete = athlete or session.scalar(
         select(StravaAthlete).where(StravaAthlete.athlete_id == row.athlete_id)
@@ -3332,6 +3395,10 @@ def _activity_import_submission_payload(
         "athlete_name": athlete.athlete_name if athlete else None,
         "activity": row.payload,
         "extraction_report": _activity_import_extraction_report(row),
+        "gameplay_eligible": (
+            bool(imported_activity.gameplay_eligible) if imported_activity else None
+        ),
+        "history_only": not imported_activity.gameplay_eligible if imported_activity else None,
     }
 
 

@@ -423,6 +423,14 @@
   color: var(--success) !important;
   font-weight: 800;
 }
+.activity-history-eligibility {
+  padding: 3px 7px;
+  border: 1px solid var(--orange);
+  color: var(--orange) !important;
+  font-size: 10px !important;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
 .activity-history-metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -2508,7 +2516,7 @@
 }
 .admin-center .admin-activity-table .admin-table-head,
 .admin-center .admin-activity-table .admin-data-row {
-  grid-template-columns: 1.1fr 1.1fr 1.15fr 1.1fr 0.7fr 0.85fr 0.95fr 0.6fr 1fr 0.9fr 1.1fr;
+  grid-template-columns: 1.1fr 1.1fr 1.15fr 1.1fr 0.7fr 0.85fr 0.95fr 0.6fr 1fr 0.9fr 0.9fr 1.1fr;
   min-width: 1120px;
   min-height: 58px;
 }
@@ -3582,7 +3590,7 @@
 }
 .admin-strava-history-table .admin-table-head,
 .admin-strava-history-table .admin-data-row {
-  grid-template-columns: 1.3fr 1.1fr 1.2fr 1.2fr 1.3fr 0.6fr 0.9fr;
+  grid-template-columns: 1.3fr 1.1fr 1.2fr 1.2fr 1.3fr 0.6fr 0.8fr 0.9fr;
 }
 .admin-strava-table .admin-row-actions {
   display: flex;
@@ -4489,6 +4497,39 @@
   min-height: 44px;
   flex: 0 0 auto;
 }
+.admin-recalculation-section {
+  border-color: var(--admin-primary);
+}
+.admin-recalculation-help {
+  max-width: 760px;
+  margin: 0;
+  color: var(--admin-muted);
+  line-height: 1.5;
+}
+.admin-recalculation-actions,
+.admin-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.admin-recalculation-preview {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  border: 1px solid var(--admin-primary);
+  border-radius: 8px;
+  background: var(--admin-input);
+  color: var(--admin-text);
+  line-height: 1.45;
+}
+.admin-recalculation-preview strong {
+  color: var(--admin-accent);
+}
+.admin-recalculation-preview span {
+  color: var(--admin-muted);
+  font-size: 13px;
+}
 .admin-settings-empty {
   padding: 20px 0;
   color: var(--admin-muted);
@@ -4510,6 +4551,15 @@
     flex-direction: column;
   }
   .admin-settings-actions .admin-button {
+    width: 100%;
+  }
+  .admin-recalculation-actions,
+  .admin-dialog-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .admin-recalculation-actions .admin-button,
+  .admin-dialog-actions .admin-button {
     width: 100%;
   }
 }

@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
@@ -5,6 +6,8 @@ from app.security import hash_pin, verify_pin
 from app.services import (
     RUN_FEATURE_DEFAULTS,
     DomainError,
+    activity_cutoff_date,
+    activity_is_gameplay_eligible,
     activity_xp,
     configuration_enabled,
     gameplay_settings_payload,
@@ -67,6 +70,31 @@ def test_gameplay_settings_audit_marks_only_consumed_rules_as_active():
     statuses = {item["key"]: item["status"] for item in payload["configuration_audit"]}
     assert statuses["gameplay.xp_per_km"] == "OFFICIAL_ACTIVE"
     assert statuses["DAILY_BASE_XP_CAP"] == "UNCONSUMED"
+
+
+def test_gameplay_cutoff_defaults_to_jakarta_new_year_boundary():
+    session = StubConfigurationSession()
+    assert activity_cutoff_date(session).isoformat() == "2027-01-01"
+    assert (
+        activity_is_gameplay_eligible(session, datetime(2026, 12, 31, 16, 59, tzinfo=UTC))
+        is False
+    )
+    assert (
+        activity_is_gameplay_eligible(session, datetime(2026, 12, 31, 17, 0, tzinfo=UTC))
+        is True
+    )
+
+
+def test_gameplay_cutoff_uses_persisted_date():
+    row = type("ConfigurationRow", (), {"config_value": "2027-02-01"})()
+    session = StubConfigurationSession(row)
+    assert activity_cutoff_date(session).isoformat() == "2027-02-01"
+    assert activity_is_gameplay_eligible(
+        session, datetime(2027, 1, 31, 16, 59, tzinfo=UTC)
+    ) is False
+    assert activity_is_gameplay_eligible(
+        session, datetime(2027, 2, 1, 17, 0, tzinfo=UTC)
+    ) is True
 
 
 @pytest.mark.parametrize("value", ["true", "1", "enabled", "yes"])

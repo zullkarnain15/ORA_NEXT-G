@@ -233,11 +233,21 @@ class AdminConfigurationRequest(BaseModel):
 class AdminGameplaySettingsRequest(BaseModel):
     xp_per_km: Decimal = Field(ge=0, le=100000)
     minimum_valid_run_distance_km: Decimal = Field(ge=0, le=100000)
+    gameplay_cutoff_date: date = date(2027, 1, 1)
     ocr_daily_submission_limit: int = Field(ge=1, le=100)
     nickname_min_length: int = Field(ge=1, le=64)
     nickname_max_length: int = Field(ge=1, le=64)
     nickname_allow_spaces: bool = True
     nickname_allow_numbers: bool = True
+
+
+class AdminGameplayRecalculationPreviewRequest(BaseModel):
+    cutoff_date: date
+
+
+class AdminGameplayRecalculationRequest(BaseModel):
+    cutoff_date: date
+    preview_fingerprint: str = Field(min_length=32, max_length=128)
 
 
 class AdminGameplayXpPreviewRequest(BaseModel):

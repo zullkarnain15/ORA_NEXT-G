@@ -384,6 +384,7 @@ class Activity(Base):
     distance_km: Mapped[Decimal] = mapped_column(Numeric(12, 3), nullable=False)
     avg_pace_seconds_per_km: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
     status: Mapped[str] = mapped_column(String(24), default="accepted", nullable=False)
+    gameplay_eligible: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     device_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     source_url: Mapped[str | None] = mapped_column(String(500))
     created_at: Mapped[datetime] = mapped_column(

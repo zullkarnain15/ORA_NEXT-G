@@ -234,6 +234,8 @@ export interface ActivityData {
   distance_km: number;
   avg_pace_seconds_per_km: number | null;
   status: string;
+  gameplay_eligible: boolean;
+  history_only: boolean;
   source_url: string | null;
   participant_id?: string | null;
   nickname?: string | null;
@@ -272,6 +274,7 @@ export interface AdminGameplaySettings {
     daily_base_xp_cap: GameplaySettingField;
   };
   activity_requirements: {
+    gameplay_cutoff_date: GameplaySettingField;
     minimum_valid_run_distance_km: GameplaySettingField;
     minimum_distance_to_earn_xp: GameplaySettingField;
     ocr_daily_submission_limit: GameplaySettingField;

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 
 import { api } from './api';
 import type { AdminGameplaySettings, GameplaySettingField } from './types';
+import { PixelDialog } from './ui/Pixel';
 
 type GameplaySettingsProps = {
   settings: AdminGameplaySettings | null;
@@ -12,6 +13,7 @@ type GameplaySettingsProps = {
 type GameplayForm = {
   xpPerKm: string;
   minimumValidRunDistanceKm: string;
+  gameplayCutoffDate: string;
   ocrDailySubmissionLimit: string;
   nicknameMinLength: string;
   nicknameMaxLength: string;
@@ -24,6 +26,9 @@ function formFromSettings(settings: AdminGameplaySettings): GameplayForm {
     xpPerKm: String(settings.experience_rules.xp_per_km.value ?? ''),
     minimumValidRunDistanceKm: String(
       settings.activity_requirements.minimum_valid_run_distance_km.value ?? '',
+    ),
+    gameplayCutoffDate: String(
+      settings.activity_requirements.gameplay_cutoff_date.value ?? '',
     ),
     ocrDailySubmissionLimit: String(
       settings.activity_requirements.ocr_daily_submission_limit.value ?? '',
@@ -108,6 +113,44 @@ function InactiveField({
   );
 }
 
+function DateSettingField({
+  id,
+  label,
+  field,
+  value,
+  onChange,
+  canWrite,
+}: {
+  id: string;
+  label: string;
+  field: GameplaySettingField;
+  value: string;
+  onChange: (value: string) => void;
+  canWrite: boolean;
+}) {
+  return (
+    <div className="admin-setting-card">
+      <label htmlFor={id}>{label}</label>
+      <div className="admin-setting-input-row">
+        <input
+          id={id}
+          type="date"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          disabled={!canWrite || !field.editable}
+          required
+        />
+        <span className="admin-setting-unit">{field.unit}</span>
+      </div>
+      <p>{field.description}</p>
+      {!field.active && <span className="admin-setting-state">NOT ACTIVE</span>}
+      {!canWrite && field.active && (
+        <span className="admin-setting-state">READ ONLY</span>
+      )}
+    </div>
+  );
+}
+
 export function GameplaySettings({
   settings,
   canWrite,
@@ -124,6 +167,11 @@ export function GameplaySettings({
   } | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [recalculationPreview, setRecalculationPreview] = useState<
+    Awaited<ReturnType<typeof api.adminPreviewGameplayRecalculation>>['data'] | null
+  >(null);
+  const [recalculationBusy, setRecalculationBusy] = useState(false);
+  const [showRecalculationConfirmation, setShowRecalculationConfirmation] = useState(false);
   const [feedback, setFeedback] = useState<{
     kind: 'success' | 'error';
     message: string;
@@ -183,6 +231,8 @@ export function GameplaySettings({
 
   function update(field: keyof GameplayForm, value: string | boolean) {
     setForm((current) => (current ? { ...current, [field]: value } : current));
+    setRecalculationPreview(null);
+    setShowRecalculationConfirmation(false);
     setFeedback(null);
   }
 
@@ -193,6 +243,7 @@ export function GameplaySettings({
     const ocrLimit = numberValue(currentForm.ocrDailySubmissionLimit);
     const minLength = numberValue(currentForm.nicknameMinLength);
     const maxLength = numberValue(currentForm.nicknameMaxLength);
+    const cutoffDate = currentForm.gameplayCutoffDate;
     if (
       xpPerKm === null ||
       minimumDistance === null ||
@@ -205,7 +256,8 @@ export function GameplaySettings({
       minLength < 1 ||
       maxLength < minLength ||
       ocrLimit < 1 ||
-      ocrLimit > 100
+      ocrLimit > 100 ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(cutoffDate)
     ) {
       setFeedback({
         kind: 'error',
@@ -219,6 +271,7 @@ export function GameplaySettings({
       await api.adminSaveGameplaySettings({
         xp_per_km: xpPerKm,
         minimum_valid_run_distance_km: minimumDistance,
+        gameplay_cutoff_date: cutoffDate,
         ocr_daily_submission_limit: ocrLimit,
         nickname_min_length: minLength,
         nickname_max_length: maxLength,
@@ -226,6 +279,8 @@ export function GameplaySettings({
         nickname_allow_numbers: currentForm.nicknameAllowNumbers,
       });
       setFeedback({ kind: 'success', message: 'Gameplay settings saved.' });
+      setRecalculationPreview(null);
+      setShowRecalculationConfirmation(false);
       await onSaved();
     } catch (reason) {
       setFeedback({
@@ -237,6 +292,52 @@ export function GameplaySettings({
       });
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function previewRecalculation() {
+    if (!canWrite || !currentForm.gameplayCutoffDate) return;
+    setRecalculationBusy(true);
+    setFeedback(null);
+    try {
+      const result = await api.adminPreviewGameplayRecalculation(
+        currentForm.gameplayCutoffDate,
+      );
+      setRecalculationPreview(result.data);
+    } catch (reason) {
+      setFeedback({
+        kind: 'error',
+        message: reason instanceof Error ? reason.message : 'Unable to preview recalculation.',
+      });
+    } finally {
+      setRecalculationBusy(false);
+    }
+  }
+
+  async function recalculateGameplay() {
+    if (!recalculationPreview) return;
+    setRecalculationBusy(true);
+    setFeedback(null);
+    try {
+      const result = await api.adminRecalculateGameplay(
+        recalculationPreview.cutoff_date,
+        recalculationPreview.preview_fingerprint,
+      );
+      setShowRecalculationConfirmation(false);
+      setRecalculationPreview(null);
+      setFeedback({
+        kind: 'success',
+        message: `Gameplay recalculated: ${String(result.data.activities_affected ?? 0)} activities updated.`,
+      });
+      await onSaved();
+    } catch (reason) {
+      setShowRecalculationConfirmation(false);
+      setFeedback({
+        kind: 'error',
+        message: reason instanceof Error ? reason.message : 'Unable to recalculate gameplay.',
+      });
+    } finally {
+      setRecalculationBusy(false);
     }
   }
 
@@ -335,6 +436,14 @@ export function GameplaySettings({
             min={0}
             step="0.1"
           />
+          <DateSettingField
+            id="gameplay-cutoff-date"
+            label="Gameplay Cut-off Date"
+            field={settings.activity_requirements.gameplay_cutoff_date}
+            value={form.gameplayCutoffDate}
+            onChange={(value) => update('gameplayCutoffDate', value)}
+            canWrite={canWrite}
+          />
           <InactiveField
             label="Minimum Distance to Earn XP"
             field={settings.activity_requirements.minimum_distance_to_earn_xp}
@@ -351,6 +460,63 @@ export function GameplaySettings({
             step="1"
           />
         </div>
+      </section>
+
+      <section
+        className="admin-settings-section admin-recalculation-section"
+        aria-labelledby="gameplay-recalculation-title"
+      >
+        <div className="admin-settings-section-heading">
+          <h3 id="gameplay-recalculation-title">RECALCULATE GAMEPLAY</h3>
+          <span>Manual only; saving the date never recalculates automatically.</span>
+        </div>
+        <p className="admin-recalculation-help">
+          Activities before the cut-off stay in Activity History but do not contribute to XP,
+          quests, gameplay distance, season, guild, or leaderboard metrics after recalculation.
+        </p>
+        <div className="admin-recalculation-actions">
+          <button
+            className="admin-button secondary"
+            type="button"
+            disabled={!canWrite || recalculationBusy || !currentForm.gameplayCutoffDate}
+            onClick={() => void previewRecalculation()}
+          >
+            {recalculationBusy ? 'PREVIEWING...' : 'PREVIEW IMPACT'}
+          </button>
+          {recalculationPreview && (
+            <button
+              className="admin-button danger"
+              type="button"
+              disabled={!canWrite || recalculationBusy}
+              onClick={() => setShowRecalculationConfirmation(true)}
+            >
+              RECALCULATE GAMEPLAY
+            </button>
+          )}
+        </div>
+        {recalculationPreview && (
+          <div className="admin-recalculation-preview" aria-live="polite">
+            <strong>PREVIEW · CUTOFF {recalculationPreview.cutoff_date}</strong>
+            <span>
+              Activities: {recalculationPreview.activities_affected} affected · Participants:{' '}
+              {recalculationPreview.participants_affected}
+            </span>
+            <span>
+              Eligible: {recalculationPreview.gameplay_eligible_activities.current} →{' '}
+              {recalculationPreview.gameplay_eligible_activities.after} · History Only:{' '}
+              {recalculationPreview.history_only_activities.current} →{' '}
+              {recalculationPreview.history_only_activities.after}
+            </span>
+            <span>
+              XP delta: {recalculationPreview.permanent_xp_delta} · Distance delta:{' '}
+              {recalculationPreview.gameplay_distance_delta_km} KM
+            </span>
+            <span>
+              Season XP delta: {String(recalculationPreview.season_xp_delta)} · Level changes:{' '}
+              {recalculationPreview.level_changes}
+            </span>
+          </div>
+        )}
       </section>
 
       <section
@@ -467,8 +633,8 @@ export function GameplaySettings({
       )}
       <div className="admin-settings-actions">
         <span>
-          Perubahan berlaku untuk submission dan nickname berikutnya; riwayat
-          tidak dihitung ulang.
+          Save Settings hanya menyimpan aturan baru. Jalankan Preview lalu Recalculate untuk
+          menerapkannya ke activity yang sudah ada.
         </span>
         <button
           className="admin-button"
@@ -478,6 +644,35 @@ export function GameplaySettings({
           {saving ? 'SAVING...' : 'SAVE CHANGES'}
         </button>
       </div>
+      {showRecalculationConfirmation && recalculationPreview && (
+        <PixelDialog
+          title="CONFIRM GAMEPLAY RECALCULATION"
+          onClose={() => setShowRecalculationConfirmation(false)}
+        >
+          <p>
+            This will update activity gameplay contributions using the previewed cut-off date.
+            Activity History and non-activity rewards will be preserved.
+          </p>
+          <div className="admin-dialog-actions">
+            <button
+              className="admin-button secondary"
+              type="button"
+              disabled={recalculationBusy}
+              onClick={() => setShowRecalculationConfirmation(false)}
+            >
+              CANCEL
+            </button>
+            <button
+              className="admin-button danger"
+              type="button"
+              disabled={recalculationBusy}
+              onClick={() => void recalculateGameplay()}
+            >
+              {recalculationBusy ? 'RECALCULATING...' : 'CONFIRM RECALCULATE'}
+            </button>
+          </div>
+        </PixelDialog>
+      )}
     </form>
   );
 }

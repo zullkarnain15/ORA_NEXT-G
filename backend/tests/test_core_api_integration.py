@@ -43,7 +43,14 @@ from app.models import (
 )
 from app.season_services import season_leaderboard, transition_preview, transition_season
 from app.security import hash_pin, hash_qr_token, hash_session_token
-from app.services import _grant_xp, _quest_progress, in_quest_period, period_key, submit_activity
+from app.services import (
+    _grant_xp,
+    _quest_progress,
+    activity_xp,
+    in_quest_period,
+    period_key,
+    submit_activity,
+)
 from fastapi.testclient import TestClient
 
 pytestmark = pytest.mark.integration
@@ -123,11 +130,13 @@ def test_login_profile_and_activity_are_real_and_idempotent(client, engine):
             )
         )
         session.commit()
+
     payload["source_system"] = "gps"
     first = client.post("/api/v1/activities", json=payload)
     second = client.post("/api/v1/activities", json=payload)
     assert first.status_code == 200
     assert first.json()["data"]["status"] == "SAVED"
+    assert second.status_code == 200
     assert second.json()["data"]["status"] == "DUPLICATE"
     with session_factory(engine)() as session:
         assert (
@@ -151,6 +160,326 @@ def test_login_profile_and_activity_are_real_and_idempotent(client, engine):
             )
         )
         session.commit()
+
+
+def test_activity_before_cutoff_is_saved_as_history_only(client, engine):
+    suffix = uuid4().hex
+    cutoff_key = "gameplay.activity_cutoff_date"
+    with session_factory(engine)() as session:
+        participant = session.query(Participant).filter_by(
+            nik="SYNTHETIC-PARTICIPANT-001"
+        ).one()
+        latest = (
+            session.query(Configuration)
+            .filter_by(config_key=cutoff_key)
+            .order_by(Configuration.version.desc())
+            .first()
+        )
+        config = Configuration(
+            config_key=cutoff_key,
+            config_value="2027-01-01",
+            data_type="date",
+            description="Synthetic activity eligibility test",
+            version=(latest.version + 1 if latest else 1),
+            active=True,
+        )
+        session.add(config)
+        session.commit()
+        try:
+            result = submit_activity(
+                session,
+                participant,
+                {
+                    "activity_id": f"CUTOFF-HISTORY-{suffix}",
+                    "idempotency_key": f"CUTOFF-HISTORY-IDEM-{suffix}",
+                    "source_system": "strava_import",
+                    "started_at": datetime(2026, 12, 31, 16, 59, tzinfo=UTC),
+                    "ended_at": datetime(2026, 12, 31, 17, 29, tzinfo=UTC),
+                    "duration_seconds": 1800,
+                    "distance_km": 5,
+                },
+            )
+            assert result["status"] == "SAVED"
+            assert result["xp_awarded"] == 0
+            assert result["history_only"] is True
+            activity = session.query(Activity).filter_by(
+                source_activity_id=f"CUTOFF-HISTORY-{suffix}"
+            ).one()
+            assert activity.gameplay_eligible is False
+            assert not session.query(XPLedger).filter_by(source_id=str(activity.id)).all()
+        finally:
+            session.query(Activity).filter_by(
+                source_activity_id=f"CUTOFF-HISTORY-{suffix}"
+            ).delete(synchronize_session=False)
+            session.delete(config)
+            session.commit()
+
+
+def test_gameplay_cutoff_preview_and_recalculation_are_idempotent(client, engine):
+    suffix = uuid4().hex
+    cutoff_key = "gameplay.activity_cutoff_date"
+    admin_username = f"cutoff-admin-{suffix}"
+    activity_id = None
+    activity_state = {}
+    ledger_state = {}
+    reward_state = {}
+    balance_state = {}
+    season_state = {}
+    with session_factory(engine)() as session:
+        activity_state = {
+            row.id: bool(row.gameplay_eligible)
+            for row in session.query(Activity).all()
+        }
+        ledger_state = {
+            row.id: int(row.xp_delta)
+            for row in session.query(XPLedger)
+            .filter(XPLedger.source_entity == "activity")
+            .all()
+        }
+        reward_state = {
+            row.id: int(row.xp_delta)
+            for row in session.query(RewardTransaction)
+            .filter(
+                (RewardTransaction.source_entity == "activity")
+                | RewardTransaction.business_key.like("reward:activity:%")
+            )
+            .all()
+        }
+        balance_state = {
+            row.participant_id: (row.total_xp, row.current_level, row.recalculated_at)
+            for row in session.query(XPBalance).all()
+        }
+        season_state = {
+            row.id: (
+                row.season_xp,
+                row.season_distance_km,
+                row.season_activity_count,
+                row.updated_at,
+            )
+            for row in session.query(SeasonParticipantStat).all()
+        }
+        seed_admin_catalog(session)
+        participant = session.query(Participant).filter_by(
+            nik="SYNTHETIC-PARTICIPANT-001"
+        ).one()
+        role = session.query(AdminRole).filter_by(code="SUPER_ADMIN").one()
+        session.add(
+            AdminCredential(
+                username=admin_username,
+                credential_hash=hash_pin("cutoff-admin-password"),
+                role_id=role.id,
+                active=True,
+            )
+        )
+        latest = (
+            session.query(Configuration)
+            .filter_by(config_key=cutoff_key)
+            .order_by(Configuration.version.desc())
+            .first()
+        )
+        first_config = Configuration(
+            config_key=cutoff_key,
+            config_value="2027-01-01",
+            data_type="date",
+            description=f"Synthetic recalculation baseline {suffix}",
+            version=(latest.version + 1 if latest else 1),
+            active=True,
+        )
+        session.add(first_config)
+        session.flush()
+        activity = Activity(
+            participant_id=participant.id,
+            source_system="strava_import",
+            source_activity_id=f"CUTOFF-RECALC-{suffix}",
+            idempotency_key=f"CUTOFF-RECALC-IDEM-{suffix}",
+            started_at=datetime(2026, 12, 31, 17, 0, tzinfo=UTC),
+            ended_at=datetime(2026, 12, 31, 18, 0, tzinfo=UTC),
+            duration_seconds=3600,
+            distance_km=Decimal("5"),
+            status="accepted",
+            gameplay_eligible=False,
+        )
+        session.add(activity)
+        session.flush()
+        activity_id = activity.id
+        xp = activity_xp(activity.distance_km, "COMPLETED")
+        session.add(
+            XPLedger(
+                participant_id=participant.id,
+                entry_type="activity",
+                source_entity="activity",
+                source_id=str(activity.id),
+                business_key=f"activity:{activity.id}",
+                xp_delta=0,
+                rule_version="synthetic",
+                occurred_at=activity.started_at,
+                created_by="synthetic-test",
+            )
+        )
+        session.add(
+            RewardTransaction(
+                participant_id=participant.id,
+                business_key=f"reward:activity:{activity.id}",
+                source_entity="activity",
+                source_id=str(activity.id),
+                reward_type="activity",
+                xp_delta=0,
+                occurred_at=activity.started_at,
+                created_by="synthetic-test",
+            )
+        )
+        balance = session.get(XPBalance, participant.id)
+        baseline_total = int(balance.total_xp) if balance else 0
+        if not balance:
+            session.add(XPBalance(participant_id=participant.id, total_xp=0, current_level=1))
+        session.commit()
+
+        latest = (
+            session.query(Configuration)
+            .filter_by(config_key=cutoff_key)
+            .order_by(Configuration.version.desc())
+            .first()
+        )
+        session.add(
+            Configuration(
+                config_key=cutoff_key,
+                config_value="2026-01-01",
+                data_type="date",
+                description=f"Synthetic recalculation target {suffix}",
+                version=latest.version + 1,
+                active=True,
+            )
+        )
+        session.commit()
+
+    try:
+        admin = TestClient(app)
+        logged_in = admin.post(
+            "/api/v1/admin/auth/login",
+            json={"username": admin_username, "password": "cutoff-admin-password"},
+        )
+        assert logged_in.status_code == 200, logged_in.text
+        preview = admin.post(
+            "/api/v1/admin/gameplay-settings/recalculation-preview",
+            json={"cutoff_date": "2026-01-01"},
+        )
+        assert preview.status_code == 200, preview.text
+        preview_data = preview.json()["data"]
+        assert preview_data["status"] == "PREVIEW"
+        assert preview_data["activities_affected"] >= 1
+        assert preview_data["permanent_xp_delta"] > 0
+
+        recalculated = admin.post(
+            "/api/v1/admin/gameplay-settings/recalculate",
+            json={
+                "cutoff_date": "2026-01-01",
+                "preview_fingerprint": preview_data["preview_fingerprint"],
+            },
+        )
+        assert recalculated.status_code == 200, recalculated.text
+        assert recalculated.json()["data"]["status"] == "COMPLETED"
+
+        repeated = admin.post(
+            "/api/v1/admin/gameplay-settings/recalculate",
+            json={
+                "cutoff_date": "2026-01-01",
+                "preview_fingerprint": preview_data["preview_fingerprint"],
+            },
+        )
+        assert repeated.status_code == 200, repeated.text
+        assert repeated.json()["data"]["permanent_xp_delta"] == 0
+
+        with session_factory(engine)() as session:
+            activity = session.get(Activity, activity_id)
+            assert activity is not None
+            assert activity.gameplay_eligible is True
+            assert (
+                session.query(XPLedger).filter_by(source_id=str(activity_id)).one().xp_delta
+                == xp
+            )
+            assert (
+                session.query(RewardTransaction)
+                .filter_by(source_id=str(activity_id))
+                .one()
+                .xp_delta
+                == xp
+            )
+            balance = session.get(XPBalance, activity.participant_id)
+            assert balance is not None
+            assert balance.total_xp >= baseline_total + xp
+    finally:
+        with session_factory(engine)() as session:
+            if activity_id:
+                session.query(XPLedger).filter_by(source_id=str(activity_id)).delete(
+                    synchronize_session=False
+                )
+                session.query(RewardTransaction).filter_by(source_id=str(activity_id)).delete(
+                    synchronize_session=False
+                )
+                activity = session.get(Activity, activity_id)
+                if activity:
+                    session.delete(activity)
+            session.query(Configuration).filter(
+                Configuration.config_key == cutoff_key,
+                Configuration.description.in_(
+                    [
+                        f"Synthetic recalculation baseline {suffix}",
+                        f"Synthetic recalculation target {suffix}",
+                    ]
+                ),
+            ).delete(synchronize_session=False)
+            admin_session_ids = [
+                row.id
+                for row in session.query(AdminSession).filter_by(actor_key=admin_username).all()
+            ]
+            if admin_session_ids:
+                session.query(AuditEvent).filter(
+                    AuditEvent.admin_session_id.in_(admin_session_ids)
+                ).delete(synchronize_session=False)
+                session.query(AdminSession).filter(
+                    AdminSession.id.in_(admin_session_ids)
+                ).delete(synchronize_session=False)
+            session.query(AdminCredential).filter_by(username=admin_username).delete(
+                synchronize_session=False
+            )
+            for row in session.query(Activity).all():
+                if row.id in activity_state:
+                    row.gameplay_eligible = activity_state[row.id]
+                else:
+                    session.delete(row)
+            for row in session.query(XPLedger).filter(
+                XPLedger.source_entity == "activity"
+            ).all():
+                if row.id in ledger_state:
+                    row.xp_delta = ledger_state[row.id]
+                else:
+                    session.delete(row)
+            for row in session.query(RewardTransaction).filter(
+                (RewardTransaction.source_entity == "activity")
+                | RewardTransaction.business_key.like("reward:activity:%")
+            ).all():
+                if row.id in reward_state:
+                    row.xp_delta = reward_state[row.id]
+                else:
+                    session.delete(row)
+            for row in session.query(XPBalance).all():
+                if row.participant_id in balance_state:
+                    total_xp, current_level, recalculated_at = balance_state[row.participant_id]
+                    row.total_xp = total_xp
+                    row.current_level = current_level
+                    row.recalculated_at = recalculated_at
+                else:
+                    session.delete(row)
+            for row in session.query(SeasonParticipantStat).all():
+                if row.id in season_state:
+                    season_xp, distance_km, activity_count, updated_at = season_state[row.id]
+                    row.season_xp = season_xp
+                    row.season_distance_km = distance_km
+                    row.season_activity_count = activity_count
+                    row.updated_at = updated_at
+                else:
+                    session.delete(row)
+            session.commit()
 
 
 def test_quest_claim_and_attendance_cannot_pay_twice(client, engine):
@@ -1334,9 +1663,10 @@ def test_admin_participant_actions_preserve_identity_and_revoke_sessions(client,
     )
     guilds = owner.get("/api/v1/admin/guilds").json()["data"]["items"]
     guild_id = next(item["id"] for item in guilds if item["status"] == "active")
+    edited_nickname = f"EDITRUN{suffix[:8]}"
     edited = owner.patch(
         f"/api/v1/admin/participants/{participant_id}",
-        json={"nickname": "EDITRUN", "guild_id": guild_id},
+        json={"nickname": edited_nickname, "guild_id": guild_id},
     )
     assert edited.status_code == 200, edited.text
     assert edited.json()["data"]["participant"]["guild_id"] == guild_id
@@ -1527,9 +1857,19 @@ def test_super_admin_can_permanently_delete_participant_and_owned_data(client, e
 
     with session_factory(engine)() as session:
         assert session.query(Participant).filter_by(nik=nik).count() == 0
-        assert session.query(Activity).filter_by(source_activity_id=f"activity-{suffix}").count() == 0
+        assert (
+            session.query(Activity)
+            .filter_by(source_activity_id=f"activity-{suffix}")
+            .count()
+            == 0
+        )
         assert session.query(XPBalance).filter_by(participant_id=participant.id).count() == 0
-        assert session.query(StravaAthleteMapping).filter_by(athlete_id=f"athlete-{suffix}").count() == 0
+        assert (
+            session.query(StravaAthleteMapping)
+            .filter_by(athlete_id=f"athlete-{suffix}")
+            .count()
+            == 0
+        )
 
 
 def test_admin_activity_sources_and_import_retry_use_existing_tables(client, engine):
@@ -1753,8 +2093,12 @@ def test_quest_progress_uses_started_at_for_boundaries_days_streak_and_sources(e
 
 def test_season_attribution_is_duplicate_safe_and_transition_preserves_lifetime(engine):
     suffix = uuid4().hex
+    today = datetime.now(UTC).date()
+    next_season_start = today + timedelta(days=1)
+    next_season_end = next_season_start + timedelta(days=30)
     participant = None
     admin_session = None
+    cutoff_config = None
     season_ids = []
     with session_factory(engine)() as session:
         seed_admin_catalog(session)
@@ -1777,13 +2121,29 @@ def test_season_attribution_is_duplicate_safe_and_transition_preserves_lifetime(
             season_number=900000 + int(suffix[:6], 16) % 100000,
             name="Season Attribution Test",
             start_date=datetime(2026, 12, 1).date(),
-            end_date=datetime(2026, 12, 31).date(),
+            end_date=today,
             status="ACTIVE",
             created_by="season-test",
         )
         session.add(season)
         session.commit()
         season_ids.append(season.id)
+        latest_cutoff = (
+            session.query(Configuration)
+            .filter_by(config_key="gameplay.activity_cutoff_date")
+            .order_by(Configuration.version.desc())
+            .first()
+        )
+        cutoff_config = Configuration(
+            config_key="gameplay.activity_cutoff_date",
+            config_value="2026-01-01",
+            data_type="date",
+            description=f"Season attribution cutoff {suffix}",
+            version=(latest_cutoff.version + 1 if latest_cutoff else 1),
+            active=True,
+        )
+        session.add(cutoff_config)
+        session.commit()
 
         try:
             _grant_xp(
@@ -1830,8 +2190,8 @@ def test_season_attribution_is_duplicate_safe_and_transition_preserves_lifetime(
                 session,
                 str(season.id),
                 "Season 2",
-                datetime(2027, 1, 1).date(),
-                datetime(2027, 1, 31).date(),
+                next_season_start,
+                next_season_end,
             )
             assert preview["lifetime_preserved"] is True
             transitioned = transition_season(
@@ -1839,8 +2199,8 @@ def test_season_attribution_is_duplicate_safe_and_transition_preserves_lifetime(
                 principal,
                 str(season.id),
                 "Season 2",
-                datetime(2027, 1, 1).date(),
-                datetime(2027, 1, 31).date(),
+                next_season_start,
+                next_season_end,
                 "RESET SEASON",
             )
             season_ids.append(session.query(Season).filter_by(name="Season 2").one().id)
@@ -1877,6 +2237,8 @@ def test_season_attribution_is_duplicate_safe_and_transition_preserves_lifetime(
                 session.query(Season).filter(Season.id.in_(season_ids)).delete(
                     synchronize_session=False
                 )
+            if cutoff_config:
+                session.delete(cutoff_config)
             session.query(Participant).filter_by(id=participant.id).delete(
                 synchronize_session=False
             )

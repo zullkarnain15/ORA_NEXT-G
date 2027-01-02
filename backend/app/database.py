@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from .config import get_settings
 
-EXPECTED_MIGRATION_REVISION = "0024_season_management"
+EXPECTED_MIGRATION_REVISION = "0025_activity_eligibility"
 
 
 def _validate_database_url(database_url: str) -> str:

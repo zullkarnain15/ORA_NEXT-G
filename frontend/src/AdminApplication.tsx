@@ -4348,6 +4348,7 @@ function AdminConsole({
                         <span role="columnheader">PARTICIPANT</span>
                         <span role="columnheader">DATE</span>
                         <span role="columnheader">KM</span>
+                        <span role="columnheader">GAMEPLAY</span>
                         <span role="columnheader">STATUS</span>
                       </div>
                       {stravaHistory.map((item) => (
@@ -4372,6 +4373,9 @@ function AdminConsole({
                               : '—'}
                           </span>
                           <span role="cell">{item.distance_km ?? '—'}</span>
+                          <span role="cell">
+                            {item.history_only ? 'HISTORY ONLY' : 'GAMEPLAY'}
+                          </span>
                           <span role="cell" className="admin-status">
                             {item.status}
                           </span>
@@ -4840,6 +4844,7 @@ function AdminConsole({
                         <span role="columnheader">PACE</span>
                         <span role="columnheader">XP</span>
                         <span role="columnheader">SOURCE</span>
+                        <span role="columnheader">GAMEPLAY</span>
                         <span role="columnheader">STATUS</span>
                         <span role="columnheader">ACTIONS</span>
                       </div>
@@ -4877,6 +4882,9 @@ function AdminConsole({
                           </span>
                           <span data-label="SOURCE" role="cell">
                             {activity.source_label || activity.source_system}
+                          </span>
+                          <span data-label="GAMEPLAY" role="cell">
+                            {activity.history_only ? 'HISTORY ONLY' : 'GAMEPLAY'}
                           </span>
                           <span
                             data-label="STATUS"

@@ -36,6 +36,8 @@ from .security import hash_qr_token, hash_session_token, new_session_token, veri
 JAKARTA = ZoneInfo("Asia/Jakarta")
 DEFAULT_XP_PER_KM = Decimal("10")
 MIN_DISTANCE_VALID_RUN_KM = Decimal("1.0")
+DEFAULT_ACTIVITY_CUTOFF_DATE = date(2027, 1, 1)
+ACTIVITY_GAMEPLAY_LOCK_KEY = 481923
 DEFAULT_NICKNAME_MIN_LENGTH = 3
 DEFAULT_NICKNAME_MAX_LENGTH = 16
 DEFAULT_NICKNAME_ALLOW_SPACES = True
@@ -117,6 +119,16 @@ def _config_bool(session: Session | None, key: str, default: bool) -> bool:
     if not value:
         return default
     return value in {"1", "true", "yes", "on", "enabled"}
+
+
+def _config_date(session: Session | None, key: str, default: date) -> date:
+    value = _config_value(session, key)
+    if not value:
+        return default
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return default
 
 
 def nickname_rules(session: Session | None = None) -> dict[str, int | bool]:
@@ -239,6 +251,7 @@ def gameplay_settings_payload(session: Session) -> dict:
     minimum_valid_run = _config_decimal(
         session, "gameplay.min_distance_km", MIN_DISTANCE_VALID_RUN_KM
     )
+    cutoff_date = activity_cutoff_date(session)
     ocr_limit = max(0, _config_int(session, "OCR_DAILY_SUBMISSION_LIMIT", 2))
     rules = nickname_rules(session)
     return {
@@ -259,6 +272,16 @@ def gameplay_settings_payload(session: Session) -> dict:
             ),
         },
         "activity_requirements": {
+            "gameplay_cutoff_date": _setting_field(
+                cutoff_date.isoformat(),
+                active=True,
+                editable=True,
+                unit="ASIA/JAKARTA",
+                description=(
+                    "Activity sebelum tanggal ini tetap masuk history, tetapi tidak "
+                    "berkontribusi ke gameplay progression."
+                ),
+            ),
             "minimum_valid_run_distance_km": _setting_field(
                 str(minimum_valid_run),
                 active=True,
@@ -316,6 +339,18 @@ def gameplay_settings_payload(session: Session) -> dict:
                 "key": "gameplay.min_distance_km",
                 "status": "OFFICIAL_ACTIVE",
                 "consumers": ["TOTAL_RUNS quest progress"],
+            },
+            {
+                "key": "gameplay.activity_cutoff_date",
+                "status": "OFFICIAL_ACTIVE",
+                "consumers": [
+                    "activity eligibility",
+                    "XP",
+                    "quest progress",
+                    "gameplay distance",
+                    "season and guild contribution",
+                    "leaderboard",
+                ],
             },
             {
                 "key": "MIN_DISTANCE_VALID_RUN_KM",
@@ -401,6 +436,20 @@ def local_date(value: datetime) -> date:
     return value.astimezone(JAKARTA).date()
 
 
+def activity_cutoff_date(session: Session | None = None) -> date:
+    return _config_date(
+        session, "gameplay.activity_cutoff_date", DEFAULT_ACTIVITY_CUTOFF_DATE
+    )
+
+
+def activity_is_gameplay_eligible(session: Session, started_at: datetime) -> bool:
+    return local_date(started_at) >= activity_cutoff_date(session)
+
+
+def acquire_activity_gameplay_lock(session: Session) -> None:
+    session.execute(select(func.pg_advisory_xact_lock(ACTIVITY_GAMEPLAY_LOCK_KEY)))
+
+
 def period_key(quest: Quest, now: datetime | None = None) -> str:
     if quest.starts_at and quest.ends_at:
         starts = quest.starts_at.date().isoformat()
@@ -453,7 +502,11 @@ def stats_payload(
             func.count(Activity.id),
             func.coalesce(func.sum(Activity.distance_km), 0),
             func.coalesce(func.sum(Activity.duration_seconds), 0),
-        ).where(Activity.participant_id == participant.id, Activity.status == "accepted")
+        ).where(
+            Activity.participant_id == participant.id,
+            Activity.status == "accepted",
+            Activity.gameplay_eligible.is_(True),
+        )
     ).one()
     level = level_payload(session, total_xp)
     result = {
@@ -656,6 +709,8 @@ def submit_activity(session: Session, participant: Participant, payload: dict) -
         raise DomainError(
             "INVALID_ACTIVITY_MEASURE", "Duration and distance must be greater than zero."
         )
+    acquire_activity_gameplay_lock(session)
+    gameplay_eligible = activity_is_gameplay_eligible(session, started_at)
     existing = session.scalar(
         select(Activity).where(
             or_(
@@ -680,50 +735,54 @@ def submit_activity(session: Session, participant: Participant, payload: dict) -
         distance_km=distance,
         avg_pace_seconds_per_km=(Decimal(duration) / distance if distance else None),
         status="accepted",
+        gameplay_eligible=gameplay_eligible,
         device_time=payload.get("device_time"),
         source_url=payload.get("source_url"),
     )
     session.add(activity)
     session.flush()
-    from .season_services import add_season_activity
+    if gameplay_eligible:
+        from .season_services import add_season_activity
 
-    add_season_activity(session, participant, distance, started_at)
+        add_season_activity(session, participant, distance, started_at)
     for point in payload.get("gps_points", []) or []:
         session.add(ActivityGPSPoint(activity_id=activity.id, **point))
-    xp = activity_xp(
-        distance,
-        "COMPLETED",
-        _config_decimal(session, "gameplay.xp_per_km", DEFAULT_XP_PER_KM),
-    )
-    _grant_xp(
-        session,
-        participant,
-        xp,
-        "activity",
-        str(activity.id),
-        f"activity:{activity.id}",
-        "activity",
-        ended_at,
-        season_at=started_at,
-    )
-    streak_day = local_date(ended_at)
-    if not session.scalar(
-        select(StreakFact).where(
-            StreakFact.participant_id == participant.id,
-            StreakFact.streak_type == "activity",
-            StreakFact.date_key == streak_day,
+    xp = 0
+    if gameplay_eligible:
+        xp = activity_xp(
+            distance,
+            "COMPLETED",
+            _config_decimal(session, "gameplay.xp_per_km", DEFAULT_XP_PER_KM),
         )
-    ):
-        session.add(
-            StreakFact(
-                participant_id=participant.id,
-                streak_type="activity",
-                date_key=streak_day,
-                count=1,
-                source_entity="activity",
-                source_id=str(activity.id),
+        _grant_xp(
+            session,
+            participant,
+            xp,
+            "activity",
+            str(activity.id),
+            f"activity:{activity.id}",
+            "activity",
+            ended_at,
+            season_at=started_at,
+        )
+        streak_day = local_date(ended_at)
+        if not session.scalar(
+            select(StreakFact).where(
+                StreakFact.participant_id == participant.id,
+                StreakFact.streak_type == "activity",
+                StreakFact.date_key == streak_day,
             )
-        )
+        ):
+            session.add(
+                StreakFact(
+                    participant_id=participant.id,
+                    streak_type="activity",
+                    date_key=streak_day,
+                    count=1,
+                    source_entity="activity",
+                    source_id=str(activity.id),
+                )
+            )
     try:
         session.commit()
     except IntegrityError:
@@ -739,7 +798,13 @@ def submit_activity(session: Session, participant: Participant, payload: dict) -
         if existing:
             return {"status": "DUPLICATE", "activity_id": str(existing.id), "xp_awarded": 0}
         raise
-    return {"status": "SAVED", "activity_id": str(activity.id), "xp_awarded": xp}
+    return {
+        "status": "SAVED",
+        "activity_id": str(activity.id),
+        "xp_awarded": xp,
+        "gameplay_eligible": gameplay_eligible,
+        "history_only": not gameplay_eligible,
+    }
 
 
 def activity_payload(activity: Activity) -> dict:
@@ -757,6 +822,8 @@ def activity_payload(activity: Activity) -> dict:
         if activity.avg_pace_seconds_per_km
         else None,
         "status": activity.status,
+        "gameplay_eligible": bool(activity.gameplay_eligible),
+        "history_only": not activity.gameplay_eligible,
         "source_url": activity.source_url,
     }
 
@@ -787,7 +854,9 @@ def activity_history(session: Session, participant: Participant, limit: int, off
 def _participant_activities(session: Session, participant_id) -> list[Activity]:
     return session.scalars(
         select(Activity).where(
-            Activity.participant_id == participant_id, Activity.status == "accepted"
+            Activity.participant_id == participant_id,
+            Activity.status == "accepted",
+            Activity.gameplay_eligible.is_(True),
         )
     ).all()
 
@@ -899,6 +968,7 @@ def _quest_progress(session: Session, participant: Participant, quest: Quest) ->
             guild_activity_filters = [
                 Activity.participant_id.in_(member_ids),
                 Activity.status == "accepted",
+                Activity.gameplay_eligible.is_(True),
             ]
             if quest.starts_at:
                 guild_activity_filters.append(Activity.started_at >= quest.starts_at)

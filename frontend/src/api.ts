@@ -700,6 +700,7 @@ export const api = {
   adminSaveGameplaySettings: (payload: {
     xp_per_km: number;
     minimum_valid_run_distance_km: number;
+    gameplay_cutoff_date: string;
     ocr_daily_submission_limit: number;
     nickname_min_length: number;
     nickname_max_length: number;
@@ -709,6 +710,37 @@ export const api = {
     request<AdminGameplaySettings>('/admin/gameplay-settings', {
       method: 'POST',
       body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminPreviewGameplayRecalculation: (cutoffDate: string) =>
+    request<{
+      status: string;
+      cutoff_date: string;
+      preview_fingerprint: string;
+      activities_scanned: number;
+      activities_affected: number;
+      participants_affected: number;
+      gameplay_eligible_activities: { current: number; after: number };
+      history_only_activities: { current: number; after: number };
+      permanent_xp_delta: number;
+      gameplay_distance_delta_km: number;
+      season_xp_delta: number;
+      guild_contribution_delta_km: number;
+      level_changes: number;
+      level_up: number;
+      level_down: number;
+    }>('/admin/gameplay-settings/recalculation-preview', {
+      method: 'POST',
+      body: JSON.stringify({ cutoff_date: cutoffDate }),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  adminRecalculateGameplay: (cutoffDate: string, previewFingerprint: string) =>
+    request<Record<string, unknown>>('/admin/gameplay-settings/recalculate', {
+      method: 'POST',
+      body: JSON.stringify({
+        cutoff_date: cutoffDate,
+        preview_fingerprint: previewFingerprint,
+      }),
       headers: { 'Content-Type': 'application/json' },
     }),
   adminCreateAttendanceReward: (payload: {
@@ -1154,6 +1186,8 @@ export const api = {
         distance_km: number | null;
         duration_seconds: number | null;
         status: string;
+         gameplay_eligible: boolean;
+         history_only: boolean;
         processed_at: string | null;
         failure_reason: string | null;
         guild: string | null;
